@@ -16,7 +16,11 @@ airshipは各プロダクトの状態を把握、操作するためのダッシ�
 ## 要件
 
 - [要件一覧](requirements/index.md)
+- [常時表示の画面](requirements/display/index.md)
+- [デプロイ](requirements/deploy/index.md)
+- [ドキュメントサイト](requirements/docs/index.md)
 
 ## 設計
 
 - [ソースコード全体構成](architecture/overview.md)
+- [ドキュメントサイト](designs/docs-site/index.md)
