@@ -5,19 +5,26 @@ skinparam componentStyle rectangle
 left to right direction
 
 rectangle v01 [
-**v0.1: Clock and room**
+**v0.1: Deploy and clock**
 ----
-Always-on dashboard on the mobile display
-Clock
-Room view: quarter view in pixel art
-Items of the lights and sensors in the room
-Click an item to set:
-on, off, brightness, color temperature, fade
-Icon
+Deploy to the home server
+Always-on display on the mobile display
+Clock only
 ]
 
 rectangle v02 [
-**v0.2: Link the products**
+**v0.2: Room and lights**
+----
+Room view: quarter view in pixel art
+Items of the lights and sensors
+Click an item to set:
+on, off, brightness,
+color temperature, fade
+Look and icon
+]
+
+rectangle v03 [
+**v0.3: Link the products**
 ----
 Rules for the APIs and notifications
 The first product
@@ -25,7 +32,7 @@ Notifications on the dashboard
 ]
 
 rectangle later [
-**v0.3 and later**
+**v0.4 and later**
 ----
 The other products
 Light automation
@@ -33,5 +40,6 @@ Backlog
 ]
 
 v01 --> v02
-v02 --> later
+v02 --> v03
+v03 --> later
 @enduml
