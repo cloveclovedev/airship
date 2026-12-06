@@ -5,30 +5,31 @@ skinparam componentStyle rectangle
 left to right direction
 
 rectangle v01 [
-**v0.1: See and control**
+**v0.1: Clock and room**
 ----
-List and state of the lights
-On, off, brightness, color temperature
-On transition (fade)
-History of states and controls
-Deploy and backup
+Always-on dashboard on the mobile display
+Clock
+Room view: quarter view in pixel art
+Items of the lights and sensors in the room
+Click an item to set:
+on, off, brightness, color temperature, fade
+Icon
 ]
 
 rectangle v02 [
-**v0.2: Automate**
+**v0.2: Link the products**
 ----
-Move the automation from the trial script
-- toilet door
-- washroom motion sensor
-- hydroponic LED timer
+Rules for the APIs and notifications
+The first product
+Notifications on the dashboard
 ]
 
 rectangle later [
-**v0.3 and later: backlog**
+**v0.3 and later**
 ----
-Scenes
-Commissioning
-Links to other products
+The other products
+Light automation
+Backlog
 ]
 
 v01 --> v02

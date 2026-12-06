@@ -1,31 +1,35 @@
 @startuml glossary
-title Terms of the lights and their control
+title Terms of the dashboard and the products
 skinparam shadowing false
 skinparam componentStyle rectangle
 left to right direction
 
-rectangle "Room" as room
-rectangle "Device" as device
-rectangle "Light\n(bulb, plug)" as light
-rectangle "Sensor\n(door, motion)" as sensor
-rectangle "State\n(on/off, brightness,\ncolor temperature, reachable)" as state
-rectangle "Control\n(by the user)" as control
-rectangle "Automation" as automation
-rectangle "Trigger\n(time, sensor)" as trigger
-rectangle "Command" as command
-rectangle "History" as history
-rectangle "Scene\n(backlog)" as scene
+rectangle "Mobile display" as display
+rectangle "Dashboard" as dashboard
+rectangle "Panel" as panel
+rectangle "Product" as product
+rectangle "API" as api
+rectangle "Notification" as notification
+rectangle "State" as state
+rectangle "Control\n(trackball or mouse)" as control
+rectangle "Room view\n(quarter view, pixel art)" as room
+rectangle "Item" as item
+rectangle "Matter server" as matter
+rectangle "Light, sensor\n(device)" as device
 
-room --> device : has
-device <|-- light
-device <|-- sensor
+display --> dashboard : shows
+dashboard --> panel : has
+panel --> state : shows
+dashboard --> room : has
+room --> item : has
+item --> device : represents
+item --> state : shows
+product --> api : provides
+product --> notification : sends
+api --> state : returns
+control --> api : calls
+notification --> dashboard : appears on
+control --> matter : commands to lights
+matter --> device : Matter over Thread
 device --> state : has
-control --> command : sends
-automation --> command : sends
-trigger --> automation : starts
-sensor ..> trigger : can be
-command --> light : changes
-state --> history : changes are kept in
-control --> history : is kept in
-scene ..> state : saves
 @enduml

@@ -4,28 +4,29 @@ skinparam shadowing false
 skinparam componentStyle rectangle
 left to right direction
 
-actor "User\n(smartphone, PC)" as user
+actor "User" as user
+rectangle "Mobile display\n(WQHD, portrait)" as display
+rectangle "Trackball or mouse" as mouse
 
 package "tailnet" {
   node "Home server (UM790 Pro)" {
-    rectangle "airship\n(dashboard, automation, history)" as airship
+    rectangle "Kiosk browser\n(display-only user)" as kiosk
+    rectangle "airship\n(clock, room view,\npanels, notifications)" as airship
+    rectangle "Products\n(press-start, p-switch,\nsocial_manager, home-infra, ...)" as products
     rectangle "Matter server" as matter
-    database "PostgreSQL" as db
   }
 }
 
-package "Thread network" {
-  rectangle "Lights\n(bulbs, plugs)" as lights
-  rectangle "Sensors\n(door, motion)" as sensors
-}
+rectangle "Lights and sensors\n(Thread)" as lights
 
-rectangle "home-infra\n(runs the Matter server,\nreverse proxy, backup)" as infra
-
-user --> airship : view, control
-airship --> matter : commands\n(WebSocket on a unix socket)
+user --> display : looks at
+user --> mouse : clicks
+kiosk --> display : HDMI
+mouse --> kiosk : USB
+kiosk --> airship : shows
+airship ..> products : API (planned)
+products ..> airship : notifications (planned)
+airship --> matter : commands
 matter --> airship : state changes
-airship --> db : history, settings
 matter ..> lights : Matter over Thread
-sensors ..> matter : Matter over Thread
-infra ..> matter : runs
 @enduml
