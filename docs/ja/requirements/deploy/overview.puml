@@ -1,0 +1,25 @@
+@startuml overview
+title DEPLOY: placing and replacing airship
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+actor "User" as user
+cloud "GitHub Actions\n(builds the image)" as ci
+artifact "Artifact\ncompose.yaml, image" as artifact
+node "Home server" {
+  [home-infra deploy steps] as deploy
+  package "airship (Docker Compose)" {
+    [Backend (Go)\n/livez, /readyz] as backend
+  }
+  [Screen\n(kiosk browser or Godot)] as screen
+}
+node "Local machine" {
+  [Same backend,\none command] as local
+}
+ci --> artifact
+user --> deploy : starts
+artifact --> deploy : fetched
+deploy --> backend : replace, wait for /readyz
+screen --> backend : WebSocket
+@enduml

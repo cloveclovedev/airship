@@ -1,0 +1,14 @@
+@startuml overview
+title DISPLAY: the always-on screen in v0.1
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+rectangle "Mobile display\n(1440x2560, portrait)" as display
+rectangle "Screen\n(clock in Asia/Tokyo,\nconnection status)" as screen
+rectangle "Backend (Go)" as backend
+
+screen --> display : full screen
+screen --> backend : WebSocket
+backend ..> screen : connection lost:\nclock keeps running,\nnotice appears
+@enduml
