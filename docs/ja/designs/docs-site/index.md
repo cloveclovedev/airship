@@ -54,4 +54,4 @@ Status: Approved
 
 ## 未決事項
 
-- アーティファクトを取るトークン。home-infraは持ち主ごとにトークンを持つ（`github_actions_read_token_<owner>`）。airshipの持ち主は`cloveclovedev`なので、p-switchとは別に、`cloveclovedev`のトークンが要る。organizationがfine-grainedのトークンを許しているかも含めて、home-infraの側で決める
+なし。アーティファクトを取るトークンは、p-switchとpress-startのサイトと同じfine-grainedのトークンを使い、対象のリポジトリに`cloveclovedev/airship`を足す。取りに行く間隔は、home-infraのサイトと同じ1時間ごとを見込む
