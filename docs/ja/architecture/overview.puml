@@ -1,0 +1,19 @@
+@startuml overview
+title Packages of the backend
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+actor "Health check\n(curl, home-infra)" as checker
+
+package "cmd" {
+  [cmd/airship\n(wiring, HTTP server)] as main
+}
+
+package "internal" {
+  [internal/health\n(GET /livez)] as health
+}
+
+checker --> main : HTTP
+main --> health : registers routes
+@enduml
