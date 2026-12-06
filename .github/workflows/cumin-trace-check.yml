@@ -1,0 +1,24 @@
+name: cumin-trace check
+
+# No path filter on pull_request. A workflow that is skipped leaves a required
+# check pending, and the pending check blocks the merge.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  cumin-trace-check:
+    name: cumin-trace check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The steps need no git credentials. Keep the token out of .git/config.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Installs the binary of the version of the action and puts it on the PATH.
+      - uses: cloveclovedev/cumin-trace@v0.1.4
+      - name: cumin-trace check
+        run: cumin-trace check

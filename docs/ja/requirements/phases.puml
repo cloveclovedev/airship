@@ -1,0 +1,36 @@
+@startuml phases
+title Scope of each phase
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+rectangle v01 [
+**v0.1: See and control**
+----
+List and state of the lights
+On, off, brightness, color temperature
+On transition (fade)
+History of states and controls
+Deploy and backup
+]
+
+rectangle v02 [
+**v0.2: Automate**
+----
+Move the automation from the trial script
+- toilet door
+- washroom motion sensor
+- hydroponic LED timer
+]
+
+rectangle later [
+**v0.3 and later: backlog**
+----
+Scenes
+Commissioning
+Links to other products
+]
+
+v01 --> v02
+v02 --> later
+@enduml

@@ -1,0 +1,31 @@
+@startuml overview
+title airship and its surroundings
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+actor "User\n(smartphone, PC)" as user
+
+package "tailnet" {
+  node "Home server (UM790 Pro)" {
+    rectangle "airship\n(dashboard, automation, history)" as airship
+    rectangle "Matter server" as matter
+    database "PostgreSQL" as db
+  }
+}
+
+package "Thread network" {
+  rectangle "Lights\n(bulbs, plugs)" as lights
+  rectangle "Sensors\n(door, motion)" as sensors
+}
+
+rectangle "home-infra\n(runs the Matter server,\nreverse proxy, backup)" as infra
+
+user --> airship : view, control
+airship --> matter : commands\n(WebSocket on a unix socket)
+matter --> airship : state changes
+airship --> db : history, settings
+matter ..> lights : Matter over Thread
+sensors ..> matter : Matter over Thread
+infra ..> matter : runs
+@enduml
