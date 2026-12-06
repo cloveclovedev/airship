@@ -13,6 +13,7 @@ func TestServeAnswersLivez(t *testing.T) {
 	if err != nil {
 		t.Fatalf("listen on a free port: %v", err)
 	}
+	t.Cleanup(func() { ln.Close() })
 
 	done := make(chan error, 1)
 	go func() { done <- serve(ln) }()
