@@ -1,0 +1,33 @@
+@startuml technology
+title Technology overview
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+actor "User" as user
+
+node "Home server (UM790 Pro)" {
+  package "Display-only user" {
+    [Kiosk browser\n(candidate A)] as browser
+    [Godot native app\n(candidate B)] as godot
+  }
+  package "airship (Docker Compose)" {
+    [Backend (Go)] as backend
+  }
+  [Matter server] as matter
+  [Products] as products
+}
+
+rectangle "Mobile display\n(WQHD, portrait)" as display
+
+user --> display : looks at
+user --> browser : clicks
+user --> godot : clicks
+browser --> display : HDMI
+godot --> display : HDMI
+browser --> backend : page, WebSocket
+godot --> backend : WebSocket
+backend --> matter : WebSocket over unix socket (v0.2)
+backend ..> products : API (planned)
+products ..> backend : notifications (planned)
+@enduml
