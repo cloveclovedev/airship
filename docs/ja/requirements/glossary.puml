@@ -1,0 +1,35 @@
+@startuml glossary
+title Terms of the dashboard and the products
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+rectangle "Mobile display" as display
+rectangle "Dashboard" as dashboard
+rectangle "Widget" as panel
+rectangle "Product" as product
+rectangle "API" as api
+rectangle "Notification" as notification
+rectangle "State" as state
+rectangle "Control\n(trackball or mouse)" as control
+rectangle "Room view\n(quarter view, pixel art)" as room
+rectangle "Item" as item
+rectangle "Matter server" as matter
+rectangle "Light, sensor\n(device)" as device
+
+display --> dashboard : shows
+dashboard --> panel : has
+panel --> state : shows
+dashboard --> room : has
+room --> item : has
+item --> device : represents
+item --> state : shows
+product --> api : provides
+product --> notification : sends
+api --> state : returns
+control --> api : calls
+notification --> dashboard : appears on
+control --> matter : commands to lights
+matter --> device : Matter over Thread
+device --> state : has
+@enduml

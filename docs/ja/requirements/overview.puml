@@ -1,0 +1,32 @@
+@startuml overview
+title airship and its surroundings
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+actor "User" as user
+rectangle "Mobile display\n(WQHD, portrait)" as display
+rectangle "Trackball or mouse" as mouse
+
+package "tailnet" {
+  node "Home server (UM790 Pro)" {
+    rectangle "Kiosk browser\n(display-only user)" as kiosk
+    rectangle "airship\n(clock, room view,\nwidgets, notifications)" as airship
+    rectangle "Products\n(press-start, p-switch,\nsocial_manager, home-infra, ...)" as products
+    rectangle "Matter server" as matter
+  }
+}
+
+rectangle "Lights and sensors\n(Thread)" as lights
+
+user --> display : looks at
+user --> mouse : clicks
+kiosk --> display : HDMI
+mouse --> kiosk : USB
+kiosk --> airship : shows
+airship ..> products : API (planned)
+products ..> airship : notifications (planned)
+airship --> matter : commands
+matter --> airship : state changes
+matter ..> lights : Matter over Thread
+@enduml
