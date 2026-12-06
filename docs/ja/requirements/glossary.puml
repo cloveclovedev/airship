@@ -6,7 +6,7 @@ left to right direction
 
 rectangle "Mobile display" as display
 rectangle "Dashboard" as dashboard
-rectangle "Panel" as panel
+rectangle "Widget" as panel
 rectangle "Product" as product
 rectangle "API" as api
 rectangle "Notification" as notification

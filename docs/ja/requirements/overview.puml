@@ -11,7 +11,7 @@ rectangle "Trackball or mouse" as mouse
 package "tailnet" {
   node "Home server (UM790 Pro)" {
     rectangle "Kiosk browser\n(display-only user)" as kiosk
-    rectangle "airship\n(clock, room view,\npanels, notifications)" as airship
+    rectangle "airship\n(clock, room view,\nwidgets, notifications)" as airship
     rectangle "Products\n(press-start, p-switch,\nsocial_manager, home-infra, ...)" as products
     rectangle "Matter server" as matter
   }
