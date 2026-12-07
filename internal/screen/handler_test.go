@@ -261,3 +261,35 @@ func TestWSClosesNewConnectionAfterClose(t *testing.T) {
 	expectGoingAway(t, read)
 	expectReturn(t, returned)
 }
+
+func TestCloseAgainWaitsForConnectionAcceptedAfterClose(t *testing.T) {
+	url, returned, h := newServerWithHandler(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := h.Close(ctx); err != nil {
+		t.Fatalf("first Close: %v", err)
+	}
+	// The client never reads, so it never answers the close of its handler.
+	dial(t, url)
+
+	const limit = 200 * time.Millisecond
+	ctx2, cancel2 := context.WithTimeout(context.Background(), limit)
+	defer cancel2()
+	start := time.Now()
+	err := h.Close(ctx2)
+	elapsed := time.Since(start)
+
+	// The handler of the new connection still waits for the answer, so
+	// Close waits for it until the limit.
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("second Close error = %v, want %v", err, context.DeadlineExceeded)
+	}
+	if elapsed > 2*time.Second {
+		t.Fatalf("second Close returned after %v, want about %v", elapsed, limit)
+	}
+	select {
+	case <-returned:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the handler did not return after Close dropped the connection")
+	}
+}

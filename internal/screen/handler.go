@@ -2,9 +2,11 @@
 package screen
 
 import (
+	"bufio"
 	"context"
 	"io"
 	"maps"
+	"net"
 	"net/http"
 	"sync"
 
@@ -17,16 +19,22 @@ const closeReason = "the backend stops"
 // Handler serves the WebSocket endpoint of the screen.
 type Handler struct {
 	mu sync.Mutex
-	// conns holds each open connection, with the function that cancels the
-	// read of its handler.
-	conns map[*websocket.Conn]context.CancelFunc
+	// conns holds each open connection, with its hijacked transport.
+	conns map[*websocket.Conn]net.Conn
+	// active counts the running request handlers of /ws.
+	active int
+	// idle is closed while active is 0. A new open channel replaces it when
+	// a request handler starts.
+	idle chan struct{}
 	// closing is true once Close has started.
 	closing bool
 }
 
 // NewHandler returns a Handler.
 func NewHandler() *Handler {
-	return &Handler{conns: make(map[*websocket.Conn]context.CancelFunc)}
+	idle := make(chan struct{})
+	close(idle)
+	return &Handler{conns: make(map[*websocket.Conn]net.Conn), idle: idle}
 }
 
 // Register adds the screen routes to mux.
@@ -35,55 +43,73 @@ func (h *Handler) Register(mux *http.ServeMux) {
 }
 
 // Close sends a WebSocket close with the status going away on every open
-// connection, and waits for the close handshakes until ctx ends. When ctx
-// ends first, Close drops the remaining connections without a handshake and
-// returns the error of ctx. After Close starts, the handler closes each new
-// connection at once.
+// connection, and waits until every request handler of /ws has returned.
+// When ctx ends first, Close closes the transport of each remaining
+// connection without a handshake, and returns the error of ctx. After Close
+// starts, the handler closes each new connection at once.
 //
-// http.Server.Shutdown does not close hijacked connections, so the caller
-// calls Close after Shutdown.
+// http.Server.Shutdown does not close hijacked connections. Call Close from
+// http.Server.RegisterOnShutdown, so that it runs while Shutdown waits for
+// the plain requests. Call Close again after Shutdown returns: then it also
+// waits for the handlers that hijacked a connection during the stop.
 func (h *Handler) Close(ctx context.Context) error {
 	h.mu.Lock()
 	h.closing = true
 	conns := maps.Clone(h.conns)
+	idle := h.idle
 	h.mu.Unlock()
 
-	var wg sync.WaitGroup
 	for conn := range conns {
-		wg.Go(func() {
-			// The error only says how the handshake ended. The connection is
-			// closed either way.
+		go func() {
+			// The error only says how the handshake ended. The handler
+			// returns once the connection is closed either way.
 			_ = conn.Close(websocket.StatusGoingAway, closeReason)
-		})
+		}()
 	}
-	done := make(chan struct{})
-	go func() {
-		wg.Wait()
-		close(done)
-	}()
 
 	select {
-	case <-done:
+	case <-idle:
 		return nil
 	case <-ctx.Done():
-		// The library closes a connection when the context of its read ends.
-		// This also ends a handshake that waits for the peer.
-		for _, cancel := range conns {
-			cancel()
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		// Closing the transport ends every read and write at once, also in
+		// the middle of a message or a handshake.
+		for _, transport := range h.conns {
+			transport.Close()
 		}
 		return ctx.Err()
 	}
 }
 
-// add records conn as open. It returns false when Close has started.
-func (h *Handler) add(conn *websocket.Conn, cancel context.CancelFunc) bool {
+// start counts a running request handler.
+func (h *Handler) start() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.closing {
-		return false
+	if h.active == 0 {
+		h.idle = make(chan struct{})
 	}
-	h.conns[conn] = cancel
-	return true
+	h.active++
+}
+
+// finish ends the count of a request handler that start counted.
+func (h *Handler) finish() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.active--
+	if h.active == 0 {
+		close(h.idle)
+	}
+}
+
+// add records conn and its transport as open. It returns false when Close
+// has started. Close still closes the transport of such a connection after
+// the time limit.
+func (h *Handler) add(conn *websocket.Conn, transport net.Conn) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.conns[conn] = transport
+	return !h.closing
 }
 
 // remove forgets conn.
@@ -97,9 +123,13 @@ func (h *Handler) remove(conn *websocket.Conn) {
 // client closes it or Close closes it. It sends no message and drops each
 // message that it reads.
 func (h *Handler) ws(w http.ResponseWriter, r *http.Request) {
+	h.start()
+	defer h.finish()
+
 	// Accept rejects a cross-origin request by default, and writes the error
 	// response itself.
-	conn, err := websocket.Accept(w, r, nil)
+	hw := &hijackWriter{ResponseWriter: w}
+	conn, err := websocket.Accept(hw, r, nil)
 	if err != nil {
 		return
 	}
@@ -108,14 +138,14 @@ func (h *Handler) ws(w http.ResponseWriter, r *http.Request) {
 	// is dropped without holding it in memory.
 	conn.SetReadLimit(-1)
 
-	ctx, cancel := context.WithCancel(r.Context())
-	defer cancel()
-	if !h.add(conn, cancel) {
+	open := h.add(conn, hw.transport)
+	defer h.remove(conn)
+	if !open {
 		_ = conn.Close(websocket.StatusGoingAway, closeReason)
 		return
 	}
-	defer h.remove(conn)
 
+	ctx := r.Context()
 	for {
 		_, msg, err := conn.Reader(ctx)
 		if err != nil {
@@ -125,4 +155,26 @@ func (h *Handler) ws(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+}
+
+// hijackWriter keeps the transport that the hijack of the request returns,
+// so that Close can close it after the time limit.
+type hijackWriter struct {
+	http.ResponseWriter
+	transport net.Conn
+}
+
+// Hijack hijacks the connection of the wrapped ResponseWriter and keeps it.
+func (w *hijackWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	transport, brw, err := http.NewResponseController(w.ResponseWriter).Hijack()
+	if err != nil {
+		return nil, nil, err
+	}
+	w.transport = transport
+	return transport, brw, nil
+}
+
+// Unwrap returns the wrapped ResponseWriter, for http.ResponseController.
+func (w *hijackWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
 }
