@@ -36,11 +36,12 @@ function render() {
   document.getElementById("clock-date").textContent = date;
 }
 
-// tick renders the page, then waits until just after the next second starts.
-// So the page renders once each second, and the minute changes on time.
+// tick schedules itself for just after the next second starts, then renders
+// the page. So the page renders once each second, and the minute changes on
+// time. tick schedules first, so that a render that throws stops no clock.
 function tick() {
-  render();
   setTimeout(tick, 1000 - (Date.now() % 1000));
+  render();
 }
 
 // Start the clock only in a browser, so that a test can import formatClock.
