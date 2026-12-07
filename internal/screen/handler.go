@@ -212,7 +212,9 @@ func (h *Handler) sendTime(ctx context.Context, conn *websocket.Conn) {
 		if err := h.writeTime(ctx, conn); err != nil {
 			// The library closes the connection after a write that does not
 			// finish in time. CloseNow makes the close explicit for every
-			// other error, and does nothing after a close has started.
+			// other error. When a close has already started, CloseNow waits
+			// for it. The timeout of the close handshake, or the transport
+			// close of Close at its limit, bounds that wait.
 			_ = conn.CloseNow()
 			return
 		}
