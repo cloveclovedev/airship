@@ -2,7 +2,7 @@
 
 [WebSocketのライブラリの比較](index.md) の細部。
 
-Goの標準ライブラリにWebSocketはない。この候補では、バックエンドが`net/http`のハイジャックの上に、RFC 6455を自分で書く。このページは、自分で書く部分、書かない部分、試験のしかた、保守する人を並べる。このページは選ばない。選ぶのはMaintainerである（[未決事項](index.md#未決事項)）。
+Goの標準ライブラリにWebSocketはない。この候補では、バックエンドが`net/http`のハイジャックの上に、RFC 6455を自分で書く。このページは、自分で書く部分、書かない部分、試験のしかた、保守する人を並べる。Maintainerは`github.com/coder/websocket`を選んだ（[技術要素](../../requirements/technology.md)の表「使う技術」の「WebSocketのライブラリ」の行）。このページは、この候補を選んだときにかかることを残す。
 
 「要ること」の番号は、[画面との接続に要ること](index.md#画面との接続に要ること)の番号である。節の番号は、[RFC 6455](https://www.rfc-editor.org/rfc/rfc6455)の節である。
 

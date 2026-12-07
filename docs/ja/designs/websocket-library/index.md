@@ -11,7 +11,7 @@ Status: Draft
 
 ## 全体像
 
-[ソースコード全体構成](../../architecture/overview.md)の`internal/screen`にあたる。今のコードは`github.com/coder/websocket` v1.8.15を仮に使っている（`internal/screen/handler.go`）。
+[ソースコード全体構成](../../architecture/overview.md)の`internal/screen`にあたる。今のコードは`github.com/coder/websocket` v1.8.15を使っている（`internal/screen/handler.go`）。このライブラリは、[技術要素](../../requirements/technology.md)の表「使う技術」の「WebSocketのライブラリ」の行で選んだものである。
 
 ## 画面との接続に要ること
 
