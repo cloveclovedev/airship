@@ -1,10 +1,25 @@
 extends SceneTree
 
-## Runs the tests of the clock. Run it with:
+## Runs the tests of the clock and the connection. Run it with:
 ##   godot --headless --path godot --script res://tests/run_tests.gd
 ## The run ends with status 0 when every test passes, and 1 otherwise.
 
 const Clock = preload("res://clock.gd")
+const Connection = preload("res://connection.gd")
+
+
+## Counts the errors and the warnings that the engine logs, so that a test
+## can check that a call raises none.
+class ErrorCounter extends Logger:
+	var count := 0
+
+	func _log_error(_function: String, _file: String, _line: int, _code: String, _rationale: String, _editor_notify: bool, _error_type: int, _script_backtrace: Array[ScriptBacktrace]) -> void:
+		count += 1
+
+	func _log_message(_message: String, error: bool) -> void:
+		if error:
+			count += 1
+
 
 var _failures := 0
 var _checks := 0
@@ -15,6 +30,10 @@ func _initialize() -> void:
 	_test_format_around_utc_day_boundary()
 	_test_weekday_names()
 	_test_project_viewport_is_portrait_wqhd()
+	_test_backend_url_from_user_args()
+	_test_time_message_sets_backend_line()
+	_test_other_messages_keep_backend_line()
+	_test_notice_visible_unless_open()
 	# The scene gets _ready only after the tree starts, so the main scene is
 	# checked in the first frame.
 	var packed := load("res://main.tscn") as PackedScene
@@ -30,6 +49,7 @@ func _process(_delta: float) -> bool:
 		_test_main_scene_shows_current_time()
 		_test_main_scene_uses_the_font()
 		_test_main_scene_renders_again_each_second()
+		_test_main_scene_shows_notice_before_connection()
 		_scene.queue_free()
 	print("%d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -98,6 +118,96 @@ func _test_main_scene_renders_again_each_second() -> void:
 		_expect_true(time_label.text in [Clock.format_time(now - 1), Clock.format_time(now)], "time rendered after timeout %d" % i)
 		_expect_true(date_label.text in [Clock.format_date(now - 1), Clock.format_date(now)], "date rendered after timeout %d" % i)
 		_expect_timer_armed(timer, "after timeout %d" % i)
+
+
+func _test_backend_url_from_user_args() -> void:
+	var cases := [
+		[[], "ws://127.0.0.1:8080/ws"],
+		[["--backend=ws://127.0.0.1:18080/ws"], "ws://127.0.0.1:18080/ws"],
+		[["--other", "--backend=ws://a/ws", "--backend=ws://b/ws"], "ws://b/ws"],
+	]
+	for c in cases:
+		_expect_equal(Connection.backend_url(PackedStringArray(c[0])), c[1], "backend url of %s" % [c[0]])
+
+
+func _test_time_message_sets_backend_line() -> void:
+	# 2026-12-07T09:20:15.999Z is 18:20:15 in Asia/Tokyo.
+	var ms := Time.get_unix_time_from_datetime_string("2026-12-07T09:20:15") * 1000 + 999
+	var cases := [
+		['{"type":"time","unix_ms":%d}' % ms, "backend 18:20:15"],
+		['{"unix_ms":%d,"type":"time","extra":1}' % ms, "backend 18:20:15"],
+		# The second before the epoch is 1970-01-01T08:59:59 in Asia/Tokyo.
+		['{"type":"time","unix_ms":-1}', "backend 08:59:59"],
+	]
+	for c in cases:
+		var line: String = _with_error_count(func() -> String:
+			return Connection.next_backend_line("backend 00:00:00", c[0].to_utf8_buffer(), true))
+		_expect_equal(line, c[1], "backend line after %s" % c[0])
+
+
+func _test_other_messages_keep_backend_line() -> void:
+	var time := '{"type":"time","unix_ms":1796635215000}'.to_utf8_buffer()
+	var texts := [
+		'{"type":"hello","screen":"kiosk"}',
+		'{"type":"alive"}',
+		'{"type":7,"unix_ms":1796635215000}',
+		'{"unix_ms":1796635215000}',
+		'{"type":"time"}',
+		'{"type":"time","unix_ms":"1796635215000"}',
+		'{"type":"time","unix_ms":1796635215000.5}',
+		'{"type":"time","unix_ms":true}',
+		'{"type":"time","unix_ms":1e300}',
+		'["time"]',
+		'"time"',
+		'null',
+		'{"type":"time",',
+		'not json',
+		'',
+	]
+	for text in texts:
+		var line: String = _with_error_count(func() -> String:
+			return Connection.next_backend_line("backend 01:02:03", text.to_utf8_buffer(), true))
+		_expect_equal(line, "backend 01:02:03", "backend line after %s" % text)
+	# A binary message keeps the line, even when its bytes are a time message.
+	var binary: String = _with_error_count(func() -> String:
+		return Connection.next_backend_line("backend 01:02:03", time, false))
+	_expect_equal(binary, "backend 01:02:03", "backend line after a binary message")
+	var bytes: String = _with_error_count(func() -> String:
+		return Connection.next_backend_line("", PackedByteArray([0, 255, 128]), false))
+	_expect_equal(bytes, "", "backend line after binary bytes")
+
+
+func _test_notice_visible_unless_open() -> void:
+	var cases := [
+		[WebSocketPeer.STATE_CONNECTING, true],
+		[WebSocketPeer.STATE_OPEN, false],
+		[WebSocketPeer.STATE_CLOSING, true],
+		[WebSocketPeer.STATE_CLOSED, true],
+	]
+	for c in cases:
+		_expect_equal(Connection.notice_visible(c[0]), c[1], "notice visible in state %d" % c[0])
+	# A peer that never connected is closed, so the notice shows before the
+	# first connection too.
+	_expect_true(Connection.notice_visible(WebSocketPeer.new().get_ready_state()), "notice visible before the first connection")
+
+
+func _test_main_scene_shows_notice_before_connection() -> void:
+	# A handshake takes more than one frame, so the first frame has no
+	# open connection.
+	var notice := _scene.get_node("%Notice") as Control
+	_expect_true(notice.is_visible_in_tree(), "notice visible in the first frame")
+	_expect_equal((notice.get_node("NoticeLabel") as Label).text, "接続が切れています", "notice text")
+	_expect_equal((_scene.get_node("%BackendLabel") as Label).text, "", "backend line before a time message")
+
+
+## Calls f, checks that it logs no error or warning, and returns its result.
+func _with_error_count(f: Callable) -> Variant:
+	var counter := ErrorCounter.new()
+	OS.add_logger(counter)
+	var result: Variant = f.call()
+	OS.remove_logger(counter)
+	_expect_equal(counter.count, 0, "errors logged")
+	return result
 
 
 func _expect_timer_armed(timer: Timer, when: String) -> void:

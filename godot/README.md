@@ -2,6 +2,7 @@
 
 This Godot project is candidate B (native Godot app) of the screen trial.
 It shows the date and the time in `Asia/Tokyo` on a portrait WQHD screen (1440×2560).
+It connects to the backend with a WebSocket and shows a notice while the connection is not open.
 It needs Godot 4.7.2 as the command `godot`. It uses no add-on.
 
 Run every command from the root of the repository.
@@ -20,6 +21,19 @@ godot --headless --path godot --import
 ```sh
 godot --path godot
 ```
+
+The app connects to the backend at `ws://127.0.0.1:8080/ws`.
+Name another address with the argument `--backend` after `--`:
+
+```sh
+AIRSHIP_PORT=18080 go run ./cmd/airship
+godot --path godot -- --backend=ws://127.0.0.1:18080/ws
+```
+
+While the connection is not open, a band at the top shows `接続が切れています`.
+The app connects again every 2 seconds.
+A small line at the bottom shows the backend time of the last `time` message, for example `backend 18:20:15`.
+The clock counts with the clock of the system in every state.
 
 ## Run the tests
 
@@ -40,6 +54,12 @@ mkdir -p /tmp/airship-godot
 godot --path godot --write-movie /tmp/airship-godot/clock.png --quit-after 10
 ```
 
+For a screenshot with the notice, name an address where no backend listens:
+
+```sh
+godot --path godot --write-movie /tmp/airship-godot/notice.png --quit-after 300 -- --backend=ws://127.0.0.1:9/ws
+```
+
 The frames are `/tmp/airship-godot/clock00000000.png` and the next ones, each 1440×2560.
 
 ## Files
@@ -47,7 +67,8 @@ The frames are `/tmp/airship-godot/clock00000000.png` and the next ones, each 14
 | File | Purpose |
 |---|---|
 | `project.godot` | Godot 4.7.2, the Forward+ renderer, a viewport of 1440×2560 |
-| `main.tscn`, `main.gd` | The main scene. It renders the clock again just after each second starts |
+| `main.tscn`, `main.gd` | The main scene. It renders the clock again just after each second starts, and keeps the connection to the backend |
 | `clock.gd` | Functions that format Unix seconds as the date and the time in `Asia/Tokyo` |
+| `connection.gd` | Functions with no node: the address from `--backend`, the rule of the notice, and the handling of a message |
 | `tests/run_tests.gd` | The tests, a `SceneTree` script |
 | `fonts/NotoSansJP-Regular.otf` | Noto Sans JP Regular, under the SIL Open Font License 1.1 (`fonts/OFL.txt`) |
