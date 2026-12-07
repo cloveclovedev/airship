@@ -214,6 +214,11 @@ func TestReadPingKeyRejectsBadFile(t *testing.T) {
 		"tab inside":         "made-up-alpha\tmade-up-beta",
 		"newline inside":     "made-up-alpha\nmade-up-beta\n",
 		"no-break space too": "made-up-alpha\u00a0made-up-beta",
+		"slash inside":       "made-up-alpha/made-up-beta",
+		"percent inside":     "made-up-alpha%zz",
+		"one dot":            ".",
+		"two dots":           "..",
+		"too large":          "made-up-alpha" + strings.Repeat("x", MaxPingKeyFileSize),
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := writeKeyFile(t, content)
@@ -225,7 +230,10 @@ func TestReadPingKeyRejectsBadFile(t *testing.T) {
 			if !strings.Contains(err.Error(), path) {
 				t.Fatalf("error %q does not name the path %s", err, path)
 			}
-			for _, part := range strings.FieldsFunc(content, unicode.IsSpace) {
+			for _, part := range strings.FieldsFunc(content, func(r rune) bool { return unicode.IsSpace(r) || r == '/' || r == '%' }) {
+				if len(part) < 3 {
+					continue
+				}
 				if strings.Contains(err.Error(), part) {
 					t.Fatalf("error %q holds a part %q of the key", err, part)
 				}
@@ -243,5 +251,27 @@ func TestReadPingKeyRejectsMissingFile(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), path) {
 		t.Fatalf("error %q does not name the path %s", err, path)
+	}
+}
+
+func TestReadPingKeyAcceptsUnreservedCharacters(t *testing.T) {
+	const key = "Made-up_key.0~9"
+	got, err := ReadPingKey(writeKeyFile(t, key+"\n"))
+	if err != nil {
+		t.Fatalf("ReadPingKey: %v", err)
+	}
+	if got != key {
+		t.Fatalf("key = %q, want %q", got, key)
+	}
+}
+
+func TestReadPingKeyAcceptsFileOfMaximumSize(t *testing.T) {
+	key := strings.Repeat("k", MaxPingKeyFileSize)
+	got, err := ReadPingKey(writeKeyFile(t, key))
+	if err != nil {
+		t.Fatalf("ReadPingKey: %v", err)
+	}
+	if got != key {
+		t.Fatalf("key has %d bytes, want %d", len(got), len(key))
 	}
 }

@@ -317,6 +317,10 @@ func TestLoadRejectsBadHealthchecks(t *testing.T) {
 		"ping URL is not a string":          {table: `ping_url = 1`, key: "ping_url"},
 		"slug is empty with a key file":     {table: "slug = \"\"\nping_key_file = \"/from/file\"", key: "slug"},
 		"slug is empty with a key from env": {table: `slug = ""`, vars: map[string]string{PingKeyFileEnv: "/from/env"}, key: "slug"},
+		"slug has a slash":                  {table: `slug = "a/b"`, key: "slug"},
+		"slug is a dot path":                {table: `slug = ".."`, key: "slug"},
+		"slug has a percent sign":           {table: `slug = "a%zz"`, key: "slug"},
+		"slug has upper case":               {table: `slug = "Airship"`, key: "slug"},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {

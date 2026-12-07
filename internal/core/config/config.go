@@ -152,5 +152,14 @@ func checkHealthchecks(hc Healthchecks) error {
 	if hc.PingKeyFile != "" && hc.Slug == "" {
 		return fmt.Errorf("healthchecks.slug is empty: want the slug of the check when a ping key file is set")
 	}
+	if strings.IndexFunc(hc.Slug, notSlugChar) >= 0 {
+		return fmt.Errorf("healthchecks.slug = %q: want only a-z, 0-9, \"-\", and \"_\"", hc.Slug)
+	}
 	return nil
+}
+
+// notSlugChar reports whether r is outside the characters of a slug of
+// Healthchecks.io.
+func notSlugChar(r rune) bool {
+	return (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' && r != '_'
 }

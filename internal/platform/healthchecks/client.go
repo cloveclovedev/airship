@@ -32,7 +32,8 @@ type Client struct {
 }
 
 // New returns a client that pings <pingURL>/<pingKey>/<slug>. The caller has
-// checked pingURL. The error holds only pingURL, never pingKey.
+// checked pingURL and slug, and has read pingKey with ReadPingKey, so that
+// neither part changes the path. The error holds only pingURL, never pingKey.
 func New(pingURL, pingKey, slug string) (*Client, error) {
 	base, err := url.Parse(pingURL)
 	if err != nil {
@@ -101,20 +102,47 @@ func failureKind(err error) error {
 	return errors.New("request failed")
 }
 
+// MaxPingKeyFileSize is the greatest size of a ping key file, in bytes.
+const MaxPingKeyFileSize = 1 << 10
+
 // ReadPingKey returns the ping key in the file at path: the content of the
-// file, without the white space around it. A key that is empty or holds
-// white space is an error. The error names path, never the key.
+// file, without the white space around it. A file above MaxPingKeyFileSize
+// is an error. So is a key that is empty, holds white space, holds a
+// character outside A-Z, a-z, 0-9, and "-._~", or is "." or "..": such a key
+// would change the path of the ping URL. The error names path, never the key.
 func ReadPingKey(path string) (string, error) {
-	data, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if err != nil {
 		return "", fmt.Errorf("read ping key file: %w", err)
 	}
-	key := strings.TrimSpace(string(data))
-	if key == "" {
-		return "", fmt.Errorf("ping key file %s: the file holds no key", path)
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, MaxPingKeyFileSize+1))
+	if err != nil {
+		return "", fmt.Errorf("read ping key file: %w", err)
 	}
-	if strings.IndexFunc(key, unicode.IsSpace) >= 0 {
+	if len(data) > MaxPingKeyFileSize {
+		return "", fmt.Errorf("ping key file %s: the file is larger than %d bytes", path, MaxPingKeyFileSize)
+	}
+	key := strings.TrimSpace(string(data))
+	switch {
+	case key == "":
+		return "", fmt.Errorf("ping key file %s: the file holds no key", path)
+	case strings.IndexFunc(key, unicode.IsSpace) >= 0:
 		return "", fmt.Errorf("ping key file %s: the key holds white space", path)
+	case strings.IndexFunc(key, notUnreserved) >= 0 || key == "." || key == "..":
+		return "", fmt.Errorf("ping key file %s: the key holds a character outside A-Z, a-z, 0-9, and \"-._~\", or is a dot path", path)
 	}
 	return key, nil
+}
+
+// notUnreserved reports whether r is outside the unreserved characters of a
+// URL (RFC 3986), which a path segment holds as they are.
+func notUnreserved(r rune) bool {
+	switch {
+	case 'A' <= r && r <= 'Z', 'a' <= r && r <= 'z', '0' <= r && r <= '9':
+		return false
+	case r == '-', r == '.', r == '_', r == '~':
+		return false
+	}
+	return true
 }
