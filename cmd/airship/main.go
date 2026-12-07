@@ -18,6 +18,7 @@ import (
 	"github.com/cloveclovedev/airship/internal/core/config"
 	"github.com/cloveclovedev/airship/internal/health"
 	"github.com/cloveclovedev/airship/internal/heartbeat"
+	"github.com/cloveclovedev/airship/internal/platform/healthchecks"
 	"github.com/cloveclovedev/airship/internal/screen"
 )
 
@@ -78,7 +79,8 @@ func run(args []string, lookupEnv func(string) (string, bool), stopTimeout time.
 	return 0
 }
 
-// listen reads the settings that the flags in args name, then listens on the
+// listen reads the settings that the flags in args name, builds the client of
+// Healthchecks.io when the settings name a ping key file, then listens on the
 // port of the settings. It returns the settings and the listener.
 func listen(args []string, lookupEnv func(string) (string, bool)) (config.Config, net.Listener, error) {
 	fs := flag.NewFlagSet("airship", flag.ContinueOnError)
@@ -97,6 +99,11 @@ func listen(args []string, lookupEnv func(string) (string, bool)) (config.Config
 	if err != nil {
 		return config.Config{}, nil, err
 	}
+	// The ping loop of the screen heartbeat will use the client. Until then,
+	// the start builds it only to check the ping key file.
+	if _, err := newPinger(cfg.Healthchecks, log.Printf); err != nil {
+		return config.Config{}, nil, err
+	}
 
 	addr := net.JoinHostPort("", strconv.Itoa(cfg.Port))
 	ln, err := net.Listen("tcp", addr)
@@ -104,6 +111,26 @@ func listen(args []string, lookupEnv func(string) (string, bool)) (config.Config
 		return config.Config{}, nil, fmt.Errorf("listen on %s: %w", addr, err)
 	}
 	return cfg, ln, nil
+}
+
+// newPinger returns the client of Healthchecks.io for the settings hc, or nil
+// when hc names no ping key file. It logs with logf whether pings are on,
+// with the slug only. The error never holds the ping key.
+func newPinger(hc config.Healthchecks, logf func(format string, args ...any)) (*healthchecks.Client, error) {
+	if hc.PingKeyFile == "" {
+		logf("healthchecks pings are off: no ping key file")
+		return nil, nil
+	}
+	key, err := healthchecks.ReadPingKey(hc.PingKeyFile)
+	if err != nil {
+		return nil, err
+	}
+	client, err := healthchecks.New(hc.PingURL, key, hc.Slug)
+	if err != nil {
+		return nil, err
+	}
+	logf("healthchecks pings are on for the check %q", hc.Slug)
+	return client, nil
 }
 
 // serve wires the handlers and serves HTTP on ln until ctx ends or ln is
