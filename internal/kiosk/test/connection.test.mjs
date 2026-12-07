@@ -9,6 +9,7 @@ import { formatBackendTime, nextBackendLine, noticeVisible } from "../static/con
 test("formatBackendTime shows the instant in Asia/Tokyo", () => {
   assert.equal(formatBackendTime(Date.parse("2026-12-07T09:20:15Z")), "backend 18:20:15");
   assert.equal(formatBackendTime(Date.parse("2026-12-07T15:00:00Z")), "backend 00:00:00");
+  assert.equal(formatBackendTime(8.64e15), "backend 09:00:00");
 });
 
 test("a time message sets the backend time line", () => {
@@ -25,6 +26,8 @@ const ignored = [
   { name: "a time message with no unix_ms", data: JSON.stringify({ type: "time" }) },
   { name: "a time message with a string unix_ms", data: JSON.stringify({ type: "time", unix_ms: "1" }) },
   { name: "a time message with a fractional unix_ms", data: JSON.stringify({ type: "time", unix_ms: 1.5 }) },
+  { name: "a time message with a unix_ms after the range of Date", data: JSON.stringify({ type: "time", unix_ms: 9e15 }) },
+  { name: "a time message with a unix_ms before the range of Date", data: JSON.stringify({ type: "time", unix_ms: -9e15 }) },
   { name: "a binary message as a Blob", data: new Blob(['{"type":"time","unix_ms":0}']) },
   { name: "a binary message as an ArrayBuffer", data: new TextEncoder().encode('{"type":"time","unix_ms":0}').buffer },
 ];

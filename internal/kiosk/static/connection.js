@@ -7,6 +7,10 @@
 // OPEN is the readyState of an open WebSocket.
 const OPEN = 1;
 
+// maxDateMS is the largest distance in milliseconds from the Unix epoch that
+// a Date can hold.
+const maxDateMS = 8.64e15;
+
 // retryDelay is the time in milliseconds from a close to the next connection.
 const retryDelay = 2000;
 
@@ -45,7 +49,7 @@ export function nextBackendLine(line, data) {
   if (message === null || typeof message !== "object" || message.type !== "time") {
     return line;
   }
-  if (!Number.isSafeInteger(message.unix_ms)) {
+  if (!Number.isSafeInteger(message.unix_ms) || Math.abs(message.unix_ms) > maxDateMS) {
     return line;
   }
   return formatBackendTime(message.unix_ms);
