@@ -33,6 +33,9 @@ func (h *Handler) ws(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer conn.CloseNow()
+	// The loop streams each message to io.Discard, so a message of any size
+	// is dropped without holding it in memory.
+	conn.SetReadLimit(-1)
 
 	ctx := r.Context()
 	for {

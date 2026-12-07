@@ -100,6 +100,10 @@ func TestWSDropsReceivedMessages(t *testing.T) {
 	if err := conn.Write(ctx, websocket.MessageBinary, []byte{1, 2, 3}); err != nil {
 		t.Fatalf("write: %v", err)
 	}
+	// Bigger than the default read limit of the library, 32768 bytes.
+	if err := conn.Write(ctx, websocket.MessageBinary, make([]byte, 40000)); err != nil {
+		t.Fatalf("write: %v", err)
+	}
 
 	expectOpenAndSilent(t, conn, returned, 300*time.Millisecond)
 }
