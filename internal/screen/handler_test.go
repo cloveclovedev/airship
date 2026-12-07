@@ -6,11 +6,52 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/coder/websocket"
+
+	"github.com/cloveclovedev/airship/internal/heartbeat"
 )
+
+// testAliveInterval is the alive interval of the test servers.
+const testAliveInterval = 10 * time.Second
+
+// testHello is the hello message of the test servers.
+const testHello = `{"type":"hello","alive_interval_ms":10000}`
+
+// fakeRecorder sends a value on calls at each alive report.
+type fakeRecorder struct {
+	calls chan struct{}
+}
+
+// newFakeRecorder returns a fakeRecorder.
+func newFakeRecorder() *fakeRecorder {
+	return &fakeRecorder{calls: make(chan struct{}, 16)}
+}
+
+// RecordAlive sends a value on calls.
+func (r *fakeRecorder) RecordAlive() {
+	r.calls <- struct{}{}
+}
+
+// expectRecords fails when the recorder does not receive exactly n alive
+// reports. The caller has written a valid alive report last, so its record
+// shows that the handler has read every message before it.
+func (r *fakeRecorder) expectRecords(t *testing.T, n int) {
+	t.Helper()
+	for i := range n {
+		select {
+		case <-r.calls:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("the recorder received %d alive reports, want %d", i, n)
+		}
+	}
+	if extra := len(r.calls); extra > 0 {
+		t.Fatalf("the recorder received %d alive reports, want %d", n+extra, n)
+	}
+}
 
 // newServer serves the screen routes and returns the WebSocket address of
 // /ws, with a channel that receives a value each time a request handler
@@ -24,7 +65,14 @@ func newServer(t *testing.T) (string, <-chan struct{}) {
 // newServerWithHandler is newServer that also returns the Handler.
 func newServerWithHandler(t *testing.T) (string, <-chan struct{}, *Handler) {
 	t.Helper()
-	h := NewHandler()
+	return newServerWithRecorder(t, newFakeRecorder())
+}
+
+// newServerWithRecorder is newServerWithHandler with the recorder of the
+// alive reports.
+func newServerWithRecorder(t *testing.T, recorder AliveRecorder) (string, <-chan struct{}, *Handler) {
+	t.Helper()
+	h := NewHandler(testAliveInterval, recorder)
 	mux := http.NewServeMux()
 	h.Register(mux)
 
@@ -48,6 +96,33 @@ func dial(t *testing.T, url string) *websocket.Conn {
 	}
 	t.Cleanup(func() { conn.CloseNow() })
 	return conn
+}
+
+// dialScreen opens a WebSocket connection to url, and fails when the first
+// message is not the hello message.
+func dialScreen(t *testing.T, url string) *websocket.Conn {
+	t.Helper()
+	conn := dial(t, url)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	typ, data, err := conn.Read(ctx)
+	if err != nil {
+		t.Fatalf("read the first message: %v", err)
+	}
+	if typ != websocket.MessageText || string(data) != testHello {
+		t.Fatalf("first message = %v %s, want text %s", typ, data, testHello)
+	}
+	return conn
+}
+
+// write sends one message on conn.
+func write(t *testing.T, conn *websocket.Conn, typ websocket.MessageType, data string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := conn.Write(ctx, typ, []byte(data)); err != nil {
+		t.Fatalf("write: %v", err)
+	}
 }
 
 // expectOpenAndSilent fails when conn receives a message or closes within
@@ -90,16 +165,22 @@ func expectNoReturn(t *testing.T, returned <-chan struct{}) {
 	}
 }
 
-func TestWSHoldsConnectionAndSendsNothing(t *testing.T) {
+func TestWSSendsHelloFirst(t *testing.T) {
+	url, _ := newServer(t)
+
+	dialScreen(t, url)
+}
+
+func TestWSHoldsConnectionAndSendsOnlyHello(t *testing.T) {
 	url, returned := newServer(t)
-	conn := dial(t, url)
+	conn := dialScreen(t, url)
 
 	expectOpenAndSilent(t, conn, returned, 300*time.Millisecond)
 }
 
 func TestWSDropsReceivedMessages(t *testing.T) {
 	url, returned := newServer(t)
-	conn := dial(t, url)
+	conn := dialScreen(t, url)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -119,8 +200,8 @@ func TestWSDropsReceivedMessages(t *testing.T) {
 
 func TestWSHoldsTwoConnectionsAtOnce(t *testing.T) {
 	url, returned := newServer(t)
-	first := dial(t, url)
-	second := dial(t, url)
+	first := dialScreen(t, url)
+	second := dialScreen(t, url)
 
 	expectOpenAndSilent(t, first, returned, 300*time.Millisecond)
 	expectOpenAndSilent(t, second, returned, 0)
@@ -153,9 +234,149 @@ func TestWSRejectsCrossOrigin(t *testing.T) {
 	}
 }
 
+func TestWSRecordsAliveReport(t *testing.T) {
+	recorder := newFakeRecorder()
+	url, _, _ := newServerWithRecorder(t, recorder)
+	conn := dialScreen(t, url)
+
+	write(t, conn, websocket.MessageText, `{"type":"alive"}`)
+	recorder.expectRecords(t, 1)
+	write(t, conn, websocket.MessageText, `{"type":"alive"}`)
+	recorder.expectRecords(t, 1)
+}
+
+func TestWSDropsOtherMessagesAndStaysOpen(t *testing.T) {
+	// A valid alive report padded to n bytes.
+	padded := func(n int) string {
+		const head, tail = `{"type":"alive","pad":"`, `"}`
+		return head + strings.Repeat("x", n-len(head)-len(tail)) + tail
+	}
+	tests := map[string]struct {
+		typ  websocket.MessageType
+		data string
+	}{
+		"malformed JSON":         {websocket.MessageText, `{"type":"alive"`},
+		"not an object":          {websocket.MessageText, `"alive"`},
+		"empty text":             {websocket.MessageText, ``},
+		"unknown type":           {websocket.MessageText, `{"type":"alive2"}`},
+		"no type":                {websocket.MessageText, `{}`},
+		"hello from the screen":  {websocket.MessageText, testHello},
+		"binary alive":           {websocket.MessageBinary, `{"type":"alive"}`},
+		"alive over 4 KiB":       {websocket.MessageText, padded(maxMessageSize + 1)},
+		"alive far over 4 KiB":   {websocket.MessageText, padded(100000)},
+		"binary far over 4 KiB":  {websocket.MessageBinary, padded(100000)},
+		"type with wrong letter": {websocket.MessageText, `{"type":"Alive"}`},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			recorder := newFakeRecorder()
+			url, returned, _ := newServerWithRecorder(t, recorder)
+			conn := dialScreen(t, url)
+
+			write(t, conn, tt.typ, tt.data)
+			// The handler reads the messages in order, so the record of this
+			// report shows that it has read the message before it.
+			write(t, conn, websocket.MessageText, `{"type":"alive"}`)
+
+			recorder.expectRecords(t, 1)
+			expectNoReturn(t, returned)
+		})
+	}
+}
+
+func TestWSRecordsAliveOfExactly4KiB(t *testing.T) {
+	recorder := newFakeRecorder()
+	url, _, _ := newServerWithRecorder(t, recorder)
+	conn := dialScreen(t, url)
+
+	const head, tail = `{"type":"alive","pad":"`, `"}`
+	data := head + strings.Repeat("x", maxMessageSize-len(head)-len(tail)) + tail
+	write(t, conn, websocket.MessageText, data)
+
+	recorder.expectRecords(t, 1)
+}
+
+// testClock is a clock that moves only when a test advances it.
+type testClock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+// Now returns the time of the clock.
+func (c *testClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+// Advance moves the clock forward by d.
+func (c *testClock) Advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
+}
+
+// signalingTracker passes each alive report to a heartbeat.Tracker, then
+// sends a value on recorded.
+type signalingTracker struct {
+	*heartbeat.Tracker
+	recorded chan struct{}
+}
+
+// RecordAlive records the report in the Tracker, then sends a value on
+// recorded.
+func (s *signalingTracker) RecordAlive() {
+	s.Tracker.RecordAlive()
+	s.recorded <- struct{}{}
+}
+
+func TestWSTrackerStaysAliveWhileOneOfTwoScreensReports(t *testing.T) {
+	const maxAge = 30 * time.Second
+	clock := &testClock{now: time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)}
+	tracker := &signalingTracker{
+		Tracker:  heartbeat.NewTracker(clock.Now, maxAge),
+		recorded: make(chan struct{}, 16),
+	}
+	url, _, _ := newServerWithRecorder(t, tracker)
+	reporting := dialScreen(t, url)
+	// The second screen is connected and never reports.
+	dialScreen(t, url)
+
+	report := func() {
+		t.Helper()
+		write(t, reporting, websocket.MessageText, `{"type":"alive"}`)
+		select {
+		case <-tracker.recorded:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the tracker received no alive report")
+		}
+	}
+
+	if tracker.Alive() {
+		t.Fatal("Alive = true before any report, want false")
+	}
+	for range 6 {
+		report()
+		clock.Advance(testAliveInterval)
+		if !tracker.Alive() {
+			t.Fatalf("Alive = false %v after a report, want true", testAliveInterval)
+		}
+	}
+
+	// The reporting screen stops.
+	clock.Advance(maxAge - testAliveInterval)
+	if !tracker.Alive() {
+		t.Fatalf("Alive = false %v after the last report, want true", maxAge)
+	}
+	clock.Advance(time.Millisecond)
+	if tracker.Alive() {
+		t.Fatalf("Alive = true more than %v after the last report, want false", maxAge)
+	}
+}
+
 func TestWSRejectsPlainRequest(t *testing.T) {
 	mux := http.NewServeMux()
-	NewHandler().Register(mux)
+	NewHandler(testAliveInterval, newFakeRecorder()).Register(mux)
 
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/ws", nil))
@@ -165,15 +386,19 @@ func TestWSRejectsPlainRequest(t *testing.T) {
 	}
 }
 
-// readClose reads from conn in the background and sends the error of the
-// first read, which a close of the server ends.
+// readClose reads from conn in the background until a read fails, and
+// sends the error of that read, which a close of the server ends.
 func readClose(conn *websocket.Conn) <-chan error {
 	read := make(chan error, 1)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		_, _, err := conn.Read(ctx)
-		read <- err
+		for {
+			if _, _, err := conn.Read(ctx); err != nil {
+				read <- err
+				return
+			}
+		}
 	}()
 	return read
 }
@@ -213,7 +438,7 @@ func TestCloseSendsGoingAwayToEachConnection(t *testing.T) {
 func TestCloseReturnsWithNoConnection(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := NewHandler().Close(ctx); err != nil {
+	if err := NewHandler(testAliveInterval, newFakeRecorder()).Close(ctx); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
 }

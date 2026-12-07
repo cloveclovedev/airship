@@ -11,12 +11,21 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/coder/websocket"
+
+	"github.com/cloveclovedev/airship/internal/core/config"
 )
+
+// defaultHeartbeat holds the default settings of the alive reports.
+var defaultHeartbeat = config.Heartbeat{
+	AliveInterval: config.DefaultAliveInterval,
+	MaxAliveAge:   config.DefaultMaxAliveAge,
+}
 
 // backendEnv names the environment variable that makes the test binary run
 // the backend instead of the tests. Its value is the stop timeout.
@@ -68,7 +77,7 @@ func TestListenUsesPortOfSettingsFile(t *testing.T) {
 	port := freePort(t)
 	path := writeSettings(t, "port = "+strconv.Itoa(port)+"\n")
 
-	ln, err := listen([]string{"-config", path}, noEnv)
+	_, ln, err := listen([]string{"-config", path}, noEnv)
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
@@ -89,7 +98,7 @@ func TestListenUsesPortOfEnvironment(t *testing.T) {
 		return "", false
 	}
 
-	ln, err := listen([]string{"-config", path}, lookupEnv)
+	_, ln, err := listen([]string{"-config", path}, lookupEnv)
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
@@ -103,7 +112,7 @@ func TestListenUsesPortOfEnvironment(t *testing.T) {
 func TestListenStopsOnMissingSettingsFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "missing.toml")
 
-	ln, err := listen([]string{"-config", path}, noEnv)
+	_, ln, err := listen([]string{"-config", path}, noEnv)
 	if err == nil {
 		ln.Close()
 		t.Fatal("listen returned no error")
@@ -120,7 +129,7 @@ func TestListenReportsFlagErrors(t *testing.T) {
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
-			ln, err := listen(tt.args, noEnv)
+			_, ln, err := listen(tt.args, noEnv)
 			if err == nil {
 				ln.Close()
 				t.Fatal("listen returned no error")
@@ -135,7 +144,7 @@ func TestListenReportsFlagErrors(t *testing.T) {
 func TestListenRejectsExtraArguments(t *testing.T) {
 	path := writeSettings(t, "port = 9000\n")
 
-	ln, err := listen([]string{"-config", path, "extra.toml"}, noEnv)
+	_, ln, err := listen([]string{"-config", path, "extra.toml"}, noEnv)
 	if err == nil {
 		ln.Close()
 		t.Fatal("listen returned no error")
@@ -150,7 +159,7 @@ func TestServeAnswersLivez(t *testing.T) {
 	t.Cleanup(func() { ln.Close() })
 
 	done := make(chan error, 1)
-	go func() { done <- serve(context.Background(), ln, stopTimeout) }()
+	go func() { done <- serve(context.Background(), ln, defaultHeartbeat, stopTimeout) }()
 
 	client := &http.Client{Timeout: 5 * time.Second}
 	resp, err := client.Get("http://" + ln.Addr().String() + "/livez")
@@ -179,7 +188,7 @@ func TestServeAcceptsScreenConnection(t *testing.T) {
 		t.Fatalf("listen on a free port: %v", err)
 	}
 	t.Cleanup(func() { ln.Close() })
-	go serve(context.Background(), ln, stopTimeout)
+	go serve(context.Background(), ln, defaultHeartbeat, stopTimeout)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -228,13 +237,13 @@ func waitReady(t *testing.T, addr string, stopped <-chan error) {
 
 func TestBackendAcceptsScreenConnectionOnceReady(t *testing.T) {
 	path := writeSettings(t, "port = "+strconv.Itoa(freePort(t))+"\n")
-	ln, err := listen([]string{"-config", path}, noEnv)
+	_, ln, err := listen([]string{"-config", path}, noEnv)
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
 	t.Cleanup(func() { ln.Close() })
 	serveDone := make(chan error, 1)
-	go func() { serveDone <- serve(context.Background(), ln, stopTimeout) }()
+	go func() { serveDone <- serve(context.Background(), ln, defaultHeartbeat, stopTimeout) }()
 
 	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(listenPort(t, ln)))
 	waitReady(t, addr, serveDone)
@@ -252,6 +261,58 @@ func TestBackendAcceptsScreenConnectionOnceReady(t *testing.T) {
 	}
 	if err := conn.Close(websocket.StatusNormalClosure, ""); err != nil {
 		t.Fatalf("close: %v", err)
+	}
+}
+
+func TestBackendSendsHelloWithAliveIntervalOfSettings(t *testing.T) {
+	path := writeSettings(t, "port = "+strconv.Itoa(freePort(t))+"\n[heartbeat]\nalive_interval = \"7s\"\nmax_alive_age = \"21s\"\n")
+	cfg, ln, err := listen([]string{"-config", path}, noEnv)
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	serveDone := make(chan error, 1)
+	go func() { serveDone <- serve(context.Background(), ln, cfg.Heartbeat, stopTimeout) }()
+
+	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(listenPort(t, ln)))
+	waitReady(t, addr, serveDone)
+	conn := dialScreen(t, addr)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	typ, data, err := conn.Read(ctx)
+	if err != nil {
+		t.Fatalf("read the first message: %v", err)
+	}
+	const want = `{"type":"hello","alive_interval_ms":7000}`
+	if typ != websocket.MessageText || string(data) != want {
+		t.Fatalf("first message = %v %s, want text %s", typ, data, want)
+	}
+}
+
+func TestListenStopsOnBadHeartbeatSetting(t *testing.T) {
+	tests := map[string]struct {
+		heartbeat string
+		key       string
+	}{
+		"interval":    {`alive_interval = "0s"`, "heartbeat.alive_interval"},
+		"maximum age": {`max_alive_age = "5s"`, "heartbeat.max_alive_age"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			path := writeSettings(t, "port = "+strconv.Itoa(freePort(t))+"\n[heartbeat]\n"+tt.heartbeat+"\n")
+
+			_, ln, err := listen([]string{"-config", path}, noEnv)
+			if err == nil {
+				ln.Close()
+				t.Fatal("listen returned no error")
+			}
+			for _, name := range []string{path, tt.key} {
+				if !strings.Contains(err.Error(), name) {
+					t.Fatalf("listen error %q does not name %s", err, name)
+				}
+			}
+		})
 	}
 }
 
@@ -292,15 +353,19 @@ func dialScreen(t *testing.T, addr string) *websocket.Conn {
 	return conn
 }
 
-// readScreenClose reads from conn in the background and sends the error of
-// the first read, which a close of the backend ends.
+// readScreenClose reads from conn in the background until a read fails,
+// and sends the error of that read, which a close of the backend ends.
 func readScreenClose(conn *websocket.Conn) <-chan error {
 	read := make(chan error, 1)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		_, _, err := conn.Read(ctx)
-		read <- err
+		for {
+			if _, _, err := conn.Read(ctx); err != nil {
+				read <- err
+				return
+			}
+		}
 	}()
 	return read
 }

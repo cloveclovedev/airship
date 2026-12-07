@@ -4,11 +4,13 @@ package screen
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"io"
 	"maps"
 	"net"
 	"net/http"
 	"sync"
+	"time"
 
 	"github.com/coder/websocket"
 )
@@ -16,8 +18,35 @@ import (
 // closeReason is the reason that Close sends in each WebSocket close.
 const closeReason = "the backend stops"
 
+// maxMessageSize is the greatest size in bytes of a text message that the
+// handler decodes. The handler drops a bigger message.
+const maxMessageSize = 4 << 10
+
+// AliveRecorder records that a screen reported that it is alive.
+type AliveRecorder interface {
+	RecordAlive()
+}
+
+// helloMessage is the message that the handler sends when a connection
+// opens.
+type helloMessage struct {
+	Type            string `json:"type"`
+	AliveIntervalMS int64  `json:"alive_interval_ms"`
+}
+
+// screenMessage holds the field of a message from the screen that names its
+// kind.
+type screenMessage struct {
+	Type string `json:"type"`
+}
+
 // Handler serves the WebSocket endpoint of the screen.
 type Handler struct {
+	// hello is the encoded hello message.
+	hello []byte
+	// recorder records each alive report.
+	recorder AliveRecorder
+
 	mu sync.Mutex
 	// conns holds each open connection, with its hijacked transport.
 	conns map[*websocket.Conn]net.Conn
@@ -30,11 +59,23 @@ type Handler struct {
 	closing bool
 }
 
-// NewHandler returns a Handler.
-func NewHandler() *Handler {
+// NewHandler returns a Handler that tells each screen to report at
+// aliveInterval, and passes each alive report to recorder. aliveInterval
+// is a whole number of milliseconds.
+func NewHandler(aliveInterval time.Duration, recorder AliveRecorder) *Handler {
+	hello, err := json.Marshal(helloMessage{Type: "hello", AliveIntervalMS: aliveInterval.Milliseconds()})
+	if err != nil {
+		// A struct of a string and an integer always encodes.
+		panic(err)
+	}
 	idle := make(chan struct{})
 	close(idle)
-	return &Handler{conns: make(map[*websocket.Conn]net.Conn), idle: idle}
+	return &Handler{
+		hello:    hello,
+		recorder: recorder,
+		conns:    make(map[*websocket.Conn]net.Conn),
+		idle:     idle,
+	}
 }
 
 // Register adds the screen routes to mux.
@@ -120,8 +161,9 @@ func (h *Handler) remove(conn *websocket.Conn) {
 }
 
 // ws upgrades the request to a WebSocket connection and holds it until the
-// client closes it or Close closes it. It sends no message and drops each
-// message that it reads.
+// client closes it or Close closes it. It sends the hello message first.
+// It passes each alive message to the recorder, and drops every other
+// message.
 func (h *Handler) ws(w http.ResponseWriter, r *http.Request) {
 	h.start()
 	defer h.finish()
@@ -134,8 +176,9 @@ func (h *Handler) ws(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer conn.CloseNow()
-	// The loop streams each message to io.Discard, so a message of any size
-	// is dropped without holding it in memory.
+	// The loop holds at most maxMessageSize bytes of a message, and streams
+	// the rest of a bigger message to io.Discard. So a message of any size
+	// is dropped without closing the connection.
 	conn.SetReadLimit(-1)
 
 	open := h.add(conn, hw.transport)
@@ -146,14 +189,40 @@ func (h *Handler) ws(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
+	if err := conn.Write(ctx, websocket.MessageText, h.hello); err != nil {
+		return
+	}
 	for {
-		_, msg, err := conn.Reader(ctx)
+		typ, msg, err := conn.Reader(ctx)
 		if err != nil {
 			return
 		}
+		var data []byte
+		if typ == websocket.MessageText {
+			data, err = io.ReadAll(io.LimitReader(msg, maxMessageSize+1))
+			if err != nil {
+				return
+			}
+		}
+		// The library needs each message read to the end.
 		if _, err := io.Copy(io.Discard, msg); err != nil {
 			return
 		}
+		if typ == websocket.MessageText && len(data) <= maxMessageSize {
+			h.handleMessage(data)
+		}
+	}
+}
+
+// handleMessage passes an alive message to the recorder, and drops every
+// other message.
+func (h *Handler) handleMessage(data []byte) {
+	var m screenMessage
+	if err := json.Unmarshal(data, &m); err != nil {
+		return
+	}
+	if m.Type == "alive" {
+		h.recorder.RecordAlive()
 	}
 }
 
