@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="420" viewBox="0 0 760 420" font-family="Helvetica, Arial, sans-serif" font-size="14">
+  <defs>
+    <marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+    <marker id="r" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d62728"/></marker>
+  </defs>
+  <rect width="760" height="420" fill="#ffffff"/>
+  <text x="190" y="30" text-anchor="middle" font-size="18" font-weight="bold">Before</text>
+  <text x="570" y="30" text-anchor="middle" font-size="18" font-weight="bold">After</text>
+  <line x1="380" y1="15" x2="380" y2="405" stroke="#999" stroke-dasharray="6,4"/>
+
+  <!-- Before -->
+  <rect x="90" y="55" width="200" height="44" rx="6" fill="#f2f2f2" stroke="#333"/>
+  <text x="190" y="82" text-anchor="middle">SIGTERM or SIGINT</text>
+  <line x1="190" y1="99" x2="190" y2="140" stroke="#333" stroke-width="2" marker-end="url(#a)"/>
+  <rect x="90" y="142" width="200" height="60" rx="6" fill="#f2f2f2" stroke="#333"/>
+  <text x="190" y="167" text-anchor="middle">Go runtime ends</text>
+  <text x="190" y="187" text-anchor="middle">the process</text>
+  <line x1="190" y1="202" x2="190" y2="243" stroke="#333" stroke-width="2" marker-end="url(#a)"/>
+  <rect x="90" y="245" width="200" height="60" rx="6" fill="#f2f2f2" stroke="#333"/>
+  <text x="190" y="270" text-anchor="middle">Screen sees a lost TCP</text>
+  <text x="190" y="290" text-anchor="middle">connection, no close</text>
+  <text x="190" y="340" text-anchor="middle" fill="#555">exit: killed by the signal</text>
+
+  <!-- After -->
+  <rect x="470" y="55" width="200" height="44" rx="6" fill="#f2f2f2" stroke="#333"/>
+  <text x="570" y="82" text-anchor="middle">SIGTERM or SIGINT</text>
+  <line x1="570" y1="99" x2="570" y2="122" stroke="#d62728" stroke-width="2" marker-end="url(#r)"/>
+  <rect x="470" y="124" width="200" height="54" rx="6" fill="#fde0e0" stroke="#d62728" stroke-width="2"/>
+  <text x="570" y="146" text-anchor="middle">1. stop the HTTP server</text>
+  <text x="570" y="166" text-anchor="middle" font-size="12">(Shutdown)</text>
+  <line x1="570" y1="178" x2="570" y2="201" stroke="#d62728" stroke-width="2" marker-end="url(#r)"/>
+  <rect x="440" y="203" width="260" height="70" rx="6" fill="#fde0e0" stroke="#d62728" stroke-width="2"/>
+  <text x="570" y="226" text-anchor="middle">2. send a WebSocket close</text>
+  <text x="570" y="245" text-anchor="middle">(1001 going away) to each screen</text>
+  <text x="570" y="264" text-anchor="middle" font-size="12">no answer at the limit: drop it</text>
+  <line x1="570" y1="273" x2="570" y2="296" stroke="#d62728" stroke-width="2" marker-end="url(#r)"/>
+  <rect x="470" y="298" width="200" height="44" rx="6" fill="#fde0e0" stroke="#d62728" stroke-width="2"/>
+  <text x="570" y="325" text-anchor="middle">3. exit with status 0</text>
+  <text x="570" y="375" text-anchor="middle" fill="#d62728">steps 1 to 3 take at most 5 seconds</text>
+</svg>
