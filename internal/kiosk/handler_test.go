@@ -95,7 +95,7 @@ func TestFontLicenseIsServedNextToTheFont(t *testing.T) {
 
 func TestOtherPathsReturnNotFound(t *testing.T) {
 	mux := newMux()
-	for _, path := range []string{"/other", "/static/missing.js", "/templates/clock.html"} {
+	for _, path := range []string{"/other", "/static/missing.js", "/templates/clock.html", "/static/", "/static/fonts/"} {
 		if code := get(mux, path).Code; code != http.StatusNotFound {
 			t.Errorf("GET %s status = %d, want %d", path, code, http.StatusNotFound)
 		}
@@ -108,5 +108,28 @@ func TestPageRejectsOtherMethods(t *testing.T) {
 
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("POST / status = %d, want %d", rec.Code, http.StatusMethodNotAllowed)
+	}
+}
+
+func TestStaticFileHasETagFromItsContent(t *testing.T) {
+	mux := newMux()
+	first := get(mux, "/static/clock.js")
+	etag := first.Header().Get("ETag")
+	if etag == "" {
+		t.Fatal("GET /static/clock.js has no ETag")
+	}
+	if got := first.Header().Get("Cache-Control"); got != "no-cache" {
+		t.Errorf("GET /static/clock.js Cache-Control = %q, want %q", got, "no-cache")
+	}
+	if other := get(mux, "/static/clock.css").Header().Get("ETag"); other == etag {
+		t.Errorf("clock.js and clock.css have the same ETag %s", etag)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/static/clock.js", nil)
+	req.Header.Set("If-None-Match", etag)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotModified {
+		t.Errorf("GET /static/clock.js with If-None-Match status = %d, want %d", rec.Code, http.StatusNotModified)
 	}
 }
