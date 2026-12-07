@@ -74,6 +74,8 @@ Status: Draft
 バックエンドは`ping_interval`ごとに、どれかの画面から最も新しい`alive`を受けた時刻を見る。その時刻から`max_alive_age`以内なら、`<ping_url>/<ping key>/<slug>`にGETのリクエストを1回送る。例: `https://hc-ping.com/example-ping-key/airship`。`max_alive_age`より古いか、まだ1回も受けていなければ、何も送らない。
 
 - 理由: 画面は複数つながることがある（たとえば試験中の2つの画面）。1つでも生きていれば知らせる。接続が切れても、受けた時刻は残る。生きているかは、知らせの古さだけで決める
+- 細部: `internal/heartbeat`は、pingを送る小さなインターフェース（`Ping`）を自分で定める。`internal/platform/healthchecks`のクライアントがそれを満たす。ping keyのファイルが設定になければ、バックエンドはループを始めない
+- 細部: 終了シグナルを受けたら、ループは止まり、送っている途中のpingも取り消す。止める処理の上限（5秒）の中で終わる
 - 細部: Healthchecks.ioは、成功に200と本文`OK`を返す。ほかの応答コード（チェックがないときの404、429など）は失敗として扱う。チェックはMaintainerが作るので、自動で作る`?create=1`は付けない（[Pinging API](https://healthchecks.io/docs/http_api/)）
 
 ### ping keyがなければ送らず、失敗してもバックエンドは止まらない
