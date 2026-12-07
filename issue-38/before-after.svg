@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="380" viewBox="0 0 900 380" font-family="Helvetica, Arial, sans-serif" font-size="14">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d62728"/></marker>
+  </defs>
+  <rect width="900" height="380" fill="#fff"/>
+  <text x="220" y="28" text-anchor="middle" font-size="18" font-weight="bold">Before</text>
+  <text x="680" y="28" text-anchor="middle" font-size="18" font-weight="bold">After</text>
+  <line x1="450" y1="10" x2="450" y2="370" stroke="#999" stroke-dasharray="6,4"/>
+  <!-- Before -->
+  <rect x="20" y="60" width="150" height="50" rx="6" fill="#f0f0f0" stroke="#333"/>
+  <text x="95" y="82" text-anchor="middle">Kiosk browser</text>
+  <text x="95" y="100" text-anchor="middle">(candidate A)</text>
+  <rect x="260" y="60" width="170" height="50" rx="6" fill="#f0f0f0" stroke="#333"/>
+  <text x="345" y="82" text-anchor="middle">cmd/airship</text>
+  <text x="345" y="100" text-anchor="middle">(HTTP server)</text>
+  <line x1="170" y1="85" x2="258" y2="85" stroke="#333" marker-end="url(#a)"/>
+  <text x="214" y="76" text-anchor="middle" font-size="12">GET /</text>
+  <text x="214" y="128" text-anchor="middle" font-size="12" fill="#555">404, no page</text>
+  <rect x="260" y="170" width="170" height="40" rx="6" fill="#f0f0f0" stroke="#333"/>
+  <text x="345" y="195" text-anchor="middle">internal/health</text>
+  <rect x="260" y="230" width="170" height="40" rx="6" fill="#f0f0f0" stroke="#333"/>
+  <text x="345" y="255" text-anchor="middle">internal/screen</text>
+  <line x1="345" y1="110" x2="345" y2="168" stroke="#333" marker-end="url(#a)"/>
+  <path d="M430,85 C445,85 445,250 432,250" fill="none" stroke="#333" marker-end="url(#a)"/>
+  <!-- After -->
+  <rect x="470" y="60" width="150" height="50" rx="6" fill="#f0f0f0" stroke="#333"/>
+  <text x="545" y="82" text-anchor="middle">Kiosk browser</text>
+  <text x="545" y="100" text-anchor="middle">(candidate A)</text>
+  <rect x="710" y="60" width="170" height="50" rx="6" fill="#f0f0f0" stroke="#333"/>
+  <text x="795" y="82" text-anchor="middle">cmd/airship</text>
+  <text x="795" y="100" text-anchor="middle">(HTTP server)</text>
+  <line x1="620" y1="85" x2="708" y2="85" stroke="#d62728" stroke-width="2" marker-end="url(#r)"/>
+  <text x="664" y="76" text-anchor="middle" font-size="12" fill="#d62728">GET /</text>
+  <rect x="710" y="170" width="170" height="40" rx="6" fill="#f0f0f0" stroke="#333"/>
+  <text x="795" y="195" text-anchor="middle">internal/health</text>
+  <rect x="710" y="230" width="170" height="40" rx="6" fill="#f0f0f0" stroke="#333"/>
+  <text x="795" y="255" text-anchor="middle">internal/screen</text>
+  <rect x="690" y="295" width="200" height="60" rx="6" fill="#fde0e0" stroke="#d62728" stroke-width="2"/>
+  <text x="790" y="318" text-anchor="middle" fill="#d62728">internal/kiosk</text>
+  <text x="790" y="338" text-anchor="middle" font-size="12" fill="#d62728">GET / (page), GET /static/</text>
+  <line x1="795" y1="110" x2="795" y2="168" stroke="#333" marker-end="url(#a)"/>
+  <path d="M710,90 C670,140 670,300 688,320" fill="none" stroke="#d62728" stroke-width="2" marker-end="url(#r)"/>
+  <text x="560" y="230" font-size="12" fill="#d62728">registers routes</text>
+  <text x="560" y="246" font-size="12" fill="#d62728">clock page, JS, CSS,</text>
+  <text x="560" y="262" font-size="12" fill="#d62728">Noto Sans JP font</text>
+</svg>
