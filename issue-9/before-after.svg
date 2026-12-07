@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="640" viewBox="0 0 900 640" font-family="Helvetica, Arial, sans-serif" font-size="14">
+  <defs>
+    <marker id="k" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#222"/></marker>
+    <marker id="r" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d00"/></marker>
+  </defs>
+  <rect width="900" height="640" fill="#fff"/>
+  <text x="450" y="30" text-anchor="middle" font-size="18" font-weight="bold">Startup of the backend: before and after</text>
+
+  <!-- Before -->
+  <rect x="20" y="50" width="260" height="570" rx="6" fill="none" stroke="#222"/>
+  <text x="150" y="75" text-anchor="middle" font-weight="bold" font-size="16">Before</text>
+  <rect x="45" y="100" width="210" height="44" rx="4" fill="#f1f1f1" stroke="#222"/>
+  <text x="150" y="127" text-anchor="middle">go run ./cmd/airship</text>
+  <line x1="150" y1="144" x2="150" y2="196" stroke="#222" marker-end="url(#k)"/>
+  <rect x="45" y="198" width="210" height="54" rx="4" fill="#f1f1f1" stroke="#222"/>
+  <text x="150" y="221" text-anchor="middle">listen on :8080</text>
+  <text x="150" y="241" text-anchor="middle">(fixed in code)</text>
+  <line x1="150" y1="252" x2="150" y2="304" stroke="#222" marker-end="url(#k)"/>
+  <rect x="45" y="306" width="210" height="44" rx="4" fill="#f1f1f1" stroke="#222"/>
+  <text x="150" y="333" text-anchor="middle">serve /livez</text>
+
+  <!-- After -->
+  <rect x="310" y="50" width="570" height="570" rx="6" fill="none" stroke="#222"/>
+  <text x="595" y="75" text-anchor="middle" font-weight="bold" font-size="16">After</text>
+  <rect x="335" y="90" width="250" height="54" rx="4" fill="#f1f1f1" stroke="#222"/>
+  <text x="460" y="113" text-anchor="middle">go run ./cmd/airship</text>
+  <text x="460" y="133" text-anchor="middle">-config config/airship.toml</text>
+  <line x1="460" y1="144" x2="460" y2="176" stroke="#222" marker-end="url(#k)"/>
+  <rect x="335" y="178" width="250" height="54" rx="4" fill="#ffcccc" stroke="#d00"/>
+  <text x="460" y="201" text-anchor="middle">read the TOML file</text>
+  <text x="460" y="221" text-anchor="middle">(port)</text>
+  <line x1="460" y1="232" x2="460" y2="276" stroke="#222" marker-end="url(#k)"/>
+  <text x="468" y="259">file read</text>
+  <rect x="335" y="278" width="250" height="54" rx="4" fill="#ffcccc" stroke="#d00"/>
+  <text x="460" y="301" text-anchor="middle">AIRSHIP_PORT set?</text>
+  <text x="460" y="321" text-anchor="middle">then it overrides port</text>
+  <line x1="460" y1="332" x2="460" y2="366" stroke="#222" marker-end="url(#k)"/>
+  <rect x="335" y="368" width="250" height="44" rx="4" fill="#ffcccc" stroke="#d00"/>
+  <text x="460" y="395" text-anchor="middle">port in 1 to 65535?</text>
+  <line x1="460" y1="412" x2="460" y2="456" stroke="#222" marker-end="url(#k)"/>
+  <text x="468" y="439">yes</text>
+  <rect x="335" y="458" width="250" height="44" rx="4" fill="#ffcccc" stroke="#d00"/>
+  <text x="460" y="485" text-anchor="middle">listen on :&lt;port&gt;</text>
+  <line x1="460" y1="502" x2="460" y2="546" stroke="#222" marker-end="url(#k)"/>
+  <rect x="335" y="548" width="250" height="44" rx="4" fill="#f1f1f1" stroke="#222"/>
+  <text x="460" y="575" text-anchor="middle">serve /livez</text>
+
+  <rect x="660" y="280" width="200" height="74" rx="4" fill="#ffcccc" stroke="#d00"/>
+  <text x="760" y="303" text-anchor="middle">exit with status 1;</text>
+  <text x="760" y="323" text-anchor="middle">the error names the</text>
+  <text x="760" y="343" text-anchor="middle">file or the variable</text>
+  <path d="M585,205 L760,205 L760,278" fill="none" stroke="#d00" marker-end="url(#r)"/>
+  <text x="600" y="196" fill="#d00">missing or invalid file</text>
+  <path d="M585,390 L760,390 L760,356" fill="none" stroke="#d00" marker-end="url(#r)"/>
+  <text x="600" y="410" fill="#d00">no</text>
+</svg>
