@@ -236,10 +236,16 @@ func serve(ctx context.Context, ln net.Listener, b backend, stopTimeout time.Dur
 		log.Printf("close the screen connections: %v", err)
 	}
 	// The end of ctx has ended the ping loop and the context of its ping.
+	// Check loopDone first: when stopCtx has also ended, a select of both
+	// would pick one at random and could log a false failure.
 	select {
 	case <-loopDone:
-	case <-stopCtx.Done():
-		log.Printf("end the ping loop: %v", stopCtx.Err())
+	default:
+		select {
+		case <-loopDone:
+		case <-stopCtx.Done():
+			log.Printf("end the ping loop: %v", stopCtx.Err())
+		}
 	}
 	log.Print("stopped")
 	return nil
