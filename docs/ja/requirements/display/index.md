@@ -39,7 +39,7 @@
 
 ### `AIR-DISPLAY-004` 画面が止まったら利用者に知らせる
 
-画面は、動いている間、一定の間隔でバックエンドに生きていることを伝える。バックエンドは、画面からの知らせが続いている間だけHealthchecks.ioに知らせる。画面からの知らせが途絶えるか、バックエンドが止まると、Healthchecks.ioからDiscordで利用者に知らせが届く。Healthchecks.ioのping keyがないとき（ローカル）は、Healthchecks.ioに知らせない。
+画面は動いている間、一定の間隔でバックエンドに生きていることを伝える。バックエンドは画面からの知らせが続いている間だけHealthchecks.ioに知らせる。画面からの知らせが途絶えるか、バックエンドが止まると、Healthchecks.ioからDiscordで利用者に知らせが届く。Healthchecks.ioのping keyがないとき（ローカル）は、Healthchecks.ioに知らせない。
 
 - 検証: `test` フェイクのHealthchecks.ioに対して、画面からの知らせが続いている間だけ知らせを送り、途絶えると送らなくなる
 - 検証: `test` ping keyがないときは、Healthchecks.ioに知らせを送らない
