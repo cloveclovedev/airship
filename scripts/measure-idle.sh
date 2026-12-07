@@ -33,10 +33,11 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 # The script and its ancestors, for example "sh -c" or "sudo", hold the pattern in
-# their command line too, so the script leaves them out.
+# their command line too, so the script leaves them out. The walk stops after the
+# process 1, whose parent is 0. In a container, the process 1 can be a shell.
 : >"$work/ancestors"
 pid=$$
-while [ "$pid" -gt 1 ] 2>/dev/null; do
+while [ "$pid" -gt 0 ] 2>/dev/null; do
   echo "$pid" >>"$work/ancestors"
   pid="$(ps -o ppid= -p "$pid" | tr -d ' ')" || break
 done
