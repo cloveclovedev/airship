@@ -1,0 +1,7 @@
+# Send only what the image needs to the build.
+*
+!go.mod
+!go.sum
+!cmd/
+!internal/
+!config/airship.toml
