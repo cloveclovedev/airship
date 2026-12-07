@@ -17,12 +17,20 @@ func _initialize() -> void:
 	_test_project_viewport_is_portrait_wqhd()
 	# The scene gets _ready only after the tree starts, so the main scene is
 	# checked in the first frame.
-	_scene = load("res://main.tscn").instantiate()
+	var packed := load("res://main.tscn") as PackedScene
+	_expect_true(packed != null, "res://main.tscn loads")
+	if packed == null:
+		return
+	_scene = packed.instantiate()
 	root.add_child(_scene)
 
 
 func _process(_delta: float) -> bool:
-	_test_main_scene_shows_current_time()
+	if _scene != null:
+		_test_main_scene_shows_current_time()
+		_test_main_scene_uses_the_font()
+		_test_main_scene_renders_again_each_second()
+		_scene.queue_free()
 	print("%d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 	return true
@@ -56,7 +64,7 @@ func _test_project_viewport_is_portrait_wqhd() -> void:
 
 
 func _test_main_scene_shows_current_time() -> void:
-	var scene := _scene
+	var scene: Node = _scene
 	var now := int(Time.get_unix_time_from_system())
 	var time_text: String = scene.get_node("%TimeLabel").text
 	var date_text: String = scene.get_node("%DateLabel").text
@@ -65,8 +73,36 @@ func _test_main_scene_shows_current_time() -> void:
 	var dates := [Clock.format_date(now - 1), Clock.format_date(now)]
 	_expect_true(time_text in times, "main scene time %s is one of %s" % [time_text, times])
 	_expect_true(date_text in dates, "main scene date %s is one of %s" % [date_text, dates])
-	_expect_true(scene.get_node("%Timer").time_left <= 1.0, "next render within one second")
-	scene.queue_free()
+
+
+func _test_main_scene_uses_the_font() -> void:
+	# A project that was not imported falls back to the default font.
+	for name in ["%TimeLabel", "%DateLabel"]:
+		var font := (_scene.get_node(name) as Label).get_theme_font("font")
+		var path := font.resource_path if font != null else ""
+		_expect_equal(path, "res://fonts/NotoSansJP-Regular.otf", "font of %s" % name)
+
+
+func _test_main_scene_renders_again_each_second() -> void:
+	var timer := _scene.get_node("%Timer") as Timer
+	var time_label := _scene.get_node("%TimeLabel") as Label
+	var date_label := _scene.get_node("%DateLabel") as Label
+	_expect_timer_armed(timer, "after _ready")
+	# Each timeout renders the labels again and arms the timer again.
+	for i in 2:
+		time_label.text = ""
+		date_label.text = ""
+		timer.stop()
+		timer.timeout.emit()
+		var now := int(Time.get_unix_time_from_system())
+		_expect_true(time_label.text in [Clock.format_time(now - 1), Clock.format_time(now)], "time rendered after timeout %d" % i)
+		_expect_true(date_label.text in [Clock.format_date(now - 1), Clock.format_date(now)], "date rendered after timeout %d" % i)
+		_expect_timer_armed(timer, "after timeout %d" % i)
+
+
+func _expect_timer_armed(timer: Timer, when: String) -> void:
+	var ok := not timer.is_stopped() and timer.time_left > 0.0 and timer.time_left <= 1.0
+	_expect_true(ok, "next render within one second %s: stopped %s, time_left %s" % [when, timer.is_stopped(), timer.time_left])
 
 
 func _expect_equal(actual: Variant, expected: Variant, name: String) -> void:
