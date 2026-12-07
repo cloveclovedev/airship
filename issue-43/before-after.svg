@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="330" viewBox="0 0 760 330" font-family="sans-serif" font-size="13">
+<title>Before and after: the idle measurement of the two screen candidates</title>
+<rect width="760" height="330" fill="#FFFFFF"/>
+<defs><marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#181818"/></marker>
+<marker id="r" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#D62728"/></marker></defs>
+<text x="130" y="28" font-size="15" font-weight="bold" text-anchor="middle">Before</text>
+<text x="525" y="28" font-size="15" font-weight="bold" text-anchor="middle">After</text>
+<line x1="270" y1="15" x2="270" y2="315" stroke="#999999" stroke-dasharray="4,4"/>
+<rect x="20" y="200" width="220" height="90" rx="3" fill="#F1F1F1" stroke="#181818"/>
+<text x="130" y="222" text-anchor="middle">Comparison page</text>
+<text x="130" y="240" text-anchor="middle">screen-trial/index.md</text>
+<text x="130" y="268" text-anchor="middle" fill="#666666">Idle CPU and memory:</text>
+<text x="130" y="284" text-anchor="middle" fill="#666666">not measured</text>
+<rect x="290" y="50" width="200" height="60" rx="3" fill="#F1F1F1" stroke="#181818"/>
+<text x="390" y="74" text-anchor="middle">Chrome --app (A)</text>
+<text x="390" y="94" text-anchor="middle">godot --path godot (B)</text>
+<rect x="540" y="50" width="200" height="60" rx="3" fill="#F1F1F1" stroke="#D62728" stroke-width="2"/>
+<text x="640" y="74" text-anchor="middle" fill="#D62728">scripts/measure-idle.sh</text>
+<text x="640" y="94" text-anchor="middle" fill="#D62728">(new)</text>
+<line x1="540" y1="80" x2="492" y2="80" stroke="#D62728" stroke-width="1.5" marker-end="url(#r)"/>
+<text x="516" y="135" text-anchor="middle" fill="#D62728">every 10 s: pgrep -f, ps</text>
+<rect x="415" y="200" width="220" height="90" rx="3" fill="#F1F1F1" stroke="#181818"/>
+<text x="525" y="222" text-anchor="middle">Comparison page</text>
+<text x="525" y="240" text-anchor="middle">screen-trial/index.md</text>
+<text x="525" y="268" text-anchor="middle" fill="#D62728">Idle CPU and memory:</text>
+<text x="525" y="284" text-anchor="middle" fill="#D62728">60 samples, mean and max</text>
+<line x1="640" y1="112" x2="560" y2="198" stroke="#D62728" stroke-width="1.5" marker-end="url(#r)"/>
+<text x="660" y="160" fill="#D62728">numbers</text>
+</svg>
