@@ -2,39 +2,164 @@ package screen
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/coder/websocket"
 )
 
+// fakeClock is the time source and the ticker source of a Handler in the
+// tests. The tests set the time and send each tick themselves.
+type fakeClock struct {
+	mu  sync.Mutex
+	now time.Time
+	// tickers receives each ticker that the Handler starts.
+	tickers chan *fakeTicker
+}
+
+// newFakeClock returns a fakeClock at now.
+func newFakeClock(now time.Time) *fakeClock {
+	return &fakeClock{now: now, tickers: make(chan *fakeTicker, 8)}
+}
+
+// Now returns the time that set last.
+func (c *fakeClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+// set changes the time.
+func (c *fakeClock) set(now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = now
+}
+
+// NewTicker returns a new fakeTicker and sends it on tickers.
+func (c *fakeClock) NewTicker(d time.Duration) Ticker {
+	t := &fakeTicker{interval: d, c: make(chan time.Time), stopped: make(chan struct{})}
+	c.tickers <- t
+	return t
+}
+
+// ticker returns the next ticker that the Handler starts.
+func (c *fakeClock) ticker(t *testing.T) *fakeTicker {
+	t.Helper()
+	select {
+	case tk := <-c.tickers:
+		return tk
+	case <-time.After(5 * time.Second):
+		t.Fatal("the handler started no ticker")
+		return nil
+	}
+}
+
+// fakeTicker ticks only when a test calls tick.
+type fakeTicker struct {
+	interval time.Duration
+	c        chan time.Time
+	stop     sync.Once
+	stopped  chan struct{}
+}
+
+func (tk *fakeTicker) Chan() <-chan time.Time { return tk.c }
+
+func (tk *fakeTicker) Stop() { tk.stop.Do(func() { close(tk.stopped) }) }
+
+// tick fails when the sender does not take the tick within 5 seconds.
+func (tk *fakeTicker) tick(t *testing.T) {
+	t.Helper()
+	select {
+	case tk.c <- time.Time{}:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the sender did not take the tick")
+	}
+}
+
+// expectStopped fails when the ticker is not stopped.
+func (tk *fakeTicker) expectStopped(t *testing.T) {
+	t.Helper()
+	select {
+	case <-tk.stopped:
+	default:
+		t.Fatal("the sender did not stop its ticker")
+	}
+}
+
+// startTime is the time of the fakeClock of each test server.
+var startTime = time.Date(2026, 12, 7, 0, 0, 0, 123_000_000, time.UTC)
+
 // newServer serves the screen routes and returns the WebSocket address of
 // /ws, with a channel that receives a value each time a request handler
 // returns.
 func newServer(t *testing.T) (string, <-chan struct{}) {
 	t.Helper()
-	url, returned, _ := newServerWithHandler(t)
+	url, returned, _, _ := newServerWithHandler(t)
 	return url, returned
 }
 
-// newServerWithHandler is newServer that also returns the Handler.
-func newServerWithHandler(t *testing.T) (string, <-chan struct{}, *Handler) {
+// newServerWithHandler is newServer that also returns the Handler and its
+// fakeClock.
+func newServerWithHandler(t *testing.T) (string, <-chan struct{}, *Handler, *fakeClock) {
 	t.Helper()
-	h := NewHandler()
+	clock := newFakeClock(startTime)
+	h := NewHandler(clock.Now, clock.NewTicker)
+	url, returned := serveHandler(t, h, nil)
+	return url, returned, h, clock
+}
+
+// serveHandler serves the routes of h, and returns the WebSocket address of
+// /ws with a channel that receives a value each time a request handler
+// returns. wrap, when it is not nil, wraps the listener of the server.
+func serveHandler(t *testing.T, h *Handler, wrap func(net.Listener) net.Listener) (string, <-chan struct{}) {
+	t.Helper()
 	mux := http.NewServeMux()
 	h.Register(mux)
 
 	returned := make(chan struct{}, 8)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mux.ServeHTTP(w, r)
 		returned <- struct{}{}
 	}))
+	if wrap != nil {
+		srv.Listener = wrap(srv.Listener)
+	}
+	srv.Start()
 	t.Cleanup(srv.Close)
-	return "ws" + strings.TrimPrefix(srv.URL, "http") + "/ws", returned, h
+	return "ws" + strings.TrimPrefix(srv.URL, "http") + "/ws", returned
+}
+
+// expectTime fails when the next message on conn is not a time message
+// with the time want.
+func expectTime(t *testing.T, conn *websocket.Conn, want time.Time) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	typ, data, err := conn.Read(ctx)
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if typ != websocket.MessageText {
+		t.Fatalf("message type = %v, want %v", typ, websocket.MessageText)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatalf("decode %q: %v", data, err)
+	}
+	wantMsg := map[string]any{"type": "time", "unix_ms": float64(want.UnixMilli())}
+	if !maps.Equal(got, wantMsg) {
+		t.Fatalf("message = %s, want %v", data, wantMsg)
+	}
 }
 
 // dial opens a WebSocket connection to url.
@@ -51,7 +176,8 @@ func dial(t *testing.T, url string) *websocket.Conn {
 }
 
 // expectOpenAndSilent fails when conn receives a message or closes within
-// wait, or when a request handler returns. Afterwards conn can only write.
+// wait, or when a request handler returns. Read the time message of the
+// open first. Afterwards conn can only write.
 func expectOpenAndSilent(t *testing.T, conn *websocket.Conn, returned <-chan struct{}, wait time.Duration) {
 	t.Helper()
 	// CloseRead reads in the background and cancels readCtx when a message
@@ -90,9 +216,10 @@ func expectNoReturn(t *testing.T, returned <-chan struct{}) {
 	}
 }
 
-func TestWSHoldsConnectionAndSendsNothing(t *testing.T) {
+func TestWSHoldsConnectionAndSendsNothingWithoutTick(t *testing.T) {
 	url, returned := newServer(t)
 	conn := dial(t, url)
+	expectTime(t, conn, startTime)
 
 	expectOpenAndSilent(t, conn, returned, 300*time.Millisecond)
 }
@@ -100,6 +227,7 @@ func TestWSHoldsConnectionAndSendsNothing(t *testing.T) {
 func TestWSDropsReceivedMessages(t *testing.T) {
 	url, returned := newServer(t)
 	conn := dial(t, url)
+	expectTime(t, conn, startTime)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -121,19 +249,140 @@ func TestWSHoldsTwoConnectionsAtOnce(t *testing.T) {
 	url, returned := newServer(t)
 	first := dial(t, url)
 	second := dial(t, url)
+	expectTime(t, first, startTime)
+	expectTime(t, second, startTime)
 
 	expectOpenAndSilent(t, first, returned, 300*time.Millisecond)
 	expectOpenAndSilent(t, second, returned, 0)
 }
 
-func TestWSReturnsAfterClientCloses(t *testing.T) {
-	url, returned := newServer(t)
+func TestWSSendsTimeAtOpenAndAtEachTick(t *testing.T) {
+	url, _, _, clock := newServerWithHandler(t)
 	conn := dial(t, url)
+
+	expectTime(t, conn, startTime)
+	tk := clock.ticker(t)
+	if tk.interval != time.Second {
+		t.Fatalf("ticker interval = %v, want %v", tk.interval, time.Second)
+	}
+	for i := 1; i <= 3; i++ {
+		now := startTime.Add(time.Duration(i) * time.Second)
+		clock.set(now)
+		tk.tick(t)
+		expectTime(t, conn, now)
+	}
+}
+
+func TestWSSendsTimeToTwoConnections(t *testing.T) {
+	url, _, _, clock := newServerWithHandler(t)
+	first := dial(t, url)
+	expectTime(t, first, startTime)
+	firstTicker := clock.ticker(t)
+	later := startTime.Add(500 * time.Millisecond)
+	clock.set(later)
+	second := dial(t, url)
+	expectTime(t, second, later)
+	secondTicker := clock.ticker(t)
+
+	now := startTime.Add(time.Second)
+	clock.set(now)
+	firstTicker.tick(t)
+	secondTicker.tick(t)
+	expectTime(t, first, now)
+	expectTime(t, second, now)
+}
+
+func TestWSReturnsAndStopsSenderAfterClientCloses(t *testing.T) {
+	url, returned, _, clock := newServerWithHandler(t)
+	conn := dial(t, url)
+	expectTime(t, conn, startTime)
+	tk := clock.ticker(t)
 
 	if err := conn.Close(websocket.StatusNormalClosure, ""); err != nil {
 		t.Fatalf("close: %v", err)
 	}
 	expectReturn(t, returned)
+	// The handler returns only after the sender stops.
+	tk.expectStopped(t)
+}
+
+// smallBufferListener sets a small send buffer on each connection that it
+// accepts, so that a few writes fill the buffer of a client that never reads.
+type smallBufferListener struct {
+	net.Listener
+}
+
+func (l smallBufferListener) Accept() (net.Conn, error) {
+	conn, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	if err := conn.(*net.TCPConn).SetWriteBuffer(1024); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return conn, nil
+}
+
+// dialSmallBuffer opens a WebSocket connection to url with a small receive
+// buffer.
+func dialSmallBuffer(t *testing.T, url string) *websocket.Conn {
+	t.Helper()
+	dialer := &net.Dialer{Control: func(_, _ string, c syscall.RawConn) error {
+		var sockErr error
+		err := c.Control(func(fd uintptr) {
+			sockErr = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_RCVBUF, 1024)
+		})
+		return errors.Join(err, sockErr)
+	}}
+	client := &http.Client{Transport: &http.Transport{DialContext: dialer.DialContext}}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	conn, _, err := websocket.Dial(ctx, url, &websocket.DialOptions{HTTPClient: client})
+	if err != nil {
+		t.Fatalf("dial %s: %v", url, err)
+	}
+	t.Cleanup(func() { conn.CloseNow() })
+	return conn
+}
+
+func TestWSClosesConnectionWhoseWriteDoesNotFinish(t *testing.T) {
+	clock := newFakeClock(startTime)
+	h := newHandler(clock.Now, clock.NewTicker, 100*time.Millisecond)
+	url, returned := serveHandler(t, h, func(ln net.Listener) net.Listener {
+		return smallBufferListener{ln}
+	})
+	// The stuck client never reads, so its buffers fill.
+	dialSmallBuffer(t, url)
+	stuck := clock.ticker(t)
+	other := dial(t, url)
+	expectTime(t, other, startTime)
+	otherTicker := clock.ticker(t)
+
+	// Each tick adds a message, until a write blocks for longer than the
+	// limit and the handler of the stuck client returns.
+	const maxTicks = 100000
+	for i := 0; ; i++ {
+		if i == maxTicks {
+			t.Fatalf("the handler did not return after %d ticks", maxTicks)
+		}
+		select {
+		case stuck.c <- time.Time{}:
+			continue
+		case <-returned:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the handler did not return after a write blocked")
+		}
+		break
+	}
+	stuck.expectStopped(t)
+
+	// The other connection continues.
+	now := startTime.Add(time.Second)
+	clock.set(now)
+	otherTicker.tick(t)
+	expectTime(t, other, now)
+	expectNoReturn(t, returned)
 }
 
 func TestWSRejectsCrossOrigin(t *testing.T) {
@@ -154,8 +403,9 @@ func TestWSRejectsCrossOrigin(t *testing.T) {
 }
 
 func TestWSRejectsPlainRequest(t *testing.T) {
+	clock := newFakeClock(startTime)
 	mux := http.NewServeMux()
-	NewHandler().Register(mux)
+	NewHandler(clock.Now, clock.NewTicker).Register(mux)
 
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/ws", nil))
@@ -165,15 +415,20 @@ func TestWSRejectsPlainRequest(t *testing.T) {
 	}
 }
 
-// readClose reads from conn in the background and sends the error of the
-// first read, which a close of the server ends.
+// readClose reads from conn in the background, drops each message, and
+// sends the error of the first failed read, which a close of the server
+// ends.
 func readClose(conn *websocket.Conn) <-chan error {
 	read := make(chan error, 1)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		_, _, err := conn.Read(ctx)
-		read <- err
+		for {
+			if _, _, err := conn.Read(ctx); err != nil {
+				read <- err
+				return
+			}
+		}
 	}()
 	return read
 }
@@ -193,7 +448,7 @@ func expectGoingAway(t *testing.T, read <-chan error) {
 }
 
 func TestCloseSendsGoingAwayToEachConnection(t *testing.T) {
-	url, returned, h := newServerWithHandler(t)
+	url, returned, h, _ := newServerWithHandler(t)
 	first := readClose(dial(t, url))
 	second := readClose(dial(t, url))
 	expectNoReturn(t, returned)
@@ -213,13 +468,14 @@ func TestCloseSendsGoingAwayToEachConnection(t *testing.T) {
 func TestCloseReturnsWithNoConnection(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := NewHandler().Close(ctx); err != nil {
+	clock := newFakeClock(startTime)
+	if err := NewHandler(clock.Now, clock.NewTicker).Close(ctx); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
 }
 
 func TestCloseDropsConnectionThatDoesNotAnswer(t *testing.T) {
-	url, returned, h := newServerWithHandler(t)
+	url, returned, h, _ := newServerWithHandler(t)
 	// The client never reads, so it never answers the close.
 	dial(t, url)
 	expectNoReturn(t, returned)
@@ -249,7 +505,7 @@ func TestCloseDropsConnectionThatDoesNotAnswer(t *testing.T) {
 }
 
 func TestWSClosesNewConnectionAfterClose(t *testing.T) {
-	url, returned, h := newServerWithHandler(t)
+	url, returned, h, _ := newServerWithHandler(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := h.Close(ctx); err != nil {
@@ -263,7 +519,7 @@ func TestWSClosesNewConnectionAfterClose(t *testing.T) {
 }
 
 func TestCloseAgainWaitsForConnectionAcceptedAfterClose(t *testing.T) {
-	url, returned, h := newServerWithHandler(t)
+	url, returned, h, _ := newServerWithHandler(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := h.Close(ctx); err != nil {
