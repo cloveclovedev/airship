@@ -2,6 +2,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -15,9 +16,17 @@ import (
 	"github.com/cloveclovedev/airship/internal/health"
 )
 
+// errBadFlags reports flags that the flag package has already printed, with the usage.
+var errBadFlags = errors.New("bad flags")
+
 func main() {
 	ln, err := listen(os.Args[1:], os.LookupEnv)
-	if err != nil {
+	switch {
+	case errors.Is(err, flag.ErrHelp):
+		os.Exit(0)
+	case errors.Is(err, errBadFlags):
+		os.Exit(2)
+	case err != nil:
 		log.Fatal(err)
 	}
 	log.Printf("listening on %s", ln.Addr())
@@ -32,7 +41,13 @@ func listen(args []string, lookupEnv func(string) (string, bool)) (net.Listener,
 	fs := flag.NewFlagSet("airship", flag.ContinueOnError)
 	configPath := fs.String("config", "config/airship.toml", "path of the settings file")
 	if err := fs.Parse(args); err != nil {
-		return nil, err
+		if errors.Is(err, flag.ErrHelp) {
+			return nil, err
+		}
+		return nil, errBadFlags
+	}
+	if fs.NArg() > 0 {
+		return nil, fmt.Errorf("unexpected arguments %q: name the settings file with -config", fs.Args())
 	}
 
 	cfg, err := config.Load(*configPath, lookupEnv)
