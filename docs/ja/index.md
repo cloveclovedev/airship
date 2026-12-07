@@ -28,3 +28,4 @@ airshipは各プロダクトの状態を把握、操作するためのダッシ�
 - [WebSocketのライブラリの比較](designs/websocket-library/index.md)
 - [候補「標準ライブラリだけ」](designs/websocket-library/standard-library.md)
 - [画面の生存確認](designs/screen-heartbeat/index.md)
+- [画面の2つの候補の比較](designs/screen-trial/index.md)
