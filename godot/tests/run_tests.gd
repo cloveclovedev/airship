@@ -24,6 +24,8 @@ class ErrorCounter extends Logger:
 var _failures := 0
 var _checks := 0
 var _scene: Node
+var _invalid_scene: Node
+var _frames := 0
 
 
 func _initialize() -> void:
@@ -41,16 +43,28 @@ func _initialize() -> void:
 	if packed == null:
 		return
 	_scene = packed.instantiate()
+	# Nothing listens on port 9, so the test opens no real connection.
+	_scene.backend_url = "ws://127.0.0.1:9/ws"
 	root.add_child(_scene)
+	_invalid_scene = packed.instantiate()
+	_invalid_scene.backend_url = "http://127.0.0.1/ws"
+	root.add_child(_invalid_scene)
 
 
 func _process(_delta: float) -> bool:
+	_frames += 1
+	# The tree calls this function before _process of the nodes, so the
+	# nodes have run _process once only in the second frame.
+	if _scene != null and _frames < 2:
+		return false
 	if _scene != null:
 		_test_main_scene_shows_current_time()
 		_test_main_scene_uses_the_font()
 		_test_main_scene_renders_again_each_second()
 		_test_main_scene_shows_notice_before_connection()
+		_test_main_scene_stops_retry_on_invalid_url()
 		_scene.queue_free()
+		_invalid_scene.queue_free()
 	print("%d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 	return true
@@ -125,6 +139,8 @@ func _test_backend_url_from_user_args() -> void:
 		[[], "ws://127.0.0.1:8080/ws"],
 		[["--backend=ws://127.0.0.1:18080/ws"], "ws://127.0.0.1:18080/ws"],
 		[["--other", "--backend=ws://a/ws", "--backend=ws://b/ws"], "ws://b/ws"],
+		[["--backend="], "ws://127.0.0.1:8080/ws"],
+		[["--backend=ws://a/ws", "--backend="], "ws://a/ws"],
 	]
 	for c in cases:
 		_expect_equal(Connection.backend_url(PackedStringArray(c[0])), c[1], "backend url of %s" % [c[0]])
@@ -192,12 +208,22 @@ func _test_notice_visible_unless_open() -> void:
 
 
 func _test_main_scene_shows_notice_before_connection() -> void:
-	# A handshake takes more than one frame, so the first frame has no
-	# open connection.
+	# The scene starts with the notice hidden, so only _process shows it.
+	var fresh := (load("res://main.tscn") as PackedScene).instantiate()
+	_expect_equal((fresh.get_node("%Notice") as Control).visible, false, "notice hidden in main.tscn")
+	fresh.free()
 	var notice := _scene.get_node("%Notice") as Control
-	_expect_true(notice.is_visible_in_tree(), "notice visible in the first frame")
+	_expect_true(notice.is_visible_in_tree(), "notice visible before the first connection opens")
 	_expect_equal((notice.get_node("NoticeLabel") as Label).text, "接続が切れています", "notice text")
 	_expect_equal((_scene.get_node("%BackendLabel") as Label).text, "", "backend line before a time message")
+
+
+func _test_main_scene_stops_retry_on_invalid_url() -> void:
+	# connect_to_url refuses an http:// address at once, so a retry would
+	# fail the same way.
+	var retry := _invalid_scene.get_node("%RetryTimer") as Timer
+	_expect_true(retry.is_stopped(), "no retry after an invalid address")
+	_expect_true((_invalid_scene.get_node("%Notice") as Control).visible, "notice visible after an invalid address")
 
 
 ## Calls f, checks that it logs no error or warning, and returns its result.

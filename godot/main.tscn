@@ -66,6 +66,7 @@ anchors_preset = 10
 anchor_right = 1.0
 offset_bottom = 156.0
 grow_horizontal = 2
+visible = false
 color = Color(0.70196, 0.14902, 0.117647, 1)
 
 [node name="NoticeLabel" type="Label" parent="Notice"]
