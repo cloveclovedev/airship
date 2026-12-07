@@ -2,11 +2,124 @@ package main
 
 import (
 	"errors"
+	"flag"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 )
+
+// freePort returns a TCP port that no listener uses at the moment.
+func freePort(t *testing.T) int {
+	t.Helper()
+	// Probe the wildcard address, as listen binds it.
+	ln, err := net.Listen("tcp", ":0")
+	if err != nil {
+		t.Fatalf("listen on a free port: %v", err)
+	}
+	defer ln.Close()
+	return ln.Addr().(*net.TCPAddr).Port
+}
+
+// writeSettings writes content to a settings file and returns its path.
+func writeSettings(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "airship.toml")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatalf("write settings file: %v", err)
+	}
+	return path
+}
+
+// noEnv is a lookup function that sees no environment variable.
+func noEnv(string) (string, bool) { return "", false }
+
+// listenPort returns the TCP port that ln listens on.
+func listenPort(t *testing.T, ln net.Listener) int {
+	t.Helper()
+	return ln.Addr().(*net.TCPAddr).Port
+}
+
+func TestListenUsesPortOfSettingsFile(t *testing.T) {
+	port := freePort(t)
+	path := writeSettings(t, "port = "+strconv.Itoa(port)+"\n")
+
+	ln, err := listen([]string{"-config", path}, noEnv)
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer ln.Close()
+
+	if got := listenPort(t, ln); got != port {
+		t.Fatalf("listening on port %d, want %d", got, port)
+	}
+}
+
+func TestListenUsesPortOfEnvironment(t *testing.T) {
+	port := freePort(t)
+	path := writeSettings(t, "port = 1\n")
+	lookupEnv := func(key string) (string, bool) {
+		if key == "AIRSHIP_PORT" {
+			return strconv.Itoa(port), true
+		}
+		return "", false
+	}
+
+	ln, err := listen([]string{"-config", path}, lookupEnv)
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer ln.Close()
+
+	if got := listenPort(t, ln); got != port {
+		t.Fatalf("listening on port %d, want %d", got, port)
+	}
+}
+
+func TestListenStopsOnMissingSettingsFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "missing.toml")
+
+	ln, err := listen([]string{"-config", path}, noEnv)
+	if err == nil {
+		ln.Close()
+		t.Fatal("listen returned no error")
+	}
+}
+
+func TestListenReportsFlagErrors(t *testing.T) {
+	tests := map[string]struct {
+		args []string
+		want error
+	}{
+		"help":     {args: []string{"-h"}, want: flag.ErrHelp},
+		"bad flag": {args: []string{"-nope"}, want: errBadFlags},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			ln, err := listen(tt.args, noEnv)
+			if err == nil {
+				ln.Close()
+				t.Fatal("listen returned no error")
+			}
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("listen error = %v, want %v", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestListenRejectsExtraArguments(t *testing.T) {
+	path := writeSettings(t, "port = 9000\n")
+
+	ln, err := listen([]string{"-config", path, "extra.toml"}, noEnv)
+	if err == nil {
+		ln.Close()
+		t.Fatal("listen returned no error")
+	}
+}
 
 func TestServeAnswersLivez(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
