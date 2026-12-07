@@ -3,7 +3,6 @@ package screen
 
 import (
 	"io"
-	"log"
 	"net/http"
 
 	"github.com/coder/websocket"
@@ -29,7 +28,6 @@ func (h *Handler) ws(w http.ResponseWriter, r *http.Request) {
 	// response itself.
 	conn, err := websocket.Accept(w, r, nil)
 	if err != nil {
-		log.Printf("screen: accept: %v", err)
 		return
 	}
 	defer conn.CloseNow()
