@@ -38,14 +38,13 @@ The templates are in the directory `templates/` next to this file.
 - For a new area, follow these steps:
   1. Decide the area with the Maintainer.
   2. Add the area to `areas` in `.cumin-trace.toml`.
-  3. Add a row for the new area to the table of areas on the index, `<requirements_dir>/index.md`, and a link to the new page to the top page, `docs/ja/index.md`. The link is relative to `docs/ja/`, for example `requirements/task/index.md` for the default `requirements_dir`.
+  3. Add a row for the new area to the table of areas on the index, `<requirements_dir>/index.md`.
   4. Write the page to `<requirements_dir>/<area in lower case>/index.md`. For the area `TASK`, the page is `task/index.md`.
   5. Replace the area of the template with the new area in every ID. Rewrite the heading as the comment of the template says.
   6. Draw the diagram of the area as `overview.puml` in the same directory. Render it to `overview.svg` in that directory.
 
 ## While you write
 
-- When you add a page, add a link to it to the top page, `docs/ja/index.md`, at the place where a first-time reader reads it.
 - Use each term of the glossary exactly as the glossary writes it.
 - Never use a wording from the column 使わない言い方 (wordings to avoid) of the glossary.
 - Give a new requirement the sequence number after the largest one of its area. Count the numbers of deprecated requirements too. Never use an ID again.
