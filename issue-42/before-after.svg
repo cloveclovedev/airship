@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="330" viewBox="0 0 760 330" font-family="Helvetica, Arial, sans-serif" font-size="14">
+  <rect width="760" height="330" fill="#ffffff"/>
+  <text x="180" y="28" text-anchor="middle" font-size="18" font-weight="bold">Before</text>
+  <text x="560" y="28" text-anchor="middle" font-size="18" font-weight="bold">After</text>
+  <line x1="380" y1="10" x2="380" y2="320" stroke="#999" stroke-dasharray="4 4"/>
+  <!-- before -->
+  <rect x="30" y="50" width="140" height="50" rx="6" fill="#eef" stroke="#336"/>
+  <text x="100" y="72" text-anchor="middle">internal/kiosk</text>
+  <text x="100" y="90" text-anchor="middle" font-size="12">candidate A</text>
+  <rect x="200" y="50" width="140" height="50" rx="6" fill="#eef" stroke="#336"/>
+  <text x="270" y="72" text-anchor="middle">godot/</text>
+  <text x="270" y="90" text-anchor="middle" font-size="12">candidate B</text>
+  <rect x="30" y="150" width="310" height="50" rx="6" fill="#f4f4f4" stroke="#666"/>
+  <text x="185" y="172" text-anchor="middle">screenshots/ (4 PNG files)</text>
+  <text x="185" y="190" text-anchor="middle" font-size="12">no page shows them together</text>
+  <rect x="30" y="240" width="310" height="50" rx="6" fill="#fff" stroke="#999" stroke-dasharray="5 4"/>
+  <text x="185" y="270" text-anchor="middle" fill="#666">no comparison document</text>
+  <!-- after -->
+  <rect x="410" y="50" width="140" height="50" rx="6" fill="#eef" stroke="#336"/>
+  <text x="480" y="72" text-anchor="middle">internal/kiosk</text>
+  <text x="480" y="90" text-anchor="middle" font-size="12">candidate A</text>
+  <rect x="580" y="50" width="140" height="50" rx="6" fill="#eef" stroke="#336"/>
+  <text x="650" y="72" text-anchor="middle">godot/</text>
+  <text x="650" y="90" text-anchor="middle" font-size="12">candidate B</text>
+  <rect x="410" y="150" width="310" height="50" rx="6" fill="#f4f4f4" stroke="#666"/>
+  <text x="565" y="180" text-anchor="middle">screenshots/ (4 PNG files)</text>
+  <rect x="410" y="240" width="310" height="60" rx="6" fill="#fde2e0" stroke="#c0392b" stroke-width="2"/>
+  <text x="565" y="262" text-anchor="middle" fill="#c0392b" font-weight="bold">designs/screen-trial/index.md</text>
+  <text x="565" y="282" text-anchor="middle" fill="#c0392b" font-size="12">5 rows, measured, with commands; no choice</text>
+  <g stroke="#c0392b" stroke-width="2" fill="none">
+    <path d="M480 100 L480 125 L520 240"/>
+    <path d="M650 100 L650 125 L610 240"/>
+    <path d="M565 200 L565 240"/>
+  </g>
+  <text x="565" y="320" text-anchor="middle" font-size="12" fill="#c0392b">linked from docs/ja/index.md (Design section)</text>
+</svg>
