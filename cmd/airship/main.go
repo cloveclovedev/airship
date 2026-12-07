@@ -17,6 +17,7 @@ import (
 
 	"github.com/cloveclovedev/airship/internal/core/config"
 	"github.com/cloveclovedev/airship/internal/health"
+	"github.com/cloveclovedev/airship/internal/heartbeat"
 	"github.com/cloveclovedev/airship/internal/kiosk"
 	"github.com/cloveclovedev/airship/internal/screen"
 )
@@ -55,7 +56,7 @@ func main() {
 // run runs the backend until SIGTERM or SIGINT, and returns the exit status.
 // After the signal, the stop takes at most stopTimeout.
 func run(args []string, lookupEnv func(string) (string, bool), stopTimeout time.Duration) int {
-	ln, err := listen(args, lookupEnv)
+	cfg, ln, err := listen(args, lookupEnv)
 	switch {
 	case errors.Is(err, flag.ErrHelp):
 		return 0
@@ -71,7 +72,7 @@ func run(args []string, lookupEnv func(string) (string, bool), stopTimeout time.
 	// After the first signal, a second signal ends the process at once.
 	context.AfterFunc(ctx, stop)
 	log.Printf("listening on %s", ln.Addr())
-	if err := serve(ctx, ln, stopTimeout); err != nil {
+	if err := serve(ctx, ln, cfg.Heartbeat, stopTimeout); err != nil {
 		log.Print(err)
 		return 1
 	}
@@ -79,44 +80,45 @@ func run(args []string, lookupEnv func(string) (string, bool), stopTimeout time.
 }
 
 // listen reads the settings that the flags in args name, then listens on the
-// port of the settings.
-func listen(args []string, lookupEnv func(string) (string, bool)) (net.Listener, error) {
+// port of the settings. It returns the settings and the listener.
+func listen(args []string, lookupEnv func(string) (string, bool)) (config.Config, net.Listener, error) {
 	fs := flag.NewFlagSet("airship", flag.ContinueOnError)
 	configPath := fs.String("config", "config/airship.toml", "path of the settings file")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			return nil, err
+			return config.Config{}, nil, err
 		}
-		return nil, errBadFlags
+		return config.Config{}, nil, errBadFlags
 	}
 	if fs.NArg() > 0 {
-		return nil, fmt.Errorf("unexpected arguments %q: name the settings file with -config", fs.Args())
+		return config.Config{}, nil, fmt.Errorf("unexpected arguments %q: name the settings file with -config", fs.Args())
 	}
 
 	cfg, err := config.Load(*configPath, lookupEnv)
 	if err != nil {
-		return nil, err
+		return config.Config{}, nil, err
 	}
 
 	addr := net.JoinHostPort("", strconv.Itoa(cfg.Port))
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		return nil, fmt.Errorf("listen on %s: %w", addr, err)
+		return config.Config{}, nil, fmt.Errorf("listen on %s: %w", addr, err)
 	}
-	return ln, nil
+	return cfg, ln, nil
 }
 
 // serve wires the handlers and serves HTTP on ln until ctx ends or ln is
-// closed. The caller has read the settings and opened ln.
+// closed. The caller has read the settings hb and opened ln.
 //
 // When ctx ends, serve stops the HTTP server, closes every screen
 // connection, and returns nil. The stop takes at most stopTimeout.
-func serve(ctx context.Context, ln net.Listener, stopTimeout time.Duration) error {
+func serve(ctx context.Context, ln net.Listener, hb config.Heartbeat, stopTimeout time.Duration) error {
 	mux := http.NewServeMux()
 	healthHandler := health.NewHandler()
 	healthHandler.Register(mux)
 	kiosk.NewHandler().Register(mux)
-	screenHandler := screen.NewHandler(time.Now, newTicker)
+	tracker := heartbeat.NewTracker(time.Now, hb.MaxAliveAge)
+	screenHandler := screen.NewHandler(time.Now, newTicker, hb.AliveInterval, tracker)
 	screenHandler.Register(mux)
 
 	srv := &http.Server{
