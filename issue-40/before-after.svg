@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="360" viewBox="0 0 900 360" font-family="Helvetica, Arial, sans-serif" font-size="14">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d62728"/></marker>
+  </defs>
+  <rect width="900" height="360" fill="#fff"/>
+  <text x="220" y="28" text-anchor="middle" font-size="18" font-weight="bold">Before</text>
+  <text x="680" y="28" text-anchor="middle" font-size="18" font-weight="bold">After</text>
+  <line x1="450" y1="10" x2="450" y2="350" stroke="#999" stroke-dasharray="6,4"/>
+  <!-- Before -->
+  <rect x="20" y="60" width="150" height="50" rx="6" fill="#f0f0f0" stroke="#333"/>
+  <text x="95" y="82" text-anchor="middle">Kiosk browser</text>
+  <text x="95" y="100" text-anchor="middle">(candidate A)</text>
+  <rect x="260" y="60" width="170" height="50" rx="6" fill="#f0f0f0" stroke="#333"/>
+  <text x="345" y="82" text-anchor="middle">cmd/airship</text>
+  <text x="345" y="100" text-anchor="middle">(backend)</text>
+  <line x1="170" y1="85" x2="258" y2="85" stroke="#333" marker-end="url(#a)"/>
+  <text x="214" y="76" text-anchor="middle" font-size="12">GET /</text>
+  <rect x="20" y="200" width="150" height="50" rx="6" fill="#fff" stroke="#999" stroke-dasharray="5,4"/>
+  <text x="95" y="222" text-anchor="middle" fill="#777">Godot app</text>
+  <text x="95" y="240" text-anchor="middle" fill="#777">(candidate B)</text>
+  <text x="95" y="275" text-anchor="middle" font-size="12" fill="#555">no project in the repository</text>
+  <!-- After -->
+  <rect x="470" y="60" width="150" height="50" rx="6" fill="#f0f0f0" stroke="#333"/>
+  <text x="545" y="82" text-anchor="middle">Kiosk browser</text>
+  <text x="545" y="100" text-anchor="middle">(candidate A)</text>
+  <rect x="710" y="60" width="170" height="50" rx="6" fill="#f0f0f0" stroke="#333"/>
+  <text x="795" y="82" text-anchor="middle">cmd/airship</text>
+  <text x="795" y="100" text-anchor="middle">(backend)</text>
+  <line x1="620" y1="85" x2="708" y2="85" stroke="#333" marker-end="url(#a)"/>
+  <text x="664" y="76" text-anchor="middle" font-size="12">GET /</text>
+  <rect x="470" y="180" width="200" height="90" rx="6" fill="#fde0e0" stroke="#d62728" stroke-width="2"/>
+  <text x="570" y="204" text-anchor="middle" fill="#d62728">godot/ (candidate B)</text>
+  <text x="570" y="224" text-anchor="middle" font-size="12" fill="#d62728">main.tscn: clock, 1440x2560</text>
+  <text x="570" y="242" text-anchor="middle" font-size="12" fill="#d62728">clock.gd: Asia/Tokyo (UTC+9)</text>
+  <text x="570" y="260" text-anchor="middle" font-size="12" fill="#d62728">tests/run_tests.gd</text>
+  <rect x="730" y="190" width="150" height="70" rx="6" fill="#f0f0f0" stroke="#333"/>
+  <text x="805" y="215" text-anchor="middle">System clock</text>
+  <text x="805" y="235" text-anchor="middle" font-size="12">Time.get_unix_time_</text>
+  <text x="805" y="250" text-anchor="middle" font-size="12">from_system()</text>
+  <line x1="730" y1="225" x2="672" y2="225" stroke="#d62728" stroke-width="2" marker-end="url(#r)"/>
+  <text x="570" y="300" text-anchor="middle" font-size="12" fill="#555">no connection to the backend yet (next issue)</text>
+</svg>
