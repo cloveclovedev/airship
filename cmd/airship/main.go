@@ -47,6 +47,8 @@ func run(args []string, lookupEnv func(string) (string, bool), stopTimeout time.
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
+	// After the first signal, a second signal ends the process at once.
+	context.AfterFunc(ctx, stop)
 	log.Printf("listening on %s", ln.Addr())
 	if err := serve(ctx, ln, stopTimeout); err != nil {
 		log.Print(err)
@@ -86,7 +88,7 @@ func listen(args []string, lookupEnv func(string) (string, bool)) (net.Listener,
 // serve wires the handlers and serves HTTP on ln until ctx ends or ln is
 // closed. The caller has read the settings and opened ln.
 //
-// When ctx ends, serve stops the HTTP server, then closes every screen
+// When ctx ends, serve stops the HTTP server, closes every screen
 // connection, and returns nil. The stop takes at most stopTimeout.
 func serve(ctx context.Context, ln net.Listener, stopTimeout time.Duration) error {
 	mux := http.NewServeMux()
@@ -115,12 +117,21 @@ func serve(ctx context.Context, ln net.Listener, stopTimeout time.Duration) erro
 	log.Print("stopping")
 	stopCtx, cancel := context.WithTimeout(context.Background(), stopTimeout)
 	defer cancel()
-	// Shutdown closes ln and waits for the plain HTTP requests. It leaves
-	// the hijacked screen connections to screenHandler.
+	// Shutdown closes ln first, then runs this function, and then waits for
+	// the plain HTTP requests. So a slow plain request takes no time from
+	// the close of the screen connections.
+	screenClosed := make(chan struct{})
+	srv.RegisterOnShutdown(func() {
+		defer close(screenClosed)
+		_ = screenHandler.Close(stopCtx)
+	})
 	if err := srv.Shutdown(stopCtx); err != nil {
 		log.Printf("stop the HTTP server: %v", err)
 		srv.Close()
 	}
+	<-screenClosed
+	// Shutdown has returned, so each connection that a screen opened during
+	// the stop is hijacked now. This Close also waits for those connections.
 	if err := screenHandler.Close(stopCtx); err != nil {
 		log.Printf("close the screen connections: %v", err)
 	}
