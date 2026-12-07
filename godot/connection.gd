@@ -1,0 +1,75 @@
+extends RefCounted
+
+## The rules of the connection of the app to the backend. The functions use
+## no node, so that a test can call them.
+##
+## The app connects to the backend with a WebSocket and connects again every
+## 2 seconds while the WebSocket is closed. While the WebSocket is not open,
+## the app shows a notice. The app shows the backend time of each "time"
+## message in Asia/Tokyo, and ignores every other message.
+
+const Clock = preload("res://clock.gd")
+
+const DEFAULT_BACKEND_URL := "ws://127.0.0.1:8080/ws"
+const BACKEND_ARGUMENT := "--backend="
+
+## The time in seconds from a close to the next connection.
+const RETRY_SECONDS := 2.0
+
+## The largest distance in milliseconds from the Unix epoch that a time
+## message may carry. It is the same limit as the Date of the kiosk page.
+const MAX_UNIX_MS := 8640000000000000
+
+
+## Returns the address of the backend from the user arguments, the arguments
+## after "--". "--backend=<url>" names the address. The last one wins. An
+## empty value keeps the default.
+static func backend_url(user_args: PackedStringArray) -> String:
+	var url := DEFAULT_BACKEND_URL
+	for arg in user_args:
+		if arg.begins_with(BACKEND_ARGUMENT) and arg.length() > BACKEND_ARGUMENT.length():
+			url = arg.substr(BACKEND_ARGUMENT.length())
+	return url
+
+
+## Reports whether the app shows the notice for the ready state of its
+## WebSocketPeer.
+static func notice_visible(state: WebSocketPeer.State) -> bool:
+	return state != WebSocketPeer.STATE_OPEN
+
+
+## Returns the backend time line ("backend 18:20:15") for the instant
+## unix_ms, in milliseconds since the Unix epoch, in Asia/Tokyo.
+static func format_backend_time(unix_ms: int) -> String:
+	var seconds := (unix_ms - posmod(unix_ms, 1000)) / 1000
+	var t := Time.get_datetime_dict_from_unix_time(seconds + Clock.TOKYO_OFFSET_SECONDS)
+	return "backend %02d:%02d:%02d" % [t.hour, t.minute, t.second]
+
+
+## Returns the backend time line after the packet. is_string tells whether
+## the packet came as a text message. A "time" message gives a new line.
+## Any other message, a malformed message, or a binary message keeps the
+## line as it is.
+static func next_backend_line(line: String, packet: PackedByteArray, is_string: bool) -> String:
+	if not is_string:
+		return line
+	# JSON.parse returns an error code and prints nothing on a malformed text.
+	var json := JSON.new()
+	if json.parse(packet.get_string_from_utf8()) != OK:
+		return line
+	var message: Variant = json.data
+	if typeof(message) != TYPE_DICTIONARY:
+		return line
+	var type: Variant = message.get("type")
+	if typeof(type) != TYPE_STRING or type != "time":
+		return line
+	# JSON gives every number as a float, so accept a float with no fraction.
+	var unix_ms: Variant = message.get("unix_ms")
+	if typeof(unix_ms) == TYPE_FLOAT:
+		if not is_finite(unix_ms) or unix_ms != floorf(unix_ms):
+			return line
+	elif typeof(unix_ms) != TYPE_INT:
+		return line
+	if absf(unix_ms) > MAX_UNIX_MS:
+		return line
+	return format_backend_time(int(unix_ms))
