@@ -4,16 +4,34 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"log"
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/coder/websocket"
 )
+
+// backendEnv names the environment variable that makes the test binary run
+// the backend instead of the tests. Its value is the stop timeout.
+const backendEnv = "AIRSHIP_TEST_RUN_BACKEND"
+
+func TestMain(m *testing.M) {
+	if value, ok := os.LookupEnv(backendEnv); ok {
+		timeout, err := time.ParseDuration(value)
+		if err != nil {
+			log.Fatalf("parse %s: %v", backendEnv, err)
+		}
+		os.Exit(run(os.Args[1:], noEnv, timeout))
+	}
+	os.Exit(m.Run())
+}
 
 // freePort returns a TCP port that no listener uses at the moment.
 func freePort(t *testing.T) int {
@@ -132,7 +150,7 @@ func TestServeAnswersLivez(t *testing.T) {
 	t.Cleanup(func() { ln.Close() })
 
 	done := make(chan error, 1)
-	go func() { done <- serve(ln) }()
+	go func() { done <- serve(context.Background(), ln, stopTimeout) }()
 
 	client := &http.Client{Timeout: 5 * time.Second}
 	resp, err := client.Get("http://" + ln.Addr().String() + "/livez")
@@ -161,7 +179,7 @@ func TestServeAcceptsScreenConnection(t *testing.T) {
 		t.Fatalf("listen on a free port: %v", err)
 	}
 	t.Cleanup(func() { ln.Close() })
-	go serve(ln)
+	go serve(context.Background(), ln, stopTimeout)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -179,8 +197,8 @@ func TestServeAcceptsScreenConnection(t *testing.T) {
 }
 
 // waitReady polls /readyz at addr until it returns 200. It fails t when
-// serveDone delivers the result of serve, or after a timeout.
-func waitReady(t *testing.T, addr string, serveDone <-chan error) {
+// stopped delivers the end of the backend, or after a timeout.
+func waitReady(t *testing.T, addr string, stopped <-chan error) {
 	t.Helper()
 	client := &http.Client{Timeout: time.Second}
 	deadline := time.Now().Add(5 * time.Second)
@@ -197,8 +215,8 @@ func waitReady(t *testing.T, addr string, serveDone <-chan error) {
 			last = "status " + strconv.Itoa(resp.StatusCode)
 		}
 		select {
-		case err := <-serveDone:
-			t.Fatalf("serve returned %v before GET /readyz returned %d; last %s", err, http.StatusOK, last)
+		case err := <-stopped:
+			t.Fatalf("the backend stopped with %v before GET /readyz returned %d; last %s", err, http.StatusOK, last)
 		default:
 		}
 		if time.Now().After(deadline) {
@@ -216,7 +234,7 @@ func TestBackendAcceptsScreenConnectionOnceReady(t *testing.T) {
 	}
 	t.Cleanup(func() { ln.Close() })
 	serveDone := make(chan error, 1)
-	go func() { serveDone <- serve(ln) }()
+	go func() { serveDone <- serve(context.Background(), ln, stopTimeout) }()
 
 	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(listenPort(t, ln)))
 	waitReady(t, addr, serveDone)
@@ -234,5 +252,169 @@ func TestBackendAcceptsScreenConnectionOnceReady(t *testing.T) {
 	}
 	if err := conn.Close(websocket.StatusNormalClosure, ""); err != nil {
 		t.Fatalf("close: %v", err)
+	}
+}
+
+// startBackend runs the backend as a process of the test binary, with the
+// stop timeout stopTimeout, and waits until it is ready. It returns the
+// address of the backend, the process, and a channel that receives the
+// result of the process.
+func startBackend(t *testing.T, stopTimeout time.Duration) (string, *os.Process, <-chan error) {
+	t.Helper()
+	port := freePort(t)
+	path := writeSettings(t, "port = "+strconv.Itoa(port)+"\n")
+
+	cmd := exec.Command(os.Args[0], "-config", path)
+	cmd.Env = append(os.Environ(), backendEnv+"="+stopTimeout.String())
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("start the backend: %v", err)
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
+	t.Cleanup(func() { cmd.Process.Kill() })
+
+	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	waitReady(t, addr, exited)
+	return addr, cmd.Process, exited
+}
+
+// dialScreen opens a screen connection to the backend at addr.
+func dialScreen(t *testing.T, addr string) *websocket.Conn {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	conn, _, err := websocket.Dial(ctx, "ws://"+addr+"/ws", nil)
+	if err != nil {
+		t.Fatalf("dial /ws: %v", err)
+	}
+	t.Cleanup(func() { conn.CloseNow() })
+	return conn
+}
+
+// readScreenClose reads from conn in the background and sends the error of
+// the first read, which a close of the backend ends.
+func readScreenClose(conn *websocket.Conn) <-chan error {
+	read := make(chan error, 1)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_, _, err := conn.Read(ctx)
+		read <- err
+	}()
+	return read
+}
+
+// expectGoingAway fails when read does not deliver a WebSocket close with
+// the status going away within wait.
+func expectGoingAway(t *testing.T, read <-chan error, wait time.Duration) {
+	t.Helper()
+	select {
+	case err := <-read:
+		if got := websocket.CloseStatus(err); got != websocket.StatusGoingAway {
+			t.Fatalf("read error = %v, want a close with status %v", err, websocket.StatusGoingAway)
+		}
+	case <-time.After(wait):
+		t.Fatalf("the client read no close within %v", wait)
+	}
+}
+
+// signalBackend sends sig to the backend process.
+func signalBackend(t *testing.T, process *os.Process, sig os.Signal) {
+	t.Helper()
+	if err := process.Signal(sig); err != nil {
+		t.Fatalf("send %v: %v", sig, err)
+	}
+}
+
+// expectExitZero fails when the backend does not end with status 0 within
+// wait.
+func expectExitZero(t *testing.T, exited <-chan error, wait time.Duration) {
+	t.Helper()
+	select {
+	case err := <-exited:
+		if err != nil {
+			t.Fatalf("the backend ended with %v, want status 0", err)
+		}
+	case <-time.After(wait):
+		t.Fatalf("the backend did not end within %v", wait)
+	}
+}
+
+func TestBackendClosesScreenConnectionOnSignal(t *testing.T) {
+	for _, sig := range []os.Signal{syscall.SIGTERM, syscall.SIGINT} {
+		t.Run(sig.String(), func(t *testing.T) {
+			addr, process, exited := startBackend(t, stopTimeout)
+			read := readScreenClose(dialScreen(t, addr))
+
+			signalBackend(t, process, sig)
+
+			expectGoingAway(t, read, 10*time.Second)
+			expectExitZero(t, exited, 10*time.Second)
+		})
+	}
+}
+
+func TestBackendStopsOnSignalWithNoScreenConnection(t *testing.T) {
+	_, process, exited := startBackend(t, stopTimeout)
+
+	signalBackend(t, process, syscall.SIGTERM)
+
+	expectExitZero(t, exited, 10*time.Second)
+}
+
+func TestBackendStopsWhenScreenDoesNotAnswerClose(t *testing.T) {
+	const limit = 300 * time.Millisecond
+	addr, process, exited := startBackend(t, limit)
+	// The client never reads, so it never answers the close.
+	dialScreen(t, addr)
+
+	signalBackend(t, process, syscall.SIGTERM)
+
+	// The library waits up to 5 seconds for an answer, so an end well before
+	// that comes from the stop timeout.
+	expectExitZero(t, exited, 3*time.Second)
+}
+
+func TestBackendClosesScreenConnectionBesideSlowPlainConnection(t *testing.T) {
+	const limit = 2 * time.Second
+	addr, process, exited := startBackend(t, limit)
+	// A plain connection that sends no request. Shutdown waits for it until
+	// the limit.
+	plain, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatalf("dial a plain connection: %v", err)
+	}
+	t.Cleanup(func() { plain.Close() })
+	read := readScreenClose(dialScreen(t, addr))
+
+	signalBackend(t, process, syscall.SIGTERM)
+
+	// The close comes before the limit, while Shutdown still waits.
+	expectGoingAway(t, read, limit/2)
+	expectExitZero(t, exited, 10*time.Second)
+}
+
+func TestBackendEndsAtOnceOnSecondSignal(t *testing.T) {
+	addr, process, exited := startBackend(t, stopTimeout)
+	// The client never reads, so the stop waits for the limit.
+	dialScreen(t, addr)
+
+	signalBackend(t, process, syscall.SIGTERM)
+	time.Sleep(500 * time.Millisecond)
+	signalBackend(t, process, syscall.SIGINT)
+
+	select {
+	case err := <-exited:
+		var exitErr *exec.ExitError
+		if !errors.As(err, &exitErr) {
+			t.Fatalf("the backend ended with %v, want an end by the second signal", err)
+		}
+		status, ok := exitErr.Sys().(syscall.WaitStatus)
+		if !ok || !status.Signaled() || status.Signal() != syscall.SIGINT {
+			t.Fatalf("the backend ended with %v, want an end by %v", err, syscall.SIGINT)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the backend did not end at once on the second signal")
 	}
 }

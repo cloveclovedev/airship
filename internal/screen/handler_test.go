@@ -2,6 +2,7 @@ package screen
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -16,8 +17,16 @@ import (
 // returns.
 func newServer(t *testing.T) (string, <-chan struct{}) {
 	t.Helper()
+	url, returned, _ := newServerWithHandler(t)
+	return url, returned
+}
+
+// newServerWithHandler is newServer that also returns the Handler.
+func newServerWithHandler(t *testing.T) (string, <-chan struct{}, *Handler) {
+	t.Helper()
+	h := NewHandler()
 	mux := http.NewServeMux()
-	NewHandler().Register(mux)
+	h.Register(mux)
 
 	returned := make(chan struct{}, 8)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -25,7 +34,7 @@ func newServer(t *testing.T) (string, <-chan struct{}) {
 		returned <- struct{}{}
 	}))
 	t.Cleanup(srv.Close)
-	return "ws" + strings.TrimPrefix(srv.URL, "http") + "/ws", returned
+	return "ws" + strings.TrimPrefix(srv.URL, "http") + "/ws", returned, h
 }
 
 // dial opens a WebSocket connection to url.
@@ -153,5 +162,134 @@ func TestWSRejectsPlainRequest(t *testing.T) {
 
 	if rec.Code < 400 {
 		t.Fatalf("GET /ws without upgrade status = %d, want an error status", rec.Code)
+	}
+}
+
+// readClose reads from conn in the background and sends the error of the
+// first read, which a close of the server ends.
+func readClose(conn *websocket.Conn) <-chan error {
+	read := make(chan error, 1)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_, _, err := conn.Read(ctx)
+		read <- err
+	}()
+	return read
+}
+
+// expectGoingAway fails when read does not deliver a WebSocket close with
+// the status going away within 5 seconds.
+func expectGoingAway(t *testing.T, read <-chan error) {
+	t.Helper()
+	select {
+	case err := <-read:
+		if got := websocket.CloseStatus(err); got != websocket.StatusGoingAway {
+			t.Fatalf("read error = %v, want a close with status %v", err, websocket.StatusGoingAway)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the client read no close")
+	}
+}
+
+func TestCloseSendsGoingAwayToEachConnection(t *testing.T) {
+	url, returned, h := newServerWithHandler(t)
+	first := readClose(dial(t, url))
+	second := readClose(dial(t, url))
+	expectNoReturn(t, returned)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := h.Close(ctx); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	expectGoingAway(t, first)
+	expectGoingAway(t, second)
+	expectReturn(t, returned)
+	expectReturn(t, returned)
+}
+
+func TestCloseReturnsWithNoConnection(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := NewHandler().Close(ctx); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+}
+
+func TestCloseDropsConnectionThatDoesNotAnswer(t *testing.T) {
+	url, returned, h := newServerWithHandler(t)
+	// The client never reads, so it never answers the close.
+	dial(t, url)
+	expectNoReturn(t, returned)
+
+	// The library waits up to 5 seconds for an answer, so a return well
+	// before that comes from the limit of ctx.
+	const limit = 200 * time.Millisecond
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+	start := time.Now()
+	err := h.Close(ctx)
+	elapsed := time.Since(start)
+
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Close error = %v, want %v", err, context.DeadlineExceeded)
+	}
+	if elapsed > 2*time.Second {
+		t.Fatalf("Close returned after %v, want about %v", elapsed, limit)
+	}
+	// Close dropped the connection, so the handler returns without the wait
+	// of the library.
+	select {
+	case <-returned:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the handler did not return after Close dropped the connection")
+	}
+}
+
+func TestWSClosesNewConnectionAfterClose(t *testing.T) {
+	url, returned, h := newServerWithHandler(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := h.Close(ctx); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	read := readClose(dial(t, url))
+
+	expectGoingAway(t, read)
+	expectReturn(t, returned)
+}
+
+func TestCloseAgainWaitsForConnectionAcceptedAfterClose(t *testing.T) {
+	url, returned, h := newServerWithHandler(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := h.Close(ctx); err != nil {
+		t.Fatalf("first Close: %v", err)
+	}
+	// The client never reads, so it never answers the close of its handler.
+	dial(t, url)
+
+	const limit = 200 * time.Millisecond
+	ctx2, cancel2 := context.WithTimeout(context.Background(), limit)
+	defer cancel2()
+	start := time.Now()
+	err := h.Close(ctx2)
+	elapsed := time.Since(start)
+
+	// The handler of the new connection still waits for the answer, so
+	// Close waits for it until the limit.
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("second Close error = %v, want %v", err, context.DeadlineExceeded)
+	}
+	if elapsed > 2*time.Second {
+		t.Fatalf("second Close returned after %v, want about %v", elapsed, limit)
+	}
+	select {
+	case <-returned:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the handler did not return after Close dropped the connection")
 	}
 }
