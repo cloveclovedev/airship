@@ -203,7 +203,8 @@ func TestServeSendsBackendTimeToScreen(t *testing.T) {
 		t.Fatalf("listen on a free port: %v", err)
 	}
 	t.Cleanup(func() { ln.Close() })
-	go serve(context.Background(), ln, stopTimeout)
+	done := make(chan error, 1)
+	go func() { done <- serve(context.Background(), ln, stopTimeout) }()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -234,6 +235,21 @@ func TestServeSendsBackendTimeToScreen(t *testing.T) {
 	}
 	if msg.UnixMS < before.UnixMilli() || msg.UnixMS > after.UnixMilli() {
 		t.Fatalf("unix_ms = %d, want between %d and %d", msg.UnixMS, before.UnixMilli(), after.UnixMilli())
+	}
+
+	// Close the connection first, so that its handler and its ticker stop
+	// before the test ends.
+	if err := conn.Close(websocket.StatusNormalClosure, ""); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	ln.Close()
+	select {
+	case err := <-done:
+		if err != nil && !errors.Is(err, net.ErrClosed) {
+			t.Fatalf("serve returned %v, want a closed listener error", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("serve did not return after the listener was closed")
 	}
 }
 
