@@ -7,8 +7,13 @@ left to right direction
 rectangle "Mobile display\n(1440x2560, portrait)" as display
 rectangle "Screen\n(clock in Asia/Tokyo,\nconnection status)" as screen
 rectangle "Backend (Go)" as backend
+rectangle "Healthchecks.io" as hc
+actor "User\n(Discord)" as user
 
 screen --> display : full screen
 screen --> backend : WebSocket
 backend ..> screen : connection lost:\nclock keeps running,\nnotice appears
+screen --> backend : alive, at a fixed interval
+backend --> hc : ping while the screen is alive
+hc ..> user : pings stop: alert
 @enduml

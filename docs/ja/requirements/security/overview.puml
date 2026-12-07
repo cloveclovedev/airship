@@ -1,0 +1,17 @@
+@startuml overview
+title SECURITY: who can reach the screen in v0.1
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+node "Home server" {
+  rectangle "Kiosk\n(display-only user)" as kiosk
+  rectangle "Backend (Go)" as backend
+}
+rectangle "Mobile display" as display
+rectangle "Other machines\n(tailnet, home LAN)" as others
+
+kiosk --> backend : page and WebSocket\n(inside the home server)
+kiosk --> display : full screen
+others ..> backend : not reachable
+@enduml
