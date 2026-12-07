@@ -177,3 +177,51 @@ func TestServeAcceptsScreenConnection(t *testing.T) {
 		t.Fatalf("close: %v", err)
 	}
 }
+
+// waitReady polls /readyz at addr until it returns 200, and fails t after a timeout.
+func waitReady(t *testing.T, addr string) {
+	t.Helper()
+	client := &http.Client{Timeout: time.Second}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		resp, err := client.Get("http://" + addr + "/readyz")
+		if err == nil {
+			resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				return
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("GET /readyz did not return %d before the timeout: last error %v", http.StatusOK, err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestBackendAcceptsScreenConnectionOnceReady(t *testing.T) {
+	path := writeSettings(t, "port = "+strconv.Itoa(freePort(t))+"\n")
+	ln, err := listen([]string{"-config", path}, noEnv)
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go serve(ln)
+
+	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(listenPort(t, ln)))
+	waitReady(t, addr)
+
+	// Dial once, with no retry: a ready backend accepts the first try.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	conn, resp, err := websocket.Dial(ctx, "ws://"+addr+"/ws", nil)
+	if err != nil {
+		t.Fatalf("dial /ws after ready: %v", err)
+	}
+	defer conn.CloseNow()
+	if resp.StatusCode != http.StatusSwitchingProtocols {
+		t.Fatalf("dial /ws status = %d, want %d", resp.StatusCode, http.StatusSwitchingProtocols)
+	}
+	if err := conn.Close(websocket.StatusNormalClosure, ""); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+}
