@@ -22,11 +22,12 @@ const MAX_UNIX_MS := 8640000000000000
 
 
 ## Returns the address of the backend from the user arguments, the arguments
-## after "--". "--backend=<url>" names the address. The last one wins.
+## after "--". "--backend=<url>" names the address. The last one wins. An
+## empty value keeps the default.
 static func backend_url(user_args: PackedStringArray) -> String:
 	var url := DEFAULT_BACKEND_URL
 	for arg in user_args:
-		if arg.begins_with(BACKEND_ARGUMENT):
+		if arg.begins_with(BACKEND_ARGUMENT) and arg.length() > BACKEND_ARGUMENT.length():
 			url = arg.substr(BACKEND_ARGUMENT.length())
 	return url
 

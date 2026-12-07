@@ -32,6 +32,8 @@ godot --path godot -- --backend=ws://127.0.0.1:18080/ws
 
 While the connection is not open, a band at the top shows `接続が切れています`.
 The app connects again every 2 seconds.
+An empty `--backend=` keeps the default.
+An invalid address, for example one that does not start with `ws://` or `wss://`, logs one error, and the app keeps the notice with no retry.
 A small line at the bottom shows the backend time of the last `time` message, for example `backend 18:20:15`.
 The clock counts with the clock of the system in every state.
 
