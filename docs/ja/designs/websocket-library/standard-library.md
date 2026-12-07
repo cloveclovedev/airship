@@ -17,9 +17,9 @@ Goの標準ライブラリにWebSocketはない。この候補では、バック
 
 | 番号 | 部分 | 節 | 求める要ること |
 |---|---|---|---|
-| W1 | 開くハンドシェイクを確かめる。`GET`、HTTP/1.1以上、`Host`、`Upgrade: websocket`、`Connection: Upgrade`、16バイトをbase64にした`Sec-WebSocket-Key`、`Sec-WebSocket-Version: 13`。満たさない要求には400を返す | [4.2.1](https://www.rfc-editor.org/rfc/rfc6455#section-4.2.1) | 1、5 |
+| W1 | 開くハンドシェイクを確かめる。`GET`、HTTP/1.1以上、`Host`、値が`websocket`の`Upgrade`、トークン`Upgrade`を含む`Connection`、16バイトをbase64にした`Sec-WebSocket-Key`。`Connection`はコンマで区切ったトークンの並びとして読む（例: `keep-alive, Upgrade`）。`Upgrade`と`Connection`の値は、ASCIIの大文字と小文字を区別せずに比べる。満たさない要求には400を返す。`Sec-WebSocket-Version`はW3が確かめる | [4.2.1](https://www.rfc-editor.org/rfc/rfc6455#section-4.2.1) | 1、5 |
 | W2 | `Origin`を確かめる。許さないオリジンには403を返す | [4.2.2](https://www.rfc-editor.org/rfc/rfc6455#section-4.2.2)の手順4（`/origin/`）、[10.2](https://www.rfc-editor.org/rfc/rfc6455#section-10.2) | 1 |
-| W3 | 版が13でなければ、426と`Sec-WebSocket-Version: 13`を返す | [4.2.2](https://www.rfc-editor.org/rfc/rfc6455#section-4.2.2)の手順4（`/version/`）、[4.4](https://www.rfc-editor.org/rfc/rfc6455#section-4.4) | 5 |
+| W3 | `Sec-WebSocket-Version`がないか13でなければ、426と`Sec-WebSocket-Version: 13`を返す | [4.2.2](https://www.rfc-editor.org/rfc/rfc6455#section-4.2.2)の手順4（`/version/`）、[4.4](https://www.rfc-editor.org/rfc/rfc6455#section-4.4) | 5 |
 | W4 | 101を返す。`Sec-WebSocket-Accept`は、`Sec-WebSocket-Key`にGUID（`258EAFA5-E914-47DA-95CA-C5AB0DC85B11`）を足し、SHA-1をとってbase64にした値である。`crypto/sha1`と`encoding/base64`で作る。拡張とサブプロトコルは返さない | [4.2.2](https://www.rfc-editor.org/rfc/rfc6455#section-4.2.2)の手順5、[9.1](https://www.rfc-editor.org/rfc/rfc6455#section-9.1) | 1、5 |
 | W5 | フレームの頭を読む。FIN、RSV1からRSV3、オペコード、MASK、ペイロードの長さ（7ビット、7+16ビット、7+64ビット）。拡張がないのでRSVは0でなければならない。64ビットの長さの最上位ビットは0でなければならない。知らないオペコードは誤りである | [5.2](https://www.rfc-editor.org/rfc/rfc6455#section-5.2) | 2、3、4 |
 | W6 | マスクのないフレームを受けたら、接続を閉じる。送るフレームはマスクしない | [5.1](https://www.rfc-editor.org/rfc/rfc6455#section-5.1) | 4 |
@@ -27,10 +27,11 @@ Goの標準ライブラリにWebSocketはない。この候補では、バック
 | W8 | 断片化したメッセージを読む。続きのフレーム（オペコード0x0）の間に、control frameが入ってよい。前のメッセージが終わらないうちの新しいデータフレームと、始まりのない続きのフレームは誤りである | [5.4](https://www.rfc-editor.org/rfc/rfc6455#section-5.4) | 3、4 |
 | W9 | control frame（close、ping、pong）のペイロードは125バイト以下で、断片化しない。満たさないフレームは誤りである | [5.5](https://www.rfc-editor.org/rfc/rfc6455#section-5.5) | 2、3 |
 | W10 | pingを受けたら、同じデータのpongを返す。クローズを受けたあとは返さない。受けたpongは捨てる | [5.5.2](https://www.rfc-editor.org/rfc/rfc6455#section-5.5.2)、[5.5.3](https://www.rfc-editor.org/rfc/rfc6455#section-5.5.3) | 3、5 |
-| W11 | データメッセージ（テキスト、バイナリ）を読み捨てる。ペイロードの長さぶんを`io.CopyN`で`io.Discard`に流し、メモリに溜めない。メッセージを組み立てないので、メッセージの大きさの上限は要らない | [5.6](https://www.rfc-editor.org/rfc/rfc6455#section-5.6)、[6.2](https://www.rfc-editor.org/rfc/rfc6455#section-6.2)、[10.4](https://www.rfc-editor.org/rfc/rfc6455#section-10.4) | 4 |
+| W11 | 大きなペイロードを`io.Reader`で作って流す。`testing.Benchmark`の結果の`AllocedBytesPerOp`で数えた割り当てのバイト数が、ペイロードの長さ（例: 1 MiBと1 GiB）によらず同じである（[BenchmarkResult.AllocedBytesPerOp](https://pkg.go.dev/testing@go1.27.4#BenchmarkResult.AllocedBytesPerOp)）。割り当ての回数ではなくバイト数を数えるので、長さぶんを1回で割り当てるコードは落ちる |
 | W12 | テキストのメッセージが正しいUTF-8かを、流しながら確かめる。`unicode/utf8`を使い、フレームの境目で割れた文字を次のフレームにつなぐ。誤りなら1007で接続を失敗させる | [8.1](https://www.rfc-editor.org/rfc/rfc6455#section-8.1)、[5.6](https://www.rfc-editor.org/rfc/rfc6455#section-5.6) | 3（知らせをデータメッセージで読むとき） |
-| W13 | クローズのハンドシェイク。止めるときは、1001と理由を載せたクローズを送り、相手のクローズを待ち、TCP接続を閉じる。相手が先にクローズを送ったら、クローズを返す。受けたクローズの本文は、2バイトのクローズコードとUTF-8の理由である。使えないクローズコードは誤りである | [5.5.1](https://www.rfc-editor.org/rfc/rfc6455#section-5.5.1)、[7.1.1](https://www.rfc-editor.org/rfc/rfc6455#section-7.1.1)、[7.1.2](https://www.rfc-editor.org/rfc/rfc6455#section-7.1.2)、[7.4.1](https://www.rfc-editor.org/rfc/rfc6455#section-7.4.1)、[7.4.2](https://www.rfc-editor.org/rfc/rfc6455#section-7.4.2) | 2 |
+| W13 | クローズのハンドシェイク。止めるときは、1001と理由を載せたクローズを送り、相手のクローズを待ち、TCP接続を閉じる。相手が先にクローズを送ったら、クローズを返す。受けたクローズの本文は、空か、2バイト以上である。2バイト以上なら、2バイトのクローズコードとUTF-8の理由である。空の本文は、クローズコードのないクローズ（1005として扱う）である。1バイトの本文と使えないクローズコードは1002で、UTF-8の誤った理由は1007で、接続を失敗させる | [5.5.1](https://www.rfc-editor.org/rfc/rfc6455#section-5.5.1)、[7.1.1](https://www.rfc-editor.org/rfc/rfc6455#section-7.1.1)、[7.1.2](https://www.rfc-editor.org/rfc/rfc6455#section-7.1.2)、[7.1.5](https://www.rfc-editor.org/rfc/rfc6455#section-7.1.5)、[7.4.1](https://www.rfc-editor.org/rfc/rfc6455#section-7.4.1)、[7.4.2](https://www.rfc-editor.org/rfc/rfc6455#section-7.4.2) | 2 |
 | W14 | 接続を失敗させる。W5からW13の誤りでは、1002（UTF-8の誤りでは1007）のクローズを送り、TCP接続を閉じる。誤ったデータは処理しない | [7.1.7](https://www.rfc-editor.org/rfc/rfc6455#section-7.1.7)、[10.7](https://www.rfc-editor.org/rfc/rfc6455#section-10.7) | 1から5 |
+| W15 | Autobahn|Testsuiteの試験だけで使うエコーハンドラ。受けたデータメッセージを組み立て、同じオペコードの1つのフレームで送り返す。W12を常に有効にする。試験のファイルに置き、本番のハンドラには入れない | [5.6](https://www.rfc-editor.org/rfc/rfc6455#section-5.6)、[6.1](https://www.rfc-editor.org/rfc/rfc6455#section-6.1) | 全体の確認（[試験のしかた](#試験のしかた)） |
 
 W12について。[8.1](https://www.rfc-editor.org/rfc/rfc6455#section-8.1)は、バイト列をUTF-8として読む端点に、誤りで接続を失敗させることを求める。今のバックエンドは受けたメッセージを読まずに捨てるので、確かめなくても8.1には反しない。知らせをデータメッセージで読むなら、W12が要る（[未決事項](index.md#未決事項)）。
 
@@ -44,7 +45,7 @@ RFC 6455の外で、次も自分で書く。
 | 部分 | 節 | 理由 |
 |---|---|---|
 | クライアントの側。開くハンドシェイクを送ること、マスクのキーを作ること | [4.1](https://www.rfc-editor.org/rfc/rfc6455#section-4.1)、[5.3](https://www.rfc-editor.org/rfc/rfc6455#section-5.3)、[10.3](https://www.rfc-editor.org/rfc/rfc6455#section-10.3) | バックエンドはサーバだけである |
-| データメッセージを送ること。送る側の断片化 | [5.4](https://www.rfc-editor.org/rfc/rfc6455#section-5.4)、[5.6](https://www.rfc-editor.org/rfc/rfc6455#section-5.6)、[6.1](https://www.rfc-editor.org/rfc/rfc6455#section-6.1) | 今のバックエンドは、画面にメッセージを送らない。メッセージの形は、WebSocketのメッセージ（`AIR-DISPLAY-*`）を決めるときに決める |
+| 本番のハンドラがデータメッセージを送ること。送る側の断片化 | [5.4](https://www.rfc-editor.org/rfc/rfc6455#section-5.4)、[5.6](https://www.rfc-editor.org/rfc/rfc6455#section-5.6)、[6.1](https://www.rfc-editor.org/rfc/rfc6455#section-6.1) | 今のバックエンドは、画面にメッセージを送らない。送るのは、試験だけのエコーハンドラ（W15）である。エコーハンドラは断片化せずに送る。メッセージの形は、WebSocketのメッセージ（`AIR-DISPLAY-*`）を決めるときに決める |
 | pingを送ること | [5.5.2](https://www.rfc-editor.org/rfc/rfc6455#section-5.5.2) | バックエンドからのpingでは、要ること3を確かめられない（[比べた結果](index.md#比べた結果)） |
 | 拡張（permessage-deflateなど） | [9](https://www.rfc-editor.org/rfc/rfc6455#section-9)、[RFC 7692](https://www.rfc-editor.org/rfc/rfc7692) | サーバが拡張を返さなければ、圧縮なしで続く（[RFC 7692 5](https://www.rfc-editor.org/rfc/rfc7692#section-5)）。拡張がないので、RSVは常に0である（W5） |
 | サブプロトコル（`Sec-WebSocket-Protocol`） | [1.9](https://www.rfc-editor.org/rfc/rfc6455#section-1.9) | 5つの要ることのどれも求めない |
@@ -58,20 +59,21 @@ RFC 6455の外で、次も自分で書く。
 
 | 部分 | 試験が確かめること |
 |---|---|
-| W1、W3 | 足りないヘッダや違う版の要求に、400または426が返る。426には`Sec-WebSocket-Version: 13`が付く |
+| W1 | 足りないヘッダや誤ったヘッダの要求に、400が返る。`Connection: keep-alive, Upgrade`と、大文字と小文字の違う`Upgrade: WebSocket`の要求に、101が返る |
+| W3 | `Sec-WebSocket-Version`のない要求と`Sec-WebSocket-Version: 8`の要求に、426と`Sec-WebSocket-Version: 13`が返る |
 | W2 | 許さないオリジンに403が返り、許すオリジンに101が返る |
 | W4 | `Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==`に、`Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=`が返る。この値はRFCの例である（[1.3](https://www.rfc-editor.org/rfc/rfc6455#section-1.3)） |
 | W5、W6、W8、W9 | 誤ったフレーム（RSVが1、知らないオペコード、マスクなし、126バイトのping、始まりのない続き）に、1002のクローズが返り、接続が閉じる。正しいフレームは読める。ファジングで、どの入力でもpanicしない |
 | W7 | RFCの例のマスクした「Hello」が、マスクを外すと「Hello」になる（[5.7](https://www.rfc-editor.org/rfc/rfc6455#section-5.7)） |
-| W10 | マスクしたpingに、マスクのない同じデータのpongが返る（[5.7](https://www.rfc-editor.org/rfc/rfc6455#section-5.7)の例） |
+| W10 | 試験が自分で作ったマスクしたpingに、マスクのない同じデータのpongが返る |
 | W11 | 大きなペイロードを`io.Reader`で作って流しても、`testing.AllocsPerRun`で数えた割り当てがペイロードの長さによらない（[testing.AllocsPerRun](https://pkg.go.dev/testing@go1.27.4#AllocsPerRun)） |
 | W12 | 文字がフレームの境目で割れた正しいUTF-8を受ける。誤ったUTF-8には1007のクローズが返る |
-| W13 | `Handler.Close`で、1001と理由のクローズが届く。クライアントがクローズを返すと、TCP接続が閉じる。返さないときは、上限で閉じる。クライアントが先にクローズを送ると、クローズが返る |
+| W13 | `Handler.Close`で、1001と理由のクローズが届く。クライアントがクローズを返すと、TCP接続が閉じる。返さないときは、上限で閉じる。クライアントが先にクローズを送ると、クローズが返る。本文が空のクローズにもクローズが返る。1バイトの本文には1002、UTF-8の誤った理由には1007のクローズが返る |
 | W14 | W5、W6、W8、W9、W12の試験で、クローズのあとにTCP接続が閉じる |
 
 全体は、次の2つで確かめる。
 
-- Autobahn|Testsuiteの`fuzzingclient`を、バックエンドに向けて動かす。フレーム、pingとpong、RSV、オペコード、断片化、UTF-8、クローズの試験がある（[Autobahn|Testsuite](https://github.com/crossbario/autobahn-testsuite)）。圧縮の試験（12、13）は、拡張を書かないので外す。CIで動かすには、`.github/workflows`の変更が要る
+- Autobahn|Testsuiteの`fuzzingclient`を、エコーハンドラ（W15）に向けて動かす。`fuzzingclient`は、送ったメッセージが同じ形で返ることを確かめるので、読み捨てる本番のハンドラには向けられない。エコーハンドラは、W1からW14の同じコードの上で動く。フレーム、pingとpong、RSV、オペコード、断片化、UTF-8、クローズの試験がある（[Autobahn|Testsuite](https://github.com/crossbario/autobahn-testsuite)）。圧縮の試験（12、13）は、拡張を書かないので外す。CIで動かすには、`.github/workflows`の変更が要る
 - 本物のクライアントでつなぐ。kioskブラウザにはChrome、Godotには`WebSocketPeer`を使う（[WebSocketPeer](https://docs.godotengine.org/en/stable/classes/class_websocketpeer.html)）
 
 ## 保守する人

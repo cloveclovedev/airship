@@ -54,10 +54,13 @@ Status: Draft
 | `go.mod`に増える依存 | なし。`go.mod`に`require`がない（[go.mod](https://github.com/coder/websocket/blob/v1.8.15/go.mod)） | なし。v1.5.3の`go.mod`に`require`がない（[go.mod](https://github.com/gorilla/websocket/blob/v1.5.3/go.mod)）。`main`の`go.mod`は`golang.org/x/net`を要する（[go.mod](https://github.com/gorilla/websocket/blob/main/go.mod)） |
 | 知られている脆弱性 | Goの脆弱性データベースに記録はない（[modules.json](https://vuln.go.dev/index/modules.json)） | GO-2026-6278（マスクのキーに弱い乱数を使う）がv1.5.3に当たる。直した版はタグのない`v1.5.4-0.20240701034025-d67f41855da4`だけである（[GO-2026-6278](https://pkg.go.dev/vuln/GO-2026-6278)）。弱い乱数を使う`newMaskKey`は、クライアントのときだけ呼ばれる（[conn.goの430行から433行](https://github.com/gorilla/websocket/blob/v1.5.3/conn.go#L430-L433)、[conn.goの603行から604行](https://github.com/gorilla/websocket/blob/v1.5.3/conn.go#L603-L604)）。サーバは、送るフレームをマスクしない（[RFC 6455 5.1](https://www.rfc-editor.org/rfc/rfc6455#section-5.1)） |
 
+標準ライブラリだけでは、保守するのはこのリポジトリで、上流はない。自分で書いたWebSocketのコードの脆弱性は、Goの脆弱性データベースにも`govulncheck`にも出ない（[保守する人](standard-library.md#保守する人)）。
+
 ## 未確認
 
 - Godotの`WebSocketPeer`が、ハンドシェイクで`Origin`を送るか。公式のクラスリファレンスに記述がない
 - Godotの`WebSocketPeer`が、permessage-deflateなどの拡張を申し出るか。公式のクラスリファレンスに記述がない
+- 標準ライブラリだけの候補の未確認（Autobahn|Testsuiteの保守の様子、Godotの`WebSocketPeer`が送る`Sec-WebSocket-Version`）は、[確かめたこと](standard-library.md#確かめたこと)にある
 
 ## 未決事項
 
