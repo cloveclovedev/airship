@@ -29,20 +29,27 @@ compose() {
   docker compose --project-directory "$root" --file "$root/compose.yaml" --project-name "$project" "$@"
 }
 
+# fail prints the error, the last logs of the backend, and how to stop the
+# project, then ends the script with status 1.
+fail() {
+  echo "error: $1" >&2
+  compose logs --tail 20 backend >&2 || true
+  echo "stop the project with: scripts/local.sh down" >&2
+  exit 1
+}
+
 case "$command" in
 up)
   # The address is the only output on stdout; Compose writes to stderr.
   compose up --build --detach >&2
-  port="$(compose port backend 8080)"
-  [ -n "$port" ] || { echo "error: the project $project publishes no port for 8080" >&2; exit 1; }
+  # A backend that ended at start publishes no port.
+  port="$(compose port backend 8080)" || port=""
+  [ -n "$port" ] || fail "the project $project publishes no port for 8080"
   address="http://$port"
   deadline=$(($(date +%s) + ready_timeout))
   until curl -fsS --max-time 2 -o /dev/null "$address/readyz" 2>/dev/null; do
     if [ "$(date +%s)" -ge "$deadline" ]; then
-      echo "error: $address/readyz did not succeed within $ready_timeout seconds" >&2
-      compose logs --tail 20 backend >&2
-      echo "stop the project with: scripts/local.sh down" >&2
-      exit 1
+      fail "$address/readyz did not succeed within $ready_timeout seconds"
     fi
     sleep 1
   done
