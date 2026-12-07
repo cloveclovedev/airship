@@ -1,5 +1,6 @@
 // Package heartbeat decides whether a screen is alive from the alive reports
-// of the screens. It knows no WebSocket type.
+// of the screens, and pings while a screen is alive. It knows no WebSocket
+// type.
 package heartbeat
 
 import (

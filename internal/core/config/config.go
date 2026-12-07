@@ -28,6 +28,7 @@ const (
 const (
 	DefaultAliveInterval = 10 * time.Second
 	DefaultMaxAliveAge   = 30 * time.Second
+	DefaultPingInterval  = 60 * time.Second
 )
 
 // Config holds the settings of the backend.
@@ -61,6 +62,9 @@ type Heartbeat struct {
 	// MaxAliveAge is the greatest age of the newest alive report while a
 	// screen counts as alive.
 	MaxAliveAge time.Duration `toml:"max_alive_age"`
+	// PingInterval is the interval at which the backend decides whether to
+	// ping Healthchecks.io.
+	PingInterval time.Duration `toml:"ping_interval"`
 }
 
 // Load reads the settings file at path. A non-empty PortEnv or
@@ -71,6 +75,7 @@ func Load(path string, lookupEnv func(string) (string, bool)) (Config, error) {
 		Heartbeat: Heartbeat{
 			AliveInterval: DefaultAliveInterval,
 			MaxAliveAge:   DefaultMaxAliveAge,
+			PingInterval:  DefaultPingInterval,
 		},
 		Healthchecks: Healthchecks{
 			PingURL: DefaultPingURL,
@@ -123,7 +128,7 @@ func validPort(port int) bool {
 func checkHeartbeat(md toml.MetaData, hb Heartbeat) error {
 	// A TOML integer decodes to a time.Duration in nanoseconds. Only a
 	// string says its unit, so the file must use one.
-	for _, key := range []string{"alive_interval", "max_alive_age"} {
+	for _, key := range []string{"alive_interval", "max_alive_age", "ping_interval"} {
 		if md.IsDefined("heartbeat", key) && md.Type("heartbeat", key) != "String" {
 			return fmt.Errorf("heartbeat.%s: want a string such as \"10s\"", key)
 		}
@@ -137,6 +142,9 @@ func checkHeartbeat(md toml.MetaData, hb Heartbeat) error {
 	}
 	if hb.MaxAliveAge <= hb.AliveInterval {
 		return fmt.Errorf("heartbeat.max_alive_age = %q: want a duration above heartbeat.alive_interval (%q)", hb.MaxAliveAge, hb.AliveInterval)
+	}
+	if hb.PingInterval <= 0 {
+		return fmt.Errorf("heartbeat.ping_interval = %q: want a duration above zero", hb.PingInterval)
 	}
 	return nil
 }

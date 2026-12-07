@@ -79,7 +79,7 @@ func TestLoadReadsRepositorySettingsFile(t *testing.T) {
 	if cfg.Port != 8080 {
 		t.Fatalf("Port = %d, want 8080", cfg.Port)
 	}
-	want := Heartbeat{AliveInterval: 10 * time.Second, MaxAliveAge: 30 * time.Second}
+	want := Heartbeat{AliveInterval: 10 * time.Second, MaxAliveAge: 30 * time.Second, PingInterval: 60 * time.Second}
 	if cfg.Heartbeat != want {
 		t.Fatalf("Heartbeat = %+v, want %+v", cfg.Heartbeat, want)
 	}
@@ -90,13 +90,13 @@ func TestLoadReadsRepositorySettingsFile(t *testing.T) {
 }
 
 func TestLoadReadsHeartbeatFromFile(t *testing.T) {
-	path := writeFile(t, "port = 9000\n[heartbeat]\nalive_interval = \"1500ms\"\nmax_alive_age = \"1m\"\n")
+	path := writeFile(t, "port = 9000\n[heartbeat]\nalive_interval = \"1500ms\"\nmax_alive_age = \"1m\"\nping_interval = \"2m\"\n")
 
 	cfg, err := Load(path, env(nil))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	want := Heartbeat{AliveInterval: 1500 * time.Millisecond, MaxAliveAge: time.Minute}
+	want := Heartbeat{AliveInterval: 1500 * time.Millisecond, MaxAliveAge: time.Minute, PingInterval: 2 * time.Minute}
 	if cfg.Heartbeat != want {
 		t.Fatalf("Heartbeat = %+v, want %+v", cfg.Heartbeat, want)
 	}
@@ -116,7 +116,7 @@ func TestLoadUsesHeartbeatDefaults(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Load: %v", err)
 			}
-			want := Heartbeat{AliveInterval: DefaultAliveInterval, MaxAliveAge: DefaultMaxAliveAge}
+			want := Heartbeat{AliveInterval: DefaultAliveInterval, MaxAliveAge: DefaultMaxAliveAge, PingInterval: DefaultPingInterval}
 			if cfg.Heartbeat != want {
 				t.Fatalf("Heartbeat = %+v, want %+v", cfg.Heartbeat, want)
 			}
@@ -142,6 +142,10 @@ func TestLoadRejectsBadHeartbeat(t *testing.T) {
 		"age equals the interval":          {"alive_interval = \"10s\"\nmax_alive_age = \"10s\"", "max_alive_age"},
 		"age is below the interval":        {"alive_interval = \"10s\"\nmax_alive_age = \"5s\"", "max_alive_age"},
 		"default age is below an interval": {`alive_interval = "1m"`, "max_alive_age"},
+		"ping interval is not a duration":  {`ping_interval = "abc"`, "ping_interval"},
+		"ping interval is an integer":      {`ping_interval = 60000000000`, "ping_interval"},
+		"ping interval is zero":            {`ping_interval = "0s"`, "ping_interval"},
+		"ping interval is negative":        {`ping_interval = "-60s"`, "ping_interval"},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {

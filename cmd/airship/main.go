@@ -50,6 +50,33 @@ func (t ticker) Stop() {
 	t.t.Stop()
 }
 
+// backend holds the dependencies of serve.
+type backend struct {
+	// heartbeat holds the settings of the alive reports and the pings.
+	heartbeat config.Heartbeat
+	// tracker records the alive reports of the screens.
+	tracker *heartbeat.Tracker
+	// newTicker returns a ticker that ticks at each interval d.
+	newTicker func(d time.Duration) screen.Ticker
+	// pinger pings Healthchecks.io. It is nil when the settings name no
+	// ping key file, and then serve sends no ping.
+	pinger heartbeat.Pinger
+	// logf logs each failed ping.
+	logf func(format string, args ...any)
+}
+
+// newBackend returns the dependencies of serve for the settings hb, with
+// the clock and the tickers of the system. pinger is nil for no pings.
+func newBackend(hb config.Heartbeat, pinger heartbeat.Pinger) backend {
+	return backend{
+		heartbeat: hb,
+		tracker:   heartbeat.NewTracker(time.Now, hb.MaxAliveAge),
+		newTicker: newTicker,
+		pinger:    pinger,
+		logf:      log.Printf,
+	}
+}
+
 func main() {
 	os.Exit(run(os.Args[1:], os.LookupEnv, stopTimeout))
 }
@@ -57,7 +84,7 @@ func main() {
 // run runs the backend until SIGTERM or SIGINT, and returns the exit status.
 // After the signal, the stop takes at most stopTimeout.
 func run(args []string, lookupEnv func(string) (string, bool), stopTimeout time.Duration) int {
-	cfg, ln, err := listen(args, lookupEnv)
+	b, ln, err := listen(args, lookupEnv)
 	switch {
 	case errors.Is(err, flag.ErrHelp):
 		return 0
@@ -73,7 +100,7 @@ func run(args []string, lookupEnv func(string) (string, bool), stopTimeout time.
 	// After the first signal, a second signal ends the process at once.
 	context.AfterFunc(ctx, stop)
 	log.Printf("listening on %s", ln.Addr())
-	if err := serve(ctx, ln, cfg.Heartbeat, stopTimeout); err != nil {
+	if err := serve(ctx, ln, b, stopTimeout); err != nil {
 		log.Print(err)
 		return 1
 	}
@@ -82,36 +109,41 @@ func run(args []string, lookupEnv func(string) (string, bool), stopTimeout time.
 
 // listen reads the settings that the flags in args name, builds the client of
 // Healthchecks.io when the settings name a ping key file, then listens on the
-// port of the settings. It returns the settings and the listener.
-func listen(args []string, lookupEnv func(string) (string, bool)) (config.Config, net.Listener, error) {
+// port of the settings. It returns the dependencies of serve and the
+// listener.
+func listen(args []string, lookupEnv func(string) (string, bool)) (backend, net.Listener, error) {
 	fs := flag.NewFlagSet("airship", flag.ContinueOnError)
 	configPath := fs.String("config", "config/airship.toml", "path of the settings file")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			return config.Config{}, nil, err
+			return backend{}, nil, err
 		}
-		return config.Config{}, nil, errBadFlags
+		return backend{}, nil, errBadFlags
 	}
 	if fs.NArg() > 0 {
-		return config.Config{}, nil, fmt.Errorf("unexpected arguments %q: name the settings file with -config", fs.Args())
+		return backend{}, nil, fmt.Errorf("unexpected arguments %q: name the settings file with -config", fs.Args())
 	}
 
 	cfg, err := config.Load(*configPath, lookupEnv)
 	if err != nil {
-		return config.Config{}, nil, err
+		return backend{}, nil, err
 	}
-	// The ping loop of the screen heartbeat will use the client. Until then,
-	// the start builds it only to check the ping key file.
-	if _, err := newPinger(cfg.Healthchecks, log.Printf); err != nil {
-		return config.Config{}, nil, err
+	client, err := newPinger(cfg.Healthchecks, log.Printf)
+	if err != nil {
+		return backend{}, nil, err
+	}
+	// A nil *healthchecks.Client in the interface would not be nil.
+	var pinger heartbeat.Pinger
+	if client != nil {
+		pinger = client
 	}
 
 	addr := net.JoinHostPort("", strconv.Itoa(cfg.Port))
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		return config.Config{}, nil, fmt.Errorf("listen on %s: %w", addr, err)
+		return backend{}, nil, fmt.Errorf("listen on %s: %w", addr, err)
 	}
-	return cfg, ln, nil
+	return newBackend(cfg.Heartbeat, pinger), ln, nil
 }
 
 // newPinger returns the client of Healthchecks.io for the settings hc, or nil
@@ -135,18 +167,33 @@ func newPinger(hc config.Healthchecks, logf func(format string, args ...any)) (*
 }
 
 // serve wires the handlers and serves HTTP on ln until ctx ends or ln is
-// closed. The caller has read the settings hb and opened ln.
+// closed. The caller has built the dependencies b and opened ln. When
+// b.pinger is set, serve also runs the ping loop of the screen heartbeat.
 //
-// When ctx ends, serve stops the HTTP server, closes every screen
-// connection, and returns nil. The stop takes at most stopTimeout.
-func serve(ctx context.Context, ln net.Listener, hb config.Heartbeat, stopTimeout time.Duration) error {
+// When ctx ends, serve ends the ping loop, stops the HTTP server, closes
+// every screen connection, and returns nil. The stop takes at most
+// stopTimeout.
+func serve(ctx context.Context, ln net.Listener, b backend, stopTimeout time.Duration) error {
 	mux := http.NewServeMux()
 	healthHandler := health.NewHandler()
 	healthHandler.Register(mux)
 	kiosk.NewHandler().Register(mux)
-	tracker := heartbeat.NewTracker(time.Now, hb.MaxAliveAge)
-	screenHandler := screen.NewHandler(time.Now, newTicker, hb.AliveInterval, tracker)
+	screenHandler := screen.NewHandler(time.Now, b.newTicker, b.heartbeat.AliveInterval, b.tracker)
 	screenHandler.Register(mux)
+
+	loopCtx, stopLoop := context.WithCancel(ctx)
+	defer stopLoop()
+	loopDone := make(chan struct{})
+	if b.pinger == nil {
+		close(loopDone)
+	} else {
+		pingTicker := b.newTicker(b.heartbeat.PingInterval)
+		go func() {
+			defer close(loopDone)
+			defer pingTicker.Stop()
+			heartbeat.NewPingLoop(b.tracker, b.pinger, b.logf).Run(loopCtx, pingTicker.Chan())
+		}()
+	}
 
 	srv := &http.Server{
 		Handler:           mux,
@@ -161,6 +208,8 @@ func serve(ctx context.Context, ln net.Listener, hb config.Heartbeat, stopTimeou
 
 	select {
 	case err := <-served:
+		stopLoop()
+		<-loopDone
 		return err
 	case <-ctx.Done():
 	}
@@ -185,6 +234,18 @@ func serve(ctx context.Context, ln net.Listener, hb config.Heartbeat, stopTimeou
 	// the stop is hijacked now. This Close also waits for those connections.
 	if err := screenHandler.Close(stopCtx); err != nil {
 		log.Printf("close the screen connections: %v", err)
+	}
+	// The end of ctx has ended the ping loop and the context of its ping.
+	// Check loopDone first: when stopCtx has also ended, a select of both
+	// would pick one at random and could log a false failure.
+	select {
+	case <-loopDone:
+	default:
+		select {
+		case <-loopDone:
+		case <-stopCtx.Done():
+			log.Printf("end the ping loop: %v", stopCtx.Err())
+		}
 	}
 	log.Print("stopped")
 	return nil
