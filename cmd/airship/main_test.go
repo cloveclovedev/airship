@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -577,5 +579,135 @@ func TestBackendEndsAtOnceOnSecondSignal(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("the backend did not end at once on the second signal")
+	}
+}
+
+// testPingKey is a made-up ping key. No test sends a request to Healthchecks.io.
+const testPingKey = "example-ping-key"
+
+// writePingKey writes content to a ping key file and returns its path.
+func writePingKey(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "healthchecks-key")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatalf("write ping key file: %v", err)
+	}
+	return path
+}
+
+// logLines returns a log function that keeps each line in lines.
+func logLines(lines *[]string) func(string, ...any) {
+	return func(format string, args ...any) {
+		*lines = append(*lines, fmt.Sprintf(format, args...))
+	}
+}
+
+func TestNewPingerWithNoPingKeyFileBuildsNoClient(t *testing.T) {
+	var lines []string
+	hc := config.Healthchecks{PingURL: config.DefaultPingURL, Slug: config.DefaultSlug}
+
+	client, err := newPinger(hc, logLines(&lines))
+	if err != nil {
+		t.Fatalf("newPinger: %v", err)
+	}
+	if client != nil {
+		t.Fatal("newPinger built a client with no ping key file")
+	}
+	if len(lines) != 1 || !strings.Contains(lines[0], "off") {
+		t.Fatalf("log lines = %q, want one line that says pings are off", lines)
+	}
+}
+
+func TestNewPingerWithPingKeyFileBuildsClient(t *testing.T) {
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+	}))
+	defer srv.Close()
+	var lines []string
+	hc := config.Healthchecks{PingURL: srv.URL, Slug: "airship", PingKeyFile: writePingKey(t, testPingKey+"\n")}
+
+	client, err := newPinger(hc, logLines(&lines))
+	if err != nil {
+		t.Fatalf("newPinger: %v", err)
+	}
+	if client == nil {
+		t.Fatal("newPinger built no client")
+	}
+	if len(lines) != 1 || !strings.Contains(lines[0], "on") || !strings.Contains(lines[0], `"airship"`) {
+		t.Fatalf("log lines = %q, want one line that says pings are on for the slug", lines)
+	}
+	for _, secret := range []string{testPingKey, srv.URL, hc.PingKeyFile} {
+		if strings.Contains(lines[0], secret) {
+			t.Fatalf("log line %q holds %q", lines[0], secret)
+		}
+	}
+	if err := client.Ping(context.Background()); err != nil {
+		t.Fatalf("Ping: %v", err)
+	}
+	if want := "/" + testPingKey + "/airship"; len(paths) != 1 || paths[0] != want {
+		t.Fatalf("paths = %q, want [%q]", paths, want)
+	}
+}
+
+func TestListenStopsOnBadPingKeyFile(t *testing.T) {
+	tests := map[string]struct {
+		path func(t *testing.T) string
+		key  string
+	}{
+		"missing": {path: func(t *testing.T) string { return filepath.Join(t.TempDir(), "missing") }},
+		"empty":   {path: func(t *testing.T) string { return writePingKey(t, " \n") }},
+		"space inside": {
+			path: func(t *testing.T) string { return writePingKey(t, "made-up-alpha made-up-beta\n") },
+			key:  "made-up-alpha",
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			keyPath := tt.path(t)
+			path := writeSettings(t, "port = "+strconv.Itoa(freePort(t))+"\n")
+			lookupEnv := func(key string) (string, bool) {
+				if key == config.PingKeyFileEnv {
+					return keyPath, true
+				}
+				return "", false
+			}
+
+			_, ln, err := listen([]string{"-config", path}, lookupEnv)
+			if err == nil {
+				ln.Close()
+				t.Fatal("listen returned no error")
+			}
+			if !strings.Contains(err.Error(), keyPath) {
+				t.Fatalf("listen error %q does not name the path %s", err, keyPath)
+			}
+			if tt.key != "" && strings.Contains(err.Error(), tt.key) {
+				t.Fatalf("listen error %q holds the key", err)
+			}
+		})
+	}
+}
+
+func TestListenStopsOnBadHealthchecksSetting(t *testing.T) {
+	tests := map[string]struct {
+		table string
+		key   string
+	}{
+		"ping URL":                   {`ping_url = "hc-ping.com"`, "healthchecks.ping_url"},
+		"empty slug with a key file": {"slug = \"\"\nping_key_file = \"/from/file\"", "healthchecks.slug"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			path := writeSettings(t, "port = "+strconv.Itoa(freePort(t))+"\n[healthchecks]\n"+tt.table+"\n")
+
+			_, ln, err := listen([]string{"-config", path}, noEnv)
+			if err == nil {
+				ln.Close()
+				t.Fatal("listen returned no error")
+			}
+			if !strings.Contains(err.Error(), tt.key) {
+				t.Fatalf("listen error %q does not name %s", err, tt.key)
+			}
+		})
 	}
 }

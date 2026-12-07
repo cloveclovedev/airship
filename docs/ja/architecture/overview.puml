@@ -7,7 +7,8 @@ left to right direction
 actor "Health check\n(curl, home-infra)" as checker
 actor "Screen\n(kiosk browser or Godot)" as display
 actor "Kiosk browser\n(candidate A)" as browser
-file "config/airship.toml\n(port, [heartbeat])" as settings
+file "config/airship.toml\n(port, [heartbeat], [healthchecks])" as settings
+file "ping key file\n(ping_key_file,\nAIRSHIP_HEALTHCHECKS_PING_KEY_FILE)" as keyfile
 
 package "cmd" {
   [cmd/airship\n(wiring, HTTP server)] as main
@@ -19,6 +20,7 @@ package "internal" {
   [internal/heartbeat\n(newest alive report)] as heartbeat
   [internal/kiosk\n(GET /, GET /static/)] as kiosk
   [internal/core/config\n(settings, AIRSHIP_PORT)] as config
+  [internal/platform/healthchecks\n(Healthchecks.io client)] as healthchecks
 }
 
 checker --> main : HTTP
@@ -33,4 +35,6 @@ main --> config : loads at startup
 main --> heartbeat : builds
 screen --> heartbeat : records alive
 config --> settings : reads
+main --> healthchecks : builds with a ping key file
+healthchecks --> keyfile : reads the ping key
 @enduml
