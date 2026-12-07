@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="380" viewBox="0 0 900 380" font-family="Helvetica, Arial, sans-serif" font-size="15">
+  <defs>
+    <marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+    <marker id="r" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c62828"/></marker>
+  </defs>
+  <rect width="900" height="380" fill="#fff"/>
+  <text x="200" y="30" text-anchor="middle" font-size="18" font-weight="bold">Before</text>
+  <text x="650" y="30" text-anchor="middle" font-size="18" font-weight="bold">After</text>
+  <line x1="430" y1="15" x2="430" y2="365" stroke="#bbb" stroke-dasharray="6,4"/>
+  <!-- Before -->
+  <rect x="30" y="60" width="160" height="60" rx="8" fill="#eceff1" stroke="#555"/>
+  <text x="110" y="95" text-anchor="middle">System clock</text>
+  <rect x="230" y="60" width="170" height="60" rx="8" fill="#eceff1" stroke="#555"/>
+  <text x="315" y="87" text-anchor="middle">Godot app</text>
+  <text x="315" y="107" text-anchor="middle" font-size="13">clock only</text>
+  <line x1="190" y1="90" x2="228" y2="90" stroke="#333" marker-end="url(#a)"/>
+  <rect x="230" y="200" width="170" height="60" rx="8" fill="#fafafa" stroke="#999" stroke-dasharray="5,4"/>
+  <text x="315" y="235" text-anchor="middle" fill="#777">Backend /ws</text>
+  <text x="315" y="160" text-anchor="middle" font-size="13" fill="#777">no connection</text>
+  <!-- After -->
+  <rect x="460" y="60" width="160" height="60" rx="8" fill="#eceff1" stroke="#555"/>
+  <text x="540" y="95" text-anchor="middle">System clock</text>
+  <rect x="660" y="60" width="210" height="60" rx="8" fill="#eceff1" stroke="#555"/>
+  <text x="765" y="87" text-anchor="middle">Godot app</text>
+  <text x="765" y="107" text-anchor="middle" font-size="13">clock (main.gd)</text>
+  <line x1="620" y1="90" x2="658" y2="90" stroke="#333" marker-end="url(#a)"/>
+  <rect x="660" y="200" width="210" height="60" rx="8" fill="#eceff1" stroke="#555"/>
+  <text x="765" y="235" text-anchor="middle">Backend /ws</text>
+  <line x1="740" y1="122" x2="740" y2="198" stroke="#c62828" stroke-width="2.5" marker-end="url(#r)"/>
+  <text x="732" y="150" text-anchor="end" font-size="13" fill="#c62828">WebSocketPeer,</text>
+  <text x="732" y="168" text-anchor="end" font-size="13" fill="#c62828">retry every 2 s</text>
+  <line x1="790" y1="198" x2="790" y2="122" stroke="#c62828" stroke-width="2.5" marker-end="url(#r)"/>
+  <text x="798" y="165" font-size="13" fill="#c62828">time message</text>
+  <rect x="460" y="290" width="200" height="60" rx="8" fill="#ffebee" stroke="#c62828" stroke-width="2"/>
+  <text x="560" y="315" text-anchor="middle" font-size="13">Top band: notice</text>
+  <text x="560" y="335" text-anchor="middle" font-size="13">while not open</text>
+  <rect x="680" y="290" width="200" height="60" rx="8" fill="#ffebee" stroke="#c62828" stroke-width="2"/>
+  <text x="780" y="315" text-anchor="middle" font-size="13">Bottom line:</text>
+  <text x="780" y="335" text-anchor="middle" font-size="13">backend HH:MM:SS</text>
+</svg>
