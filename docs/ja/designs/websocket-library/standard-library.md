@@ -27,7 +27,7 @@ Goの標準ライブラリにWebSocketはない。この候補では、バック
 | W8 | 断片化したメッセージを読む。続きのフレーム（オペコード0x0）の間に、control frameが入ってよい。前のメッセージが終わらないうちの新しいデータフレームと、始まりのない続きのフレームは誤りである | [5.4](https://www.rfc-editor.org/rfc/rfc6455#section-5.4) | 3、4 |
 | W9 | control frame（close、ping、pong）のペイロードは125バイト以下で、断片化しない。満たさないフレームは誤りである | [5.5](https://www.rfc-editor.org/rfc/rfc6455#section-5.5) | 2、3 |
 | W10 | pingを受けたら、同じデータのpongを返す。クローズを受けたあとは返さない。受けたpongは捨てる | [5.5.2](https://www.rfc-editor.org/rfc/rfc6455#section-5.5.2)、[5.5.3](https://www.rfc-editor.org/rfc/rfc6455#section-5.5.3) | 3、5 |
-| W11 | 大きなペイロードを`io.Reader`で作って流す。`testing.Benchmark`の結果の`AllocedBytesPerOp`で数えた割り当てのバイト数が、ペイロードの長さ（例: 1 MiBと1 GiB）によらず同じである（[BenchmarkResult.AllocedBytesPerOp](https://pkg.go.dev/testing@go1.27.4#BenchmarkResult.AllocedBytesPerOp)）。割り当ての回数ではなくバイト数を数えるので、長さぶんを1回で割り当てるコードは落ちる |
+| W11 | データメッセージ（テキスト、バイナリ）を読み捨てる。ペイロードの長さぶんを`io.CopyN`で`io.Discard`に流し、メモリに溜めない。メッセージを組み立てないので、メッセージの大きさの上限は要らない | [5.6](https://www.rfc-editor.org/rfc/rfc6455#section-5.6)、[6.2](https://www.rfc-editor.org/rfc/rfc6455#section-6.2)、[10.4](https://www.rfc-editor.org/rfc/rfc6455#section-10.4) | 4 |
 | W12 | テキストのメッセージが正しいUTF-8かを、流しながら確かめる。`unicode/utf8`を使い、フレームの境目で割れた文字を次のフレームにつなぐ。誤りなら1007で接続を失敗させる | [8.1](https://www.rfc-editor.org/rfc/rfc6455#section-8.1)、[5.6](https://www.rfc-editor.org/rfc/rfc6455#section-5.6) | 3（知らせをデータメッセージで読むとき） |
 | W13 | クローズのハンドシェイク。止めるときは、1001と理由を載せたクローズを送り、相手のクローズを待ち、TCP接続を閉じる。相手が先にクローズを送ったら、クローズを返す。受けたクローズの本文は、空か、2バイト以上である。2バイト以上なら、2バイトのクローズコードとUTF-8の理由である。空の本文は、クローズコードのないクローズ（1005として扱う）である。1バイトの本文と使えないクローズコードは1002で、UTF-8の誤った理由は1007で、接続を失敗させる | [5.5.1](https://www.rfc-editor.org/rfc/rfc6455#section-5.5.1)、[7.1.1](https://www.rfc-editor.org/rfc/rfc6455#section-7.1.1)、[7.1.2](https://www.rfc-editor.org/rfc/rfc6455#section-7.1.2)、[7.1.5](https://www.rfc-editor.org/rfc/rfc6455#section-7.1.5)、[7.4.1](https://www.rfc-editor.org/rfc/rfc6455#section-7.4.1)、[7.4.2](https://www.rfc-editor.org/rfc/rfc6455#section-7.4.2) | 2 |
 | W14 | 接続を失敗させる。W5からW13の誤りでは、1002（UTF-8の誤りでは1007）のクローズを送り、TCP接続を閉じる。誤ったデータは処理しない | [7.1.7](https://www.rfc-editor.org/rfc/rfc6455#section-7.1.7)、[10.7](https://www.rfc-editor.org/rfc/rfc6455#section-10.7) | 1から5 |
@@ -66,7 +66,7 @@ RFC 6455の外で、次も自分で書く。
 | W5、W6、W8、W9 | 誤ったフレーム（RSVが1、知らないオペコード、マスクなし、126バイトのping、始まりのない続き）に、1002のクローズが返り、接続が閉じる。正しいフレームは読める。ファジングで、どの入力でもpanicしない |
 | W7 | RFCの例のマスクした「Hello」が、マスクを外すと「Hello」になる（[5.7](https://www.rfc-editor.org/rfc/rfc6455#section-5.7)） |
 | W10 | 試験が自分で作ったマスクしたpingに、マスクのない同じデータのpongが返る |
-| W11 | 大きなペイロードを`io.Reader`で作って流しても、`testing.AllocsPerRun`で数えた割り当てがペイロードの長さによらない（[testing.AllocsPerRun](https://pkg.go.dev/testing@go1.27.4#AllocsPerRun)） |
+| W11 | 大きなペイロードを`io.Reader`で作って流す。`testing.Benchmark`の結果の`AllocedBytesPerOp`で数えた割り当てのバイト数が、ペイロードの長さ（例: 1 MiBと1 GiB）によらず同じである（[BenchmarkResult.AllocedBytesPerOp](https://pkg.go.dev/testing@go1.27.4#BenchmarkResult.AllocedBytesPerOp)）。割り当ての回数ではなくバイト数を数えるので、長さぶんを1回で割り当てるコードは落ちる |
 | W12 | 文字がフレームの境目で割れた正しいUTF-8を受ける。誤ったUTF-8には1007のクローズが返る |
 | W13 | `Handler.Close`で、1001と理由のクローズが届く。クライアントがクローズを返すと、TCP接続が閉じる。返さないときは、上限で閉じる。クライアントが先にクローズを送ると、クローズが返る。本文が空のクローズにもクローズが返る。1バイトの本文には1002、UTF-8の誤った理由には1007のクローズが返る |
 | W14 | W5、W6、W8、W9、W12の試験で、クローズのあとにTCP接続が閉じる |
