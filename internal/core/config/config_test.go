@@ -83,6 +83,10 @@ func TestLoadReadsRepositorySettingsFile(t *testing.T) {
 	if cfg.Heartbeat != want {
 		t.Fatalf("Heartbeat = %+v, want %+v", cfg.Heartbeat, want)
 	}
+	wantHC := Healthchecks{PingURL: "https://hc-ping.com", Slug: "airship"}
+	if cfg.Healthchecks != wantHC {
+		t.Fatalf("Healthchecks = %+v, want %+v", cfg.Healthchecks, wantHC)
+	}
 }
 
 func TestLoadReadsHeartbeatFromFile(t *testing.T) {
@@ -219,5 +223,127 @@ func TestLoadRejectsBadEnvironmentPort(t *testing.T) {
 				t.Fatalf("error %q does not name the variable %s", err, PortEnv)
 			}
 		})
+	}
+}
+
+func TestLoadUsesHealthchecksDefaults(t *testing.T) {
+	tests := map[string]string{
+		"no table":    "port = 9000\n",
+		"empty table": "port = 9000\n[healthchecks]\n",
+	}
+	for name, content := range tests {
+		t.Run(name, func(t *testing.T) {
+			path := writeFile(t, content)
+
+			cfg, err := Load(path, env(nil))
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			want := Healthchecks{PingURL: DefaultPingURL, Slug: DefaultSlug}
+			if cfg.Healthchecks != want {
+				t.Fatalf("Healthchecks = %+v, want %+v", cfg.Healthchecks, want)
+			}
+		})
+	}
+}
+
+func TestLoadReadsHealthchecksFromFile(t *testing.T) {
+	path := writeFile(t, "port = 9000\n[healthchecks]\nping_url = \"http://127.0.0.1:9999/base\"\nslug = \"airship-test\"\nping_key_file = \"/run/secrets/ping-key\"\n")
+
+	cfg, err := Load(path, env(nil))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	want := Healthchecks{PingURL: "http://127.0.0.1:9999/base", Slug: "airship-test", PingKeyFile: "/run/secrets/ping-key"}
+	if cfg.Healthchecks != want {
+		t.Fatalf("Healthchecks = %+v, want %+v", cfg.Healthchecks, want)
+	}
+}
+
+func TestLoadEnvironmentOverridesPingKeyFile(t *testing.T) {
+	tests := map[string]string{
+		"path in file":    "port = 9000\n[healthchecks]\nping_key_file = \"/from/file\"\n",
+		"no path in file": "port = 9000\n",
+	}
+	for name, content := range tests {
+		t.Run(name, func(t *testing.T) {
+			path := writeFile(t, content)
+
+			cfg, err := Load(path, env(map[string]string{PingKeyFileEnv: "/from/env"}))
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if cfg.Healthchecks.PingKeyFile != "/from/env" {
+				t.Fatalf("PingKeyFile = %q, want %q", cfg.Healthchecks.PingKeyFile, "/from/env")
+			}
+		})
+	}
+}
+
+func TestLoadIgnoresEmptyEnvironmentPingKeyFile(t *testing.T) {
+	path := writeFile(t, "port = 9000\n[healthchecks]\nping_key_file = \"/from/file\"\n")
+
+	cfg, err := Load(path, env(map[string]string{PingKeyFileEnv: ""}))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Healthchecks.PingKeyFile != "/from/file" {
+		t.Fatalf("PingKeyFile = %q, want %q", cfg.Healthchecks.PingKeyFile, "/from/file")
+	}
+}
+
+func TestLoadAcceptsEmptySlugWithNoPingKeyFile(t *testing.T) {
+	path := writeFile(t, "port = 9000\n[healthchecks]\nslug = \"\"\n")
+
+	if _, err := Load(path, env(nil)); err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+}
+
+func TestLoadRejectsBadHealthchecks(t *testing.T) {
+	tests := map[string]struct {
+		table string
+		vars  map[string]string
+		key   string
+	}{
+		"ping URL is empty":                 {table: `ping_url = ""`, key: "ping_url"},
+		"ping URL has no scheme":            {table: `ping_url = "hc-ping.com"`, key: "ping_url"},
+		"ping URL is not http":              {table: `ping_url = "ftp://hc-ping.com"`, key: "ping_url"},
+		"ping URL has no host":              {table: `ping_url = "https://"`, key: "ping_url"},
+		"ping URL has a query":              {table: `ping_url = "https://hc-ping.com?create=1"`, key: "ping_url"},
+		"ping URL has a fragment":           {table: `ping_url = "https://hc-ping.com#top"`, key: "ping_url"},
+		"ping URL has a user":               {table: `ping_url = "https://user@hc-ping.com"`, key: "ping_url"},
+		"ping URL does not parse":           {table: `ping_url = "https://hc-ping.com/%zz"`, key: "ping_url"},
+		"ping URL is not a string":          {table: `ping_url = 1`, key: "ping_url"},
+		"slug is empty with a key file":     {table: "slug = \"\"\nping_key_file = \"/from/file\"", key: "slug"},
+		"slug is empty with a key from env": {table: `slug = ""`, vars: map[string]string{PingKeyFileEnv: "/from/env"}, key: "slug"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			path := writeFile(t, "port = 9000\n[healthchecks]\n"+tt.table+"\n")
+
+			_, err := Load(path, env(tt.vars))
+			if err == nil {
+				t.Fatal("Load returned no error")
+			}
+			if !strings.Contains(err.Error(), path) {
+				t.Fatalf("error %q does not name the file %s", err, path)
+			}
+			if key := "healthchecks." + tt.key; !strings.Contains(err.Error(), key) {
+				t.Fatalf("error %q does not name the key %s", err, key)
+			}
+		})
+	}
+}
+
+func TestLoadRejectsBadHealthchecksWithEnvironmentPort(t *testing.T) {
+	path := writeFile(t, "[healthchecks]\nping_url = \"hc-ping.com\"\n")
+
+	_, err := Load(path, env(map[string]string{PortEnv: "9100"}))
+	if err == nil {
+		t.Fatal("Load returned no error")
+	}
+	if !strings.Contains(err.Error(), "healthchecks.ping_url") {
+		t.Fatalf("error %q does not name the key healthchecks.ping_url", err)
 	}
 }
