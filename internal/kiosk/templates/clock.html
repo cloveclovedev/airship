@@ -7,11 +7,14 @@
 <link rel="preload" href="/static/fonts/NotoSansJP-Regular.otf" as="font" type="font/otf" crossorigin>
 <link rel="stylesheet" href="/static/clock.css">
 <script type="module" src="/static/clock.js"></script>
+<script type="module" src="/static/connection.js"></script>
 </head>
 <body>
+<div class="connection-notice" id="connection-notice">接続が切れています</div>
 <main class="clock">
 <div class="clock-time" id="clock-time"></div>
 <div class="clock-date" id="clock-date"></div>
 </main>
+<div class="backend-time" id="backend-time"></div>
 </body>
 </html>

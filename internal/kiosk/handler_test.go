@@ -32,7 +32,7 @@ func TestPageReturnsTheClockPage(t *testing.T) {
 		t.Errorf("GET / Content-Type = %q, want %q", got, "text/html; charset=utf-8")
 	}
 	body := rec.Body.String()
-	for _, id := range []string{`id="clock-time"`, `id="clock-date"`} {
+	for _, id := range []string{`id="clock-time"`, `id="clock-date"`, `id="connection-notice"`, `id="backend-time"`} {
 		if !strings.Contains(body, id) {
 			t.Errorf("GET / body has no element with %s", id)
 		}
@@ -71,7 +71,7 @@ func TestEachFileThatThePageNamesReturnsOK(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"/static/clock.css", "/static/clock.js", "/static/fonts/NotoSansJP-Regular.otf"} {
+	for _, want := range []string{"/static/clock.css", "/static/clock.js", "/static/connection.js", "/static/fonts/NotoSansJP-Regular.otf"} {
 		found := false
 		for _, p := range paths {
 			found = found || p == want

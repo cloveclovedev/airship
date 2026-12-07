@@ -38,3 +38,33 @@ body {
   font-size: 96px;
   line-height: 1.5;
 }
+
+/* The notice shows at the top while the page has no connection to the backend. */
+.connection-notice {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 24px 0;
+  background: #b3261e;
+  font-size: 72px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.connection-notice[hidden] {
+  display: none;
+}
+
+/* The backend time shows in a small line at the bottom. */
+.backend-time {
+  position: fixed;
+  bottom: 24px;
+  left: 0;
+  right: 0;
+  color: #888;
+  font-size: 40px;
+  line-height: 1.5;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
