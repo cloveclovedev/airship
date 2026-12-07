@@ -122,22 +122,21 @@ func TestPingLoopLogsFailedPingAndContinues(t *testing.T) {
 	ticks, lines, stop := startLoop(t, tracker, pinger)
 
 	tracker.RecordAlive()
-	ticks <- clock.Now()
-	expectPing(t, pinger)
-	ticks <- clock.Now()
-	expectPing(t, pinger)
-	stop()
-
+	// Wait for the log line of each failed ping before the next tick and
+	// before stop, so that the end of the context cannot drop a line.
 	for range 2 {
+		ticks <- clock.Now()
+		expectPing(t, pinger)
 		select {
 		case line := <-lines:
 			if want := `ping failed: ping the check "airship": status 500`; line != want {
 				t.Fatalf("log line = %q, want %q", line, want)
 			}
-		default:
-			t.Fatal("got fewer than 2 log lines, want one for each failed ping")
+		case <-time.After(5 * time.Second):
+			t.Fatal("no log line for the failed ping")
 		}
 	}
+	stop()
 }
 
 func TestPingLoopEndsPingWithContext(t *testing.T) {
