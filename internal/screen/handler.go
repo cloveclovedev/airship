@@ -47,12 +47,6 @@ type helloMessage struct {
 	AliveIntervalMS int64  `json:"alive_interval_ms"`
 }
 
-// screenMessage holds the field of a message from the screen that names its
-// kind.
-type screenMessage struct {
-	Type string `json:"type"`
-}
-
 // Handler serves the WebSocket endpoint of the screen.
 type Handler struct {
 	// now returns the time of the backend.
@@ -259,11 +253,17 @@ func (h *Handler) ws(w http.ResponseWriter, r *http.Request) {
 // handleMessage passes an alive message to the recorder, and drops every
 // other message.
 func (h *Handler) handleMessage(data []byte) {
-	var m screenMessage
+	// A map keeps the exact keys. A struct field would also match "Type"
+	// or "TYPE".
+	var m map[string]json.RawMessage
 	if err := json.Unmarshal(data, &m); err != nil {
 		return
 	}
-	if m.Type == "alive" {
+	var typ string
+	if err := json.Unmarshal(m["type"], &typ); err != nil {
+		return
+	}
+	if typ == "alive" {
 		h.recorder.RecordAlive()
 	}
 }

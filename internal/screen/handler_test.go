@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -103,36 +104,49 @@ const testAliveInterval = 10 * time.Second
 // testHello is the hello message of the test servers.
 const testHello = `{"type":"hello","alive_interval_ms":10000}`
 
-// fakeRecorder sends a value on calls at each alive report.
+// fakeRecorder counts the alive reports. RecordAlive never blocks, so a
+// server whose recorder nothing reads keeps reading messages.
 type fakeRecorder struct {
-	calls chan struct{}
+	count atomic.Int64
+	// notify receives a value after a report, unless it holds one already.
+	notify chan struct{}
+	// checked is the count that expectRecords has checked last.
+	checked int64
 }
 
 // newFakeRecorder returns a fakeRecorder.
 func newFakeRecorder() *fakeRecorder {
-	return &fakeRecorder{calls: make(chan struct{}, 16)}
+	return &fakeRecorder{notify: make(chan struct{}, 1)}
 }
 
-// RecordAlive sends a value on calls.
+// RecordAlive counts the report and wakes expectRecords.
 func (r *fakeRecorder) RecordAlive() {
-	r.calls <- struct{}{}
+	r.count.Add(1)
+	select {
+	case r.notify <- struct{}{}:
+	default:
+	}
 }
 
 // expectRecords fails when the recorder does not receive exactly n alive
-// reports. The caller has written a valid alive report last, so its record
-// shows that the handler has read every message before it.
+// reports after the last check. The caller has written a valid alive report
+// last, so its record shows that the handler has read every message before
+// it.
 func (r *fakeRecorder) expectRecords(t *testing.T, n int) {
 	t.Helper()
-	for i := range n {
+	want := r.checked + int64(n)
+	timeout := time.After(5 * time.Second)
+	for r.count.Load() < want {
 		select {
-		case <-r.calls:
-		case <-time.After(5 * time.Second):
-			t.Fatalf("the recorder received %d alive reports, want %d", i, n)
+		case <-r.notify:
+		case <-timeout:
+			t.Fatalf("the recorder received %d alive reports, want %d", r.count.Load()-r.checked, n)
 		}
 	}
-	if extra := len(r.calls); extra > 0 {
-		t.Fatalf("the recorder received %d alive reports, want %d", n+extra, n)
+	if got := r.count.Load(); got != want {
+		t.Fatalf("the recorder received %d alive reports, want %d", got-r.checked, n)
 	}
+	r.checked = want
 }
 
 // startTime is the time of the fakeClock of each test server.
@@ -418,6 +432,10 @@ func TestWSDropsOtherMessagesAndStaysOpen(t *testing.T) {
 		"alive far over 4 KiB":   {websocket.MessageText, padded(100000)},
 		"binary far over 4 KiB":  {websocket.MessageBinary, padded(100000)},
 		"type with wrong letter": {websocket.MessageText, `{"type":"Alive"}`},
+		"key with upper case":    {websocket.MessageText, `{"Type":"alive"}`},
+		"key in upper case":      {websocket.MessageText, `{"TYPE":"alive"}`},
+		"type is not a string":   {websocket.MessageText, `{"type":1}`},
+		"null":                   {websocket.MessageText, `null`},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
