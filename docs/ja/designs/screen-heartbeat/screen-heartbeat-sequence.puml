@@ -1,0 +1,51 @@
+@startuml screen-heartbeat-sequence
+title Screen heartbeat: messages, settings, and timing
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+
+participant "Screen" as screen
+box "Backend (Go)"
+  participant "internal/screen" as ws
+  participant "internal/heartbeat" as hb
+  participant "internal/platform/healthchecks" as client
+end box
+participant "Healthchecks.io" as hc
+actor "User\n(Discord)" as user
+
+note over ws, client
+  config/airship.toml
+  [heartbeat] alive_interval = "10s", max_alive_age = "30s", ping_interval = "60s"
+  [healthchecks] ping_url = "https://hc-ping.com", slug = "airship", ping_key_file (unset)
+end note
+
+== Connection opens ==
+screen -> ws : WebSocket connect (/ws)
+ws -> screen : {"type":"hello","alive_interval_ms":10000}
+
+== While the screen is alive ==
+loop every alive_interval (10 s)
+  screen -> ws : {"type":"alive"}
+  ws -> hb : record the report (time of now)
+end
+screen -> ws : any other message
+note right of ws : dropped, the connection stays open
+
+loop every ping_interval (60 s)
+  hb -> hb : newest report of any screen\nwithin max_alive_age (30 s)?
+  alt yes, and a ping key file is set
+    hb -> client : ping
+    client -> hc : GET <ping_url>/<ping key>/<slug>
+    hc --> client : 200 OK
+    note right of client : a failure is logged without the ping key\nor the full URL; the loop continues
+  else no report within max_alive_age, or no ping key file
+    note over hb : send nothing
+  end
+end
+
+== The screen stops ==
+screen -[#red]x ws : last report, then nothing
+hb -> hb : the report becomes older than max_alive_age
+note over hb, client : no more pings
+hc -> hc : last ping + period + grace time passes
+hc -[#red]> user : alert
+@enduml

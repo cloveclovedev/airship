@@ -26,3 +26,4 @@ airshipは各プロダクトの状態を把握、操作するためのダッシ�
 - [ソースコード全体構成](architecture/overview.md)
 - [ドキュメントサイト](designs/docs-site/index.md)
 - [WebSocketのライブラリの比較](designs/websocket-library/index.md)
+- [画面の生存確認](designs/screen-heartbeat/index.md)
