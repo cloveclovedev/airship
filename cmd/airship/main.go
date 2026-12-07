@@ -14,6 +14,7 @@ import (
 
 	"github.com/cloveclovedev/airship/internal/core/config"
 	"github.com/cloveclovedev/airship/internal/health"
+	"github.com/cloveclovedev/airship/internal/screen"
 )
 
 // errBadFlags reports flags that the flag package has already printed, with the usage.
@@ -67,6 +68,7 @@ func listen(args []string, lookupEnv func(string) (string, bool)) (net.Listener,
 func serve(ln net.Listener) error {
 	mux := http.NewServeMux()
 	health.NewHandler().Register(mux)
+	screen.NewHandler().Register(mux)
 
 	srv := &http.Server{
 		Handler:           mux,

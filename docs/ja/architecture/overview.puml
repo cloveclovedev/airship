@@ -5,6 +5,7 @@ skinparam componentStyle rectangle
 left to right direction
 
 actor "Health check\n(curl, home-infra)" as checker
+actor "Screen\n(kiosk browser or Godot)" as display
 file "config/airship.toml\n(port)" as settings
 
 package "cmd" {
@@ -13,11 +14,14 @@ package "cmd" {
 
 package "internal" {
   [internal/health\n(GET /livez)] as health
+  [internal/screen\n(GET /ws, WebSocket)] as screen
   [internal/core/config\n(settings, AIRSHIP_PORT)] as config
 }
 
 checker --> main : HTTP
+display --> main : WebSocket
 main --> health : registers routes
+main --> screen : registers routes
 main --> config : loads at startup
 config --> settings : reads
 @enduml
