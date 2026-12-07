@@ -30,7 +30,9 @@ export function formatBackendTime(unixMS) {
     parts[part.type] = part.value;
   }
   const hour = parts.hour.padStart(2, "0");
-  return `backend ${hour}:${parts.minute}:${parts.second}`;
+  const minute = parts.minute.padStart(2, "0");
+  const second = parts.second.padStart(2, "0");
+  return `backend ${hour}:${minute}:${second}`;
 }
 
 // nextBackendLine returns the backend time line after the message data.

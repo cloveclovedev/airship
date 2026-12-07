@@ -9,6 +9,7 @@ import { formatBackendTime, nextBackendLine, noticeVisible } from "../static/con
 test("formatBackendTime shows the instant in Asia/Tokyo", () => {
   assert.equal(formatBackendTime(Date.parse("2026-12-07T09:20:15Z")), "backend 18:20:15");
   assert.equal(formatBackendTime(Date.parse("2026-12-07T15:00:00Z")), "backend 00:00:00");
+  assert.equal(formatBackendTime(Date.parse("2026-12-07T00:05:05Z")), "backend 09:05:05");
   assert.equal(formatBackendTime(8.64e15), "backend 09:00:00");
 });
 
