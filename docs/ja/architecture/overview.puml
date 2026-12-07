@@ -6,6 +6,7 @@ left to right direction
 
 actor "Health check\n(curl, home-infra)" as checker
 actor "Screen\n(kiosk browser or Godot)" as display
+actor "Kiosk browser\n(candidate A)" as browser
 file "config/airship.toml\n(port, [heartbeat])" as settings
 
 package "cmd" {
@@ -16,15 +17,18 @@ package "internal" {
   [internal/health\n(GET /livez, GET /readyz)] as health
   [internal/screen\n(GET /ws, WebSocket)] as screen
   [internal/heartbeat\n(newest alive report)] as heartbeat
+  [internal/kiosk\n(GET /, GET /static/)] as kiosk
   [internal/core/config\n(settings, AIRSHIP_PORT)] as config
 }
 
 checker --> main : HTTP
 display --> main : WebSocket
+browser --> main : page (GET /)
 main ..> display : hello (alive_interval_ms)
 display ..> main : alive, every alive_interval
 main --> health : registers routes
 main --> screen : registers routes
+main --> kiosk : registers routes
 main --> config : loads at startup
 main --> heartbeat : builds
 screen --> heartbeat : records alive
