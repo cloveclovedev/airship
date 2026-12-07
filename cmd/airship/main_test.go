@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"log"
@@ -196,6 +197,62 @@ func TestServeAcceptsScreenConnection(t *testing.T) {
 	}
 }
 
+func TestServeSendsBackendTimeToScreen(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen on a free port: %v", err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	done := make(chan error, 1)
+	go func() { done <- serve(context.Background(), ln, stopTimeout) }()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	before := time.Now()
+	conn, _, err := websocket.Dial(ctx, "ws://"+ln.Addr().String()+"/ws", nil)
+	if err != nil {
+		t.Fatalf("dial /ws: %v", err)
+	}
+	defer conn.CloseNow()
+	typ, data, err := conn.Read(ctx)
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	after := time.Now()
+
+	var msg struct {
+		Type   string `json:"type"`
+		UnixMS int64  `json:"unix_ms"`
+	}
+	if typ != websocket.MessageText {
+		t.Fatalf("message type = %v, want %v", typ, websocket.MessageText)
+	}
+	if err := json.Unmarshal(data, &msg); err != nil {
+		t.Fatalf("decode %q: %v", data, err)
+	}
+	if msg.Type != "time" {
+		t.Fatalf("type = %q, want %q", msg.Type, "time")
+	}
+	if msg.UnixMS < before.UnixMilli() || msg.UnixMS > after.UnixMilli() {
+		t.Fatalf("unix_ms = %d, want between %d and %d", msg.UnixMS, before.UnixMilli(), after.UnixMilli())
+	}
+
+	// Close the connection first, so that its handler and its ticker stop
+	// before the test ends.
+	if err := conn.Close(websocket.StatusNormalClosure, ""); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	ln.Close()
+	select {
+	case err := <-done:
+		if err != nil && !errors.Is(err, net.ErrClosed) {
+			t.Fatalf("serve returned %v, want a closed listener error", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("serve did not return after the listener was closed")
+	}
+}
+
 // waitReady polls /readyz at addr until it returns 200. It fails t when
 // stopped delivers the end of the backend, or after a timeout.
 func waitReady(t *testing.T, addr string, stopped <-chan error) {
@@ -292,15 +349,20 @@ func dialScreen(t *testing.T, addr string) *websocket.Conn {
 	return conn
 }
 
-// readScreenClose reads from conn in the background and sends the error of
-// the first read, which a close of the backend ends.
+// readScreenClose reads from conn in the background, drops each message,
+// and sends the error of the first failed read, which a close of the
+// backend ends.
 func readScreenClose(conn *websocket.Conn) <-chan error {
 	read := make(chan error, 1)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		_, _, err := conn.Read(ctx)
-		read <- err
+		for {
+			if _, _, err := conn.Read(ctx); err != nil {
+				read <- err
+				return
+			}
+		}
 	}()
 	return read
 }

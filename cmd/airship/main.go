@@ -27,6 +27,26 @@ var errBadFlags = errors.New("bad flags")
 // process always ends.
 const stopTimeout = 5 * time.Second
 
+// ticker is a time.Ticker as a screen.Ticker.
+type ticker struct {
+	t *time.Ticker
+}
+
+// newTicker returns a ticker that ticks at each interval d.
+func newTicker(d time.Duration) screen.Ticker {
+	return ticker{t: time.NewTicker(d)}
+}
+
+// Chan returns the channel of the ticks.
+func (t ticker) Chan() <-chan time.Time {
+	return t.t.C
+}
+
+// Stop stops the ticks.
+func (t ticker) Stop() {
+	t.t.Stop()
+}
+
 func main() {
 	os.Exit(run(os.Args[1:], os.LookupEnv, stopTimeout))
 }
@@ -94,7 +114,7 @@ func serve(ctx context.Context, ln net.Listener, stopTimeout time.Duration) erro
 	mux := http.NewServeMux()
 	healthHandler := health.NewHandler()
 	healthHandler.Register(mux)
-	screenHandler := screen.NewHandler()
+	screenHandler := screen.NewHandler(time.Now, newTicker)
 	screenHandler.Register(mux)
 
 	srv := &http.Server{

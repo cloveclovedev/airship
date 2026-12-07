@@ -4,11 +4,13 @@ package screen
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"io"
 	"maps"
 	"net"
 	"net/http"
 	"sync"
+	"time"
 
 	"github.com/coder/websocket"
 )
@@ -16,8 +18,28 @@ import (
 // closeReason is the reason that Close sends in each WebSocket close.
 const closeReason = "the backend stops"
 
+// timeInterval is the interval between two time messages on a connection.
+const timeInterval = time.Second
+
+// writeTimeout limits each write of a message. A write that takes longer
+// closes its connection.
+const writeTimeout = 5 * time.Second
+
+// Ticker delivers a value on Chan at each tick until Stop.
+type Ticker interface {
+	Chan() <-chan time.Time
+	Stop()
+}
+
 // Handler serves the WebSocket endpoint of the screen.
 type Handler struct {
+	// now returns the time of the backend.
+	now func() time.Time
+	// newTicker returns a Ticker that ticks at each interval d.
+	newTicker func(d time.Duration) Ticker
+	// writeTimeout limits each write of a message.
+	writeTimeout time.Duration
+
 	mu sync.Mutex
 	// conns holds each open connection, with its hijacked transport.
 	conns map[*websocket.Conn]net.Conn
@@ -30,11 +52,23 @@ type Handler struct {
 	closing bool
 }
 
-// NewHandler returns a Handler.
-func NewHandler() *Handler {
+// NewHandler returns a Handler. now returns the time of the backend, and
+// newTicker returns a Ticker that ticks at each interval d.
+func NewHandler(now func() time.Time, newTicker func(d time.Duration) Ticker) *Handler {
+	return newHandler(now, newTicker, writeTimeout)
+}
+
+// newHandler is NewHandler with the limit of each write.
+func newHandler(now func() time.Time, newTicker func(d time.Duration) Ticker, writeTimeout time.Duration) *Handler {
 	idle := make(chan struct{})
 	close(idle)
-	return &Handler{conns: make(map[*websocket.Conn]net.Conn), idle: idle}
+	return &Handler{
+		now:          now,
+		newTicker:    newTicker,
+		writeTimeout: writeTimeout,
+		conns:        make(map[*websocket.Conn]net.Conn),
+		idle:         idle,
+	}
 }
 
 // Register adds the screen routes to mux.
@@ -120,8 +154,8 @@ func (h *Handler) remove(conn *websocket.Conn) {
 }
 
 // ws upgrades the request to a WebSocket connection and holds it until the
-// client closes it or Close closes it. It sends no message and drops each
-// message that it reads.
+// client closes it or Close closes it. It sends a time message at once and
+// then at each tick, and drops each message that it reads.
 func (h *Handler) ws(w http.ResponseWriter, r *http.Request) {
 	h.start()
 	defer h.finish()
@@ -145,7 +179,18 @@ func (h *Handler) ws(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx := r.Context()
+	ctx, cancel := context.WithCancel(r.Context())
+	sent := make(chan struct{})
+	go func() {
+		defer close(sent)
+		h.sendTime(ctx, conn)
+	}()
+	// The handler returns only after the sender has stopped.
+	defer func() {
+		cancel()
+		<-sent
+	}()
+
 	for {
 		_, msg, err := conn.Reader(ctx)
 		if err != nil {
@@ -155,6 +200,42 @@ func (h *Handler) ws(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+}
+
+// sendTime sends a time message on conn at once and then at each tick, until
+// ctx ends or a write fails. A failed write closes conn, so that the read
+// loop of the handler ends too.
+func (h *Handler) sendTime(ctx context.Context, conn *websocket.Conn) {
+	ticker := h.newTicker(timeInterval)
+	defer ticker.Stop()
+	for {
+		if err := h.writeTime(ctx, conn); err != nil {
+			// The library closes the connection after a write that does not
+			// finish in time. CloseNow makes the close explicit for every
+			// other error. When a close has already started, CloseNow waits
+			// for it. The timeout of the close handshake, or the transport
+			// close of Close at its limit, bounds that wait.
+			_ = conn.CloseNow()
+			return
+		}
+		select {
+		case <-ticker.Chan():
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
+// writeTime writes one time message with the time of now on conn, within
+// the limit of each write.
+func (h *Handler) writeTime(ctx context.Context, conn *websocket.Conn) error {
+	msg, err := json.Marshal(newTimeMessage(h.now()))
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, h.writeTimeout)
+	defer cancel()
+	return conn.Write(ctx, websocket.MessageText, msg)
 }
 
 // hijackWriter keeps the transport that the hijack of the request returns,
