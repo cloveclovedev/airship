@@ -178,21 +178,31 @@ func TestServeAcceptsScreenConnection(t *testing.T) {
 	}
 }
 
-// waitReady polls /readyz at addr until it returns 200, and fails t after a timeout.
-func waitReady(t *testing.T, addr string) {
+// waitReady polls /readyz at addr until it returns 200. It fails t when
+// serveDone delivers the result of serve, or after a timeout.
+func waitReady(t *testing.T, addr string, serveDone <-chan error) {
 	t.Helper()
 	client := &http.Client{Timeout: time.Second}
 	deadline := time.Now().Add(5 * time.Second)
+	last := "no response"
 	for {
 		resp, err := client.Get("http://" + addr + "/readyz")
-		if err == nil {
+		if err != nil {
+			last = "error " + err.Error()
+		} else {
 			resp.Body.Close()
 			if resp.StatusCode == http.StatusOK {
 				return
 			}
+			last = "status " + strconv.Itoa(resp.StatusCode)
+		}
+		select {
+		case err := <-serveDone:
+			t.Fatalf("serve returned %v before GET /readyz returned %d; last %s", err, http.StatusOK, last)
+		default:
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("GET /readyz did not return %d before the timeout: last error %v", http.StatusOK, err)
+			t.Fatalf("GET /readyz did not return %d before the timeout; last %s", http.StatusOK, last)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -205,10 +215,11 @@ func TestBackendAcceptsScreenConnectionOnceReady(t *testing.T) {
 		t.Fatalf("listen: %v", err)
 	}
 	t.Cleanup(func() { ln.Close() })
-	go serve(ln)
+	serveDone := make(chan error, 1)
+	go func() { serveDone <- serve(ln) }()
 
 	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(listenPort(t, ln)))
-	waitReady(t, addr)
+	waitReady(t, addr, serveDone)
 
 	// Dial once, with no retry: a ready backend accepts the first try.
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
