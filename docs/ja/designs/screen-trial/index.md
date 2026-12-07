@@ -42,6 +42,46 @@ v0.1の時計を、kioskブラウザ（候補A）とGodotのネイティブア�
 
 行数は、フォント、ライセンス文、`.import`ファイル、`.uid`ファイルを数えない。`.uid`ファイルはGodotが作るファイルである（[UID changes coming to Godot 4.4](https://godotengine.org/article/uid-changes-coming-to-godot-4-4/)）。Bの`main.tscn`と`project.godot`は、Godotのテキスト形式のファイルで、数に含む。
 
+## 何もしていないときのCPUとメモリ
+
+2つの候補を、ウィンドウを出してローカルのバックエンドにつなぎ、入力なしで600秒動かした。`scripts/measure-idle.sh`が10秒ごとに60回測った。2つの測定は同時に動かした。
+
+| 値（600秒、60回） | A: kioskブラウザ | B: Godotのネイティブアプリ |
+|---|---|---|
+| CPU（%）の平均 | 1.67 | 0.88 |
+| CPU（%）の最大 | 10.60 | 1.00 |
+| メモリ（MiB）の平均 | 626.4 | 263.7 |
+| メモリ（MiB）の最大 | 784.6 | 265.0 |
+
+| 項目 | 値 |
+|---|---|
+| 日付 | 2026-12-07、13:41:43Z（UTC）から600秒 |
+| コミット | `682bdd3` |
+| 機械 | 開発機（Mac18,5、Apple M6、12コア、メモリ32 GB）。ホームサーバではない |
+| OS | macOS 27.0.1（26A434） |
+| 版 | Google Chrome 158.0.8127.108、Godot 4.7.2（`4.7.2.stable.official.ed1daf0bf`）、Go 1.27.4 |
+
+使ったコマンドは次のとおりである。どれもリポジトリのルートで動かした。
+
+```sh
+AIRSHIP_PORT=18080 go run ./cmd/airship
+# A
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --app=http://127.0.0.1:18080/ --window-size=1440,2560 --user-data-dir=/tmp/airship-43/chrome-idle --no-first-run --no-default-browser-check
+scripts/measure-idle.sh /tmp/airship-43/chrome-idle 600
+# B
+godot --headless --path godot --import
+godot --path godot -- --backend=ws://127.0.0.1:18080/ws
+scripts/measure-idle.sh "godot --path godot" 600
+```
+
+数字の読み方:
+
+- CPUは、10秒の間にプロセスが使ったCPU時間を、10秒で割った値である。100%がCPUの1コアにあたる。`ps`の`%cpu`は使わない。Linuxでは、`%cpu`はプロセスが始まってからの平均だからである。
+- メモリは、プロセスごとの常駐メモリ（`ps`の`rss`）の合計である。Aは複数のプロセスで動く。プロセスどうしで共有するページはプロセスごとに数えるので、Aの値は実際に使う量より大きく出る。
+- Aのパターンは`--user-data-dir`のディレクトリで、そのChromeのすべてのプロセスに当たる。
+- 測定は、どちらの候補も起動の約30秒後に始めた。
+- 測定の間、開発機ではほかのプロセスも動いていた。ロードアベレージ（1分）は、測定の前に1.78、後に1.45だった。
+
 ## 画面の写真
 
 どの写真も1440×2560である。撮り方は、写真を加えたPull Request（Aは[#50](https://github.com/cloveclovedev/airship/pull/50)と[#52](https://github.com/cloveclovedev/airship/pull/52)、Bは[#53](https://github.com/cloveclovedev/airship/pull/53)と[#55](https://github.com/cloveclovedev/airship/pull/55)）にある。
@@ -72,4 +112,4 @@ v0.1の時計を、kioskブラウザ（候補A）とGodotのネイティブア�
 
 ## 未決事項
 
-- 何もしていないときのCPUとメモリ（10分間）は、まだ測っていない。[#43](https://github.com/cloveclovedev/airship/issues/43)で測り、このページに足す
+なし
