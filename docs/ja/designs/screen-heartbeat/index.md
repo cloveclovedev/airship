@@ -18,10 +18,12 @@ Status: Draft
 | パッケージ | 役割 |
 |---|---|
 | `internal/screen` | メッセージ。接続が開いたら`hello`を送り、`alive`を受けたら`internal/heartbeat`に記録させる。ほかのメッセージは捨てる |
-| `internal/heartbeat` | 規則とループ。画面からの知らせの時刻を持ち、`ping_interval`ごとに知らせるかを決める。WebSocketの型を使わない。時計は外から渡す |
+| `internal/heartbeat` | 規則とループ。画面からの知らせの時刻を持ち、`ping_interval`ごとに知らせるかを決める。WebSocketの型を使わない。時計は外から渡す。知らせの古さは単調時計で測る |
 | `internal/platform/healthchecks` | Healthchecks.ioのクライアント。`<ping_url>/<ping key>/<slug>`に1回リクエストを送る |
 
 `internal/heartbeat`がWebSocketの型を使わないのは、WebSocketのライブラリがまだ決まっていないためである（[WebSocketのライブラリの比較](../websocket-library/index.md)）。
+
+知らせの時刻は、`time.Now()`が返す`time.Time`のまま持ち、`UTC()`で直さない。`UTC()`は単調時計の読みを消すので、NTPでシステムの時刻が飛ぶと、古さを誤って測る（[time](https://pkg.go.dev/time#hdr-Monotonic_Clocks)の「Monotonic Clocks」）。外から渡す時計も、単調時計の読みを持つ`time.Time`を返す。この時刻は保存も表示もしない。
 
 ![画面の生存確認のシーケンス](screen-heartbeat-sequence.svg)
 
@@ -45,7 +47,11 @@ Status: Draft
 
 ### 設定は`config/airship.toml`の2つの表に置く
 
-時間の長さは、Goの`time.ParseDuration`が読む文字列（`"10s"`など）で書く。
+時間の長さは、Goの`time.ParseDuration`が読む文字列（`"10s"`など）で書く。`internal/core/config`は、次の値のときにファイルとキーを名指しして失敗する。
+
+- 3つの時間の長さのどれかが0以下
+- `alive_interval`がミリ秒の整数でない（`hello`の`alive_interval_ms`が0や端数にならないようにする）
+- `max_alive_age`が`alive_interval`以下（生きている画面が、知らせの間に止まったように見える）
 
 | 表 | キー | 既定値 | 理由 |
 |---|---|---|---|
@@ -59,7 +65,7 @@ Status: Draft
 環境変数`AIRSHIP_HEALTHCHECKS_PING_KEY_FILE`があれば、`ping_key_file`を上書きする。
 
 - 理由: `config/airship.toml`はイメージに入る。ping keyのファイルのパスはデプロイ先で変わるので、[技術要素](../../requirements/technology.md)の「設定」の行に従い、環境変数で上書きする
-- 細部: ping keyはファイルの中身である。設定ファイルにも環境変数にも、ping keyそのものは書かない。文書とテストのping keyは、`example-ping-key`のような作った値にする
+- 細部: ping keyはファイルの中身である。前後の空白と改行を取り除いて使う。設定ファイルにも環境変数にも、ping keyそのものは書かない。文書とテストのping keyは、`example-ping-key`のような作った値にする
 
 ### pingは、画面からの知らせが`max_alive_age`より新しいときだけ送る
 
@@ -73,11 +79,13 @@ Status: Draft
 | 場合 | バックエンドのふるまい |
 |---|---|
 | ping keyのファイルが設定にない | 普通に動き、Healthchecks.ioには何も送らない |
-| pingが失敗した（接続の失敗、200以外の応答コード） | ログに出し、次の`ping_interval`でまた試す。バックエンドも画面との接続も続く |
+| ping keyのファイルが設定にあるが、ない、読めない、空白を除くと空 | 起動のときに、ファイルのパスを名指しして0以外の終了コードで止まる。ファイルの中身は出さない |
+| pingが失敗した（接続の失敗、10秒の時間切れ、200以外の応答コード） | ログに出し、次の`ping_interval`でまた試す。バックエンドも画面との接続も続く |
 
 ログには、ping keyも、ping keyを含むURLの全体も出さない。出すのは、slugと応答コードか、エラーの種類だけである。
 
-- 理由: ping keyを知る人は、airshipのプロジェクトのどのチェックにもpingを送れる。ログは秘密を置く場所ではない
+- 理由: ping keyを知る人は、airshipのプロジェクトのどのチェックにもpingを送れる。ログは秘密を置く場所ではない。設定にあるファイルが使えないのは、デプロイの誤りである。設定ファイルが読めないときと同じく起動で止まれば、すぐに気づける
+- 細部: 1回のリクエストの上限は10秒である（`http.Client.Timeout`）。Goの既定の`http.Client`には上限がなく、応答しない接続先がループを止めてしまう。10秒は`ping_interval`の既定値より十分に短い
 - 細部: `net/http`のクライアントが返す`*url.Error`は、メッセージにURLの全体を含む（[url.Error](https://pkg.go.dev/net/url#Error)）。そのまま出さず、内側のエラーだけを出す
 
 ### 画面が止まってから知らせが届くまでの最長の時間
@@ -91,21 +99,24 @@ Status: Draft
 | P | `ping_interval` | 60秒 |
 | T | Healthchecks.ioのチェックの期間（Period） | Maintainerが決める |
 | G | Healthchecks.ioのチェックの猶予時間（Grace Time） | Maintainerが決める |
+| d | 1回のpingのリクエストの上限 | 10秒 |
 
 Healthchecks.ioは、最後のpingから期間と猶予時間が過ぎると、チェックを止まった状態にして知らせを送る（[Healthchecks.ioの説明](https://healthchecks.io/docs/)の例。期間1時間、猶予時間5分、最後のpingが12:00なら、13:05に知らせる）。
 
 | 止まったもの | 最長の時間 | 既定値での時間 |
 |---|---|---|
-| 画面 | M + T + G | 30秒 + T + G |
+| 画面 | M + d + T + G | 40秒 + T + G |
 | バックエンド | T + G | T + G |
 
-画面の場合の理由: 画面が最後の`alive`を送った直後に止まるのが、最も遅い場合である。バックエンドは、その時刻からMの間だけpingを送る。最後のpingは、遅くてもその時刻からMの時点になる。そこからT + Gで知らせが届く。AとPは、この最長の時間を長くしない。
+画面の場合の理由: 画面が最後の`alive`を送った直後に止まるのが、最も遅い場合である。バックエンドは、その時刻からMの間だけpingを送る。最後のpingは、遅くてもその時刻からMの時点で始まり、dのうちに届く。そこからT + Gで知らせが届く。AとPは、この最長の時間を長くしない。
 
 AとPは、画面が生きている間に誤って知らせないための条件に入る。
 
 - M ≥ 3A: 知らせが2回失われても、生きているとみなす
-- T ≥ P: 生きている間、pingはPごとに届くので、チェックが遅れた状態にならない
-- T + G ≥ 2P: pingが1回失敗しても、知らせが届かない
+- T > P + d: 生きている間、pingはPごとに始まり、遅くともdのうちに届く。チェックが遅れた状態にならない
+- T + G > 2P + d: pingが1回失敗しても、次のpingがdのうちに届けば、知らせは届かない
+
+等しいときは、ループとリクエストのわずかな遅れで誤って知らせる。TとGは、この限度より、はっきり大きくする。既定値では、T > 70秒、T + G > 130秒である。
 
 ## 未決事項
 
