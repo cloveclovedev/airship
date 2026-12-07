@@ -31,7 +31,8 @@ compose() {
 
 case "$command" in
 up)
-  compose up --build --detach
+  # The address is the only output on stdout; Compose writes to stderr.
+  compose up --build --detach >&2
   port="$(compose port backend 8080)"
   [ -n "$port" ] || { echo "error: the project $project publishes no port for 8080" >&2; exit 1; }
   address="http://$port"
@@ -49,7 +50,7 @@ up)
   echo "$address"
   ;;
 down)
-  compose down
+  compose down >&2
   ;;
 *)
   usage
