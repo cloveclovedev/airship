@@ -64,15 +64,21 @@ func listen(args []string, lookupEnv func(string) (string, bool)) (net.Listener,
 	return ln, nil
 }
 
-// serve wires the handlers and serves HTTP on ln until ln is closed.
+// serve wires the handlers and serves HTTP on ln until ln is closed. The
+// caller has read the settings and opened ln.
 func serve(ln net.Listener) error {
 	mux := http.NewServeMux()
-	health.NewHandler().Register(mux)
+	healthHandler := health.NewHandler()
+	healthHandler.Register(mux)
 	screen.NewHandler().Register(mux)
 
 	srv := &http.Server{
 		Handler:           mux,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
+	// The settings are read, ln is open, and every route is on mux. The
+	// server answers /readyz only once Serve runs, so a 200 from /readyz
+	// means that /ws accepts connections too.
+	healthHandler.SetReady()
 	return srv.Serve(ln)
 }

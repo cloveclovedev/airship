@@ -13,7 +13,7 @@ package "cmd" {
 }
 
 package "internal" {
-  [internal/health\n(GET /livez)] as health
+  [internal/health\n(GET /livez, GET /readyz)] as health
   [internal/screen\n(GET /ws, WebSocket)] as screen
   [internal/core/config\n(settings, AIRSHIP_PORT)] as config
 }
