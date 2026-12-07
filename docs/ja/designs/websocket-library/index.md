@@ -2,7 +2,7 @@
 
 Status: Draft
 
-画面との接続に要ることを並べ、`github.com/coder/websocket`、`github.com/gorilla/websocket`、標準ライブラリだけ（RFC 6455を自分で書く）を、それに照らして比べる。標準ライブラリだけの細部は、[候補「標準ライブラリだけ」](standard-library.md)にある。このページは比べるだけで、選ばない。選ぶのはMaintainerである（[未決事項](#未決事項)）。
+画面との接続に要ることを並べ、`github.com/coder/websocket`、`github.com/gorilla/websocket`、標準ライブラリだけ（RFC 6455を自分で書く）を、それに照らして比べる。標準ライブラリだけの細部は、[候補「標準ライブラリだけ」](standard-library.md)にある。このページは比べるだけで、選ばない。Maintainerは`github.com/coder/websocket`を選び、理由を[技術要素](../../requirements/technology.md)に書いた（[#26](https://github.com/cloveclovedev/airship/issues/26)）。
 
 ## 要件
 
@@ -64,5 +64,4 @@ Status: Draft
 
 ## 未決事項
 
-- どのやり方を使うかは、Maintainerが決める。決めたことと理由は、Maintainerが[技術要素](../../requirements/technology.md)に書く（[#26](https://github.com/cloveclovedev/airship/issues/26)）
 - 要ること3で、ブラウザがデータメッセージで知らせを送るなら、要ること4（受けたメッセージを捨てる）は変わる。バックエンドは、知らせのメッセージを読む。メッセージの形は、WebSocketのメッセージ（`AIR-DISPLAY-*`）を決めるときに決める
