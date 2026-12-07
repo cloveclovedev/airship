@@ -2,7 +2,7 @@
 # Run the airship backend locally in Docker Compose, one project for each worktree.
 # Usage:
 #   scripts/local.sh [up]   build and start the project airship-<branch>, wait for /readyz, and print the address
-#   scripts/local.sh down   stop and remove the project airship-<branch>
+#   scripts/local.sh down   stop and remove the project airship-<branch> and its image
 set -eu
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -57,7 +57,8 @@ up)
   echo "$address"
   ;;
 down)
-  compose down >&2
+  # Remove the image that up built too, so that images of old branches do not pile up.
+  compose down --rmi local >&2
   ;;
 *)
   usage
