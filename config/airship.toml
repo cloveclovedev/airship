@@ -3,3 +3,13 @@
 # port is the TCP port that the backend listens on.
 # The environment variable AIRSHIP_PORT overrides it.
 port = 8080
+
+# The alive reports of the screen. Write each duration as a string that Go's
+# time.ParseDuration reads, such as "10s".
+[heartbeat]
+# alive_interval is the interval at which each screen reports that it is
+# alive. The backend tells it to each screen when the connection opens.
+alive_interval = "10s"
+# max_alive_age is the greatest age of the newest alive report while a screen
+# counts as alive. It must be above alive_interval.
+max_alive_age = "30s"

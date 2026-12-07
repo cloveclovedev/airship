@@ -31,6 +31,22 @@ type Ticker interface {
 	Stop()
 }
 
+// maxMessageSize is the greatest size in bytes of a text message that the
+// handler decodes. The handler drops a bigger message.
+const maxMessageSize = 4 << 10
+
+// AliveRecorder records that a screen reported that it is alive.
+type AliveRecorder interface {
+	RecordAlive()
+}
+
+// helloMessage is the message that the handler sends when a connection
+// opens.
+type helloMessage struct {
+	Type            string `json:"type"`
+	AliveIntervalMS int64  `json:"alive_interval_ms"`
+}
+
 // Handler serves the WebSocket endpoint of the screen.
 type Handler struct {
 	// now returns the time of the backend.
@@ -39,6 +55,10 @@ type Handler struct {
 	newTicker func(d time.Duration) Ticker
 	// writeTimeout limits each write of a message.
 	writeTimeout time.Duration
+	// hello is the encoded hello message.
+	hello []byte
+	// recorder records each alive report.
+	recorder AliveRecorder
 
 	mu sync.Mutex
 	// conns holds each open connection, with its hijacked transport.
@@ -53,19 +73,28 @@ type Handler struct {
 }
 
 // NewHandler returns a Handler. now returns the time of the backend, and
-// newTicker returns a Ticker that ticks at each interval d.
-func NewHandler(now func() time.Time, newTicker func(d time.Duration) Ticker) *Handler {
-	return newHandler(now, newTicker, writeTimeout)
+// newTicker returns a Ticker that ticks at each interval d. The Handler
+// tells each screen to report at aliveInterval, a whole number of
+// milliseconds, and passes each alive report to recorder.
+func NewHandler(now func() time.Time, newTicker func(d time.Duration) Ticker, aliveInterval time.Duration, recorder AliveRecorder) *Handler {
+	return newHandler(now, newTicker, aliveInterval, recorder, writeTimeout)
 }
 
 // newHandler is NewHandler with the limit of each write.
-func newHandler(now func() time.Time, newTicker func(d time.Duration) Ticker, writeTimeout time.Duration) *Handler {
+func newHandler(now func() time.Time, newTicker func(d time.Duration) Ticker, aliveInterval time.Duration, recorder AliveRecorder, writeTimeout time.Duration) *Handler {
+	hello, err := json.Marshal(helloMessage{Type: "hello", AliveIntervalMS: aliveInterval.Milliseconds()})
+	if err != nil {
+		// A struct of a string and an integer always encodes.
+		panic(err)
+	}
 	idle := make(chan struct{})
 	close(idle)
 	return &Handler{
 		now:          now,
 		newTicker:    newTicker,
 		writeTimeout: writeTimeout,
+		hello:        hello,
+		recorder:     recorder,
 		conns:        make(map[*websocket.Conn]net.Conn),
 		idle:         idle,
 	}
@@ -154,8 +183,9 @@ func (h *Handler) remove(conn *websocket.Conn) {
 }
 
 // ws upgrades the request to a WebSocket connection and holds it until the
-// client closes it or Close closes it. It sends a time message at once and
-// then at each tick, and drops each message that it reads.
+// client closes it or Close closes it. It sends the hello message first,
+// then a time message at once and at each tick. It passes each alive
+// message to the recorder, and drops every other message.
 func (h *Handler) ws(w http.ResponseWriter, r *http.Request) {
 	h.start()
 	defer h.finish()
@@ -168,8 +198,9 @@ func (h *Handler) ws(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer conn.CloseNow()
-	// The loop streams each message to io.Discard, so a message of any size
-	// is dropped without holding it in memory.
+	// The loop holds at most maxMessageSize bytes of a message, and streams
+	// the rest of a bigger message to io.Discard. So a message of any size
+	// is dropped without closing the connection.
 	conn.SetReadLimit(-1)
 
 	open := h.add(conn, hw.transport)
@@ -180,6 +211,12 @@ func (h *Handler) ws(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx, cancel := context.WithCancel(r.Context())
+	// The hello message goes first, before the sender of the time messages
+	// starts.
+	if err := h.write(ctx, conn, h.hello); err != nil {
+		cancel()
+		return
+	}
 	sent := make(chan struct{})
 	go func() {
 		defer close(sent)
@@ -192,13 +229,42 @@ func (h *Handler) ws(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	for {
-		_, msg, err := conn.Reader(ctx)
+		typ, msg, err := conn.Reader(ctx)
 		if err != nil {
 			return
 		}
+		var data []byte
+		if typ == websocket.MessageText {
+			data, err = io.ReadAll(io.LimitReader(msg, maxMessageSize+1))
+			if err != nil {
+				return
+			}
+		}
+		// The library needs each message read to the end.
 		if _, err := io.Copy(io.Discard, msg); err != nil {
 			return
 		}
+		if typ == websocket.MessageText && len(data) <= maxMessageSize {
+			h.handleMessage(data)
+		}
+	}
+}
+
+// handleMessage passes an alive message to the recorder, and drops every
+// other message.
+func (h *Handler) handleMessage(data []byte) {
+	// A map keeps the exact keys. A struct field would also match "Type"
+	// or "TYPE".
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(data, &m); err != nil {
+		return
+	}
+	var typ string
+	if err := json.Unmarshal(m["type"], &typ); err != nil {
+		return
+	}
+	if typ == "alive" {
+		h.recorder.RecordAlive()
 	}
 }
 
@@ -233,6 +299,12 @@ func (h *Handler) writeTime(ctx context.Context, conn *websocket.Conn) error {
 	if err != nil {
 		return err
 	}
+	return h.write(ctx, conn, msg)
+}
+
+// write writes msg as one text message on conn, within the limit of each
+// write.
+func (h *Handler) write(ctx context.Context, conn *websocket.Conn, msg []byte) error {
 	ctx, cancel := context.WithTimeout(ctx, h.writeTimeout)
 	defer cancel()
 	return conn.Write(ctx, websocket.MessageText, msg)
