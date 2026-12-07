@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="400" viewBox="0 0 900 400" font-family="sans-serif" font-size="13">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d22"/></marker>
+  </defs>
+  <rect width="900" height="400" fill="#fff"/>
+  <text x="200" y="28" font-size="16" font-weight="bold" text-anchor="middle">Before</text>
+  <text x="660" y="28" font-size="16" font-weight="bold" text-anchor="middle">After</text>
+  <line x1="440" y1="10" x2="440" y2="390" stroke="#bbb" stroke-dasharray="4 4"/>
+
+  <!-- Before -->
+  <rect x="40" y="60" width="160" height="44" rx="6" fill="#f3f3f3" stroke="#333"/>
+  <text x="120" y="87" text-anchor="middle">Screen (test client)</text>
+  <rect x="40" y="160" width="160" height="54" rx="6" fill="#f3f3f3" stroke="#333"/>
+  <text x="120" y="183" text-anchor="middle">heartbeat.Tracker</text>
+  <text x="120" y="201" text-anchor="middle" font-size="11">newest alive report</text>
+  <rect x="240" y="160" width="170" height="54" rx="6" fill="#f3f3f3" stroke="#333"/>
+  <text x="325" y="183" text-anchor="middle">healthchecks.Client</text>
+  <text x="325" y="201" text-anchor="middle" font-size="11">built at start, unused</text>
+  <rect x="240" y="290" width="170" height="44" rx="6" fill="#f3f3f3" stroke="#333"/>
+  <text x="325" y="317" text-anchor="middle">Healthchecks.io</text>
+  <line x1="120" y1="104" x2="120" y2="158" stroke="#333" marker-end="url(#a)"/>
+  <text x="128" y="136" font-size="11">alive</text>
+  <text x="325" y="260" text-anchor="middle" font-size="11">no request</text>
+
+  <!-- After -->
+  <rect x="480" y="60" width="160" height="44" rx="6" fill="#f3f3f3" stroke="#333"/>
+  <text x="560" y="87" text-anchor="middle">Screen (test client)</text>
+  <rect x="480" y="160" width="160" height="54" rx="6" fill="#f3f3f3" stroke="#333"/>
+  <text x="560" y="183" text-anchor="middle">heartbeat.Tracker</text>
+  <text x="560" y="201" text-anchor="middle" font-size="11">newest alive report</text>
+  <rect x="690" y="150" width="180" height="74" rx="6" fill="#fde8e8" stroke="#d22" stroke-width="2"/>
+  <text x="780" y="174" text-anchor="middle" fill="#d22">heartbeat.PingLoop</text>
+  <text x="780" y="192" text-anchor="middle" font-size="11">each ping_interval,</text>
+  <text x="780" y="207" text-anchor="middle" font-size="11">only with a ping key file</text>
+  <rect x="690" y="290" width="180" height="44" rx="6" fill="#f3f3f3" stroke="#333"/>
+  <text x="780" y="311" text-anchor="middle">healthchecks.Client</text>
+  <text x="780" y="326" text-anchor="middle" font-size="11">to Healthchecks.io</text>
+  <line x1="560" y1="104" x2="560" y2="158" stroke="#333" marker-end="url(#a)"/>
+  <text x="568" y="136" font-size="11">alive</text>
+  <line x1="688" y1="187" x2="642" y2="187" stroke="#d22" stroke-width="2" marker-end="url(#r)"/>
+  <text x="665" y="240" text-anchor="middle" font-size="11" fill="#d22">Alive()?</text>
+  <line x1="780" y1="224" x2="780" y2="288" stroke="#d22" stroke-width="2" marker-end="url(#r)"/>
+  <text x="788" y="252" font-size="11" fill="#d22">Ping, only when alive</text>
+  <text x="780" y="365" text-anchor="middle" font-size="11">a failed ping is logged with no key and no URL;</text>
+  <text x="780" y="380" text-anchor="middle" font-size="11">the loop and the screen connection go on</text>
+</svg>
