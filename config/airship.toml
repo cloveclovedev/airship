@@ -1,0 +1,5 @@
+# Settings of the airship backend. Keep secrets out of this file.
+
+# port is the TCP port that the backend listens on.
+# The environment variable AIRSHIP_PORT overrides it.
+port = 8080
