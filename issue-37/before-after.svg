@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="360" viewBox="0 0 760 360" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <defs>
+    <marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+    <marker id="r" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d1242f"/></marker>
+  </defs>
+  <rect width="760" height="360" fill="#ffffff"/>
+  <text x="180" y="28" text-anchor="middle" font-size="16" font-weight="bold">Before</text>
+  <text x="560" y="28" text-anchor="middle" font-size="16" font-weight="bold">After</text>
+  <line x1="380" y1="10" x2="380" y2="350" stroke="#bbb" stroke-dasharray="4,4"/>
+
+  <!-- Before -->
+  <rect x="30" y="50" width="120" height="40" rx="6" fill="#f6f8fa" stroke="#333"/>
+  <text x="90" y="75" text-anchor="middle">internal/screen</text>
+  <rect x="230" y="50" width="110" height="40" rx="6" fill="#f6f8fa" stroke="#333"/>
+  <text x="285" y="75" text-anchor="middle">Screen</text>
+  <line x1="90" y1="90" x2="90" y2="330" stroke="#999"/>
+  <line x1="285" y1="90" x2="285" y2="330" stroke="#999"/>
+  <line x1="285" y1="125" x2="94" y2="125" stroke="#333" marker-end="url(#a)"/>
+  <text x="188" y="118" text-anchor="middle">connect /ws</text>
+  <text x="188" y="170" text-anchor="middle" fill="#555">no message</text>
+  <line x1="285" y1="215" x2="94" y2="215" stroke="#333" marker-end="url(#a)"/>
+  <text x="188" y="208" text-anchor="middle">messages (dropped)</text>
+
+  <!-- After -->
+  <rect x="410" y="50" width="120" height="40" rx="6" fill="#f6f8fa" stroke="#333"/>
+  <text x="470" y="75" text-anchor="middle">internal/screen</text>
+  <rect x="610" y="50" width="110" height="40" rx="6" fill="#f6f8fa" stroke="#333"/>
+  <text x="665" y="75" text-anchor="middle">Screen</text>
+  <line x1="470" y1="90" x2="470" y2="330" stroke="#999"/>
+  <line x1="665" y1="90" x2="665" y2="330" stroke="#999"/>
+  <line x1="665" y1="125" x2="474" y2="125" stroke="#333" marker-end="url(#a)"/>
+  <text x="568" y="118" text-anchor="middle">connect /ws</text>
+  <line x1="470" y1="160" x2="661" y2="160" stroke="#d1242f" stroke-width="2" marker-end="url(#r)"/>
+  <text x="568" y="153" text-anchor="middle" fill="#d1242f">time (at open)</text>
+  <line x1="470" y1="200" x2="661" y2="200" stroke="#d1242f" stroke-width="2" marker-end="url(#r)"/>
+  <text x="568" y="193" text-anchor="middle" fill="#d1242f">time (every second)</text>
+  <text x="568" y="228" text-anchor="middle" fill="#d1242f" font-size="12">{"type":"time","unix_ms":...}</text>
+  <line x1="470" y1="275" x2="661" y2="275" stroke="#d1242f" stroke-width="2" stroke-dasharray="6,4" marker-end="url(#r)"/>
+  <text x="568" y="268" text-anchor="middle" fill="#d1242f">write over 5 s: close</text>
+  <line x1="665" y1="310" x2="474" y2="310" stroke="#333" marker-end="url(#a)"/>
+  <text x="568" y="303" text-anchor="middle">messages (dropped)</text>
+</svg>
