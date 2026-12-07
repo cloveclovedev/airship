@@ -1,0 +1,10 @@
+# Local Compose project of the airship backend. Start and stop it with
+# scripts/local.sh, which names the project airship-<branch>, so that each
+# worktree runs its own project. Keep fixed names out of this file: no
+# top-level name, no network name, no volume name.
+services:
+  backend:
+    build: .
+    ports:
+      # Loopback only. Docker chooses the host port.
+      - "127.0.0.1::8080"
