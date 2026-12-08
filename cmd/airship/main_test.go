@@ -828,6 +828,29 @@ func TestNewPingerWithNoPingKeyFileBuildsNoClient(t *testing.T) {
 	}
 }
 
+func TestNewPingerWithEmptyPingKeyFileBuildsNoClient(t *testing.T) {
+	for name, content := range map[string]string{
+		"empty":            "",
+		"only white space": " \n\t\r\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			var lines []string
+			hc := config.Healthchecks{PingURL: config.DefaultPingURL, Slug: config.DefaultSlug, PingKeyFile: writePingKey(t, content)}
+
+			client, err := newPinger(hc, logLines(&lines))
+			if err != nil {
+				t.Fatalf("newPinger: %v", err)
+			}
+			if client != nil {
+				t.Fatal("newPinger built a client with an empty ping key file")
+			}
+			if len(lines) != 1 || !strings.Contains(lines[0], "off") || !strings.Contains(lines[0], "no key") {
+				t.Fatalf("log lines = %q, want one line that says pings are off because the file holds no key", lines)
+			}
+		})
+	}
+}
+
 func TestNewPingerWithPingKeyFileBuildsClient(t *testing.T) {
 	var paths []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -866,7 +889,6 @@ func TestListenStopsOnBadPingKeyFile(t *testing.T) {
 		key  string
 	}{
 		"missing": {path: func(t *testing.T) string { return filepath.Join(t.TempDir(), "missing") }},
-		"empty":   {path: func(t *testing.T) string { return writePingKey(t, " \n") }},
 		"space inside": {
 			path: func(t *testing.T) string { return writePingKey(t, "made-up-alpha made-up-beta\n") },
 			key:  "made-up-alpha",
@@ -1043,16 +1065,33 @@ type pingBackend struct {
 }
 
 // startPingBackend reads settings that point the pings to fake, with a ping
-// key file when withKey is true, and runs serve until the test calls stop.
+// key file of the made-up key when withKey is true, and runs serve until the
+// test calls stop.
 func startPingBackend(t *testing.T, fake *fakeHealthchecks, withKey bool) *pingBackend {
 	t.Helper()
-	keyPath := writePingKey(t, testPingKey+"\n")
-	lookupEnv := func(key string) (string, bool) {
-		if withKey && key == config.PingKeyFileEnv {
+	if !withKey {
+		return startPingBackendWithEnv(t, fake, noEnv)
+	}
+	return startPingBackendWithKeyFile(t, fake, testPingKey+"\n")
+}
+
+// startPingBackendWithKeyFile is startPingBackend with a ping key file that
+// holds content.
+func startPingBackendWithKeyFile(t *testing.T, fake *fakeHealthchecks, content string) *pingBackend {
+	t.Helper()
+	keyPath := writePingKey(t, content)
+	return startPingBackendWithEnv(t, fake, func(key string) (string, bool) {
+		if key == config.PingKeyFileEnv {
 			return keyPath, true
 		}
 		return "", false
-	}
+	})
+}
+
+// startPingBackendWithEnv is startPingBackend with the environment that
+// lookupEnv sees.
+func startPingBackendWithEnv(t *testing.T, fake *fakeHealthchecks, lookupEnv func(string) (string, bool)) *pingBackend {
+	t.Helper()
 	b, ln := listenWithSettings(t, func(port int) string {
 		return fmt.Sprintf("port = %d\n[healthchecks]\nping_url = %q\n", port, fake.srv.URL)
 	}, lookupEnv)
@@ -1239,6 +1278,34 @@ func TestBackendSendsNoPingWithNoPingKeyFile(t *testing.T) {
 	default:
 	}
 	fake.expectNoPing(t)
+}
+
+func TestBackendSendsNoPingWithEmptyPingKeyFile(t *testing.T) {
+	for name, content := range map[string]string{
+		"empty":            "",
+		"only white space": " \n\t\r\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := newFakeHealthchecks(t)
+			p := startPingBackendWithKeyFile(t, fake, content)
+			waitReady(t, p.addr, p.done)
+			conn := dialScreen(t, p.addr)
+			read := readScreenClose(conn)
+
+			for range 3 {
+				p.sendAlive(t, conn)
+			}
+
+			expectOpen(t, read)
+			p.stop(t)
+			select {
+			case <-p.pingTickers:
+				t.Fatal("serve started the ping loop with an empty ping key file")
+			default:
+			}
+			fake.expectNoPing(t)
+		})
+	}
 }
 
 func TestBackendSendsNoPingBeforeFirstAliveReport(t *testing.T) {

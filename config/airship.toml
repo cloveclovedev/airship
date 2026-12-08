@@ -18,13 +18,15 @@ max_alive_age = "30s"
 ping_interval = "60s"
 
 # The pings to Healthchecks.io. The backend sends pings only with a ping key
-# file. Keep the ping key itself out of this file.
+# file that holds a key. Keep the ping key itself out of this file.
 [healthchecks]
 # ping_url is the address of the ping endpoint, with no ping key.
 ping_url = "https://hc-ping.com"
 # slug names the check in the Healthchecks.io project of the ping key.
 slug = "airship"
 # ping_key_file is the path of the file that holds the ping key. It is unset
-# here, so the backend sends no ping. The environment variable
+# here, so the backend sends no ping. A file that is empty or holds only white
+# space turns the pings off too, and the backend logs why. A missing file or a
+# bad key stops the start. The environment variable
 # AIRSHIP_HEALTHCHECKS_PING_KEY_FILE overrides it.
 # ping_key_file = "/run/secrets/healthchecks-ping-key"
