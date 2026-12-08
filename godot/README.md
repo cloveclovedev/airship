@@ -3,6 +3,7 @@
 This Godot project is candidate B (native Godot app) of the screen trial.
 It shows the date and the time in `Asia/Tokyo` on a portrait WQHD screen (1440×2560).
 It connects to the backend with a WebSocket and shows a notice while the connection is not open or the backend is silent.
+It sends `alive` to the backend at the interval that the backend names in `hello`.
 It needs Godot 4.7.2 as the command `godot`. It uses no add-on.
 
 Run every command from the root of the repository.
@@ -22,6 +23,27 @@ godot --headless --path godot --import
 godot --path godot
 ```
 
+The app starts full screen with no window frame.
+The project setting `display/window/size/mode` is `3`, which is `Window.MODE_FULLSCREEN`, not exclusive full screen.
+The viewport stays 1440×2560, with the stretch mode `canvas_items` and the aspect `keep`, so nothing scrolls.
+
+### Run the app in a window
+
+The option `--windowed` of Godot has no effect on this project.
+It changes only the window of the editor.
+For a window, override the project setting in the file `godot/override.cfg`, which git ignores:
+
+```sh
+printf '[display]\nwindow/size/mode=0\n' > godot/override.cfg
+godot --path godot
+```
+
+Delete the file to start full screen again:
+
+```sh
+rm godot/override.cfg
+```
+
 The app connects to the backend at `ws://127.0.0.1:8080/ws`.
 Name another address with the argument `--backend` after `--`:
 
@@ -37,8 +59,33 @@ The connection stays open while the backend is silent, and the next packet hides
 The app connects again every 2 seconds.
 An empty `--backend=` keeps the default.
 An invalid address, for example one that does not start with `ws://` or `wss://`, logs one error, and the app keeps the notice with no retry.
+
+The app writes two lines for each outage of the connection, one when it starts and one when it ends, and no line for each retry.
+An outage starts when the band appears, also at the start before the first connection opens, and ends when the band disappears.
+
+| When | Line |
+|---|---|
+| The band appears, the connection is not open | `The backend ws://127.0.0.1:18080/ws is unreachable (closed). Trying again until it opens.` |
+| The band appears, the open connection brings no packet for 5 seconds | `The backend ws://127.0.0.1:18080/ws is unreachable (silent). Waiting for the next packet.` |
+| The band disappears | `The backend ws://127.0.0.1:18080/ws is reachable.` |
+
+The band shows at the start until the first connection opens, so every start writes the first two lines.
+
+Between these two lines, a retry writes nothing.
+A failed try makes the engine warn `Unable to set TCP no delay option.`, so the app sets `Engine.print_error_messages` to `false` only while it polls a try.
+This also hides the other errors of a try, for example a TLS (Transport Layer Security) error of a `wss://` address or a handshake error of a wrong path.
+To see the cause, try the address with another tool, for example `curl -i -N -H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" http://127.0.0.1:18080/ws`, which shows `101 Switching Protocols` for a working backend.
+An invalid address writes only its error, and no outage line.
+
 A small line at the bottom shows the backend time of the last `time` message, for example `backend 18:20:15`.
 The clock counts with the clock of the system in every state.
+
+The backend sends `{"type":"hello","alive_interval_ms":<n>}` first on each connection.
+The app then sends `{"type":"alive"}` as a text message every `n` milliseconds on that connection.
+The first `alive` goes one interval after `hello`, and a second `hello` replaces the interval.
+A `hello` whose `alive_interval_ms` is not a positive whole number starts nothing.
+The app stops sending when the connection closes, and a new connection waits for its own `hello`.
+The backend pings Healthchecks.io only while a screen sends `alive`; see `docs/ja/designs/screen-heartbeat/index.md`.
 
 ## Run the tests
 
@@ -81,6 +128,7 @@ godot --path godot --write-movie /tmp/airship-godot/notice.png --quit-after 300 
 ```
 
 The frames are `/tmp/airship-godot/clock00000000.png` and the next ones, each 1440×2560.
+The frames keep this size in the full screen mode and in a window, with no extra option.
 
 ## Export the Linux binary
 
@@ -116,10 +164,10 @@ Start the binary as the app, for example in headless mode for 10 frames:
 
 | File | Purpose |
 |---|---|
-| `project.godot` | Godot 4.7.2, the Forward+ renderer, a viewport of 1440×2560 |
+| `project.godot` | Godot 4.7.2, the Forward+ renderer, a viewport of 1440×2560, the full screen window mode |
 | `export_presets.cfg` | The export preset `Linux`: Linux x86_64, with the `.pck` file embedded in the binary |
-| `main.tscn`, `main.gd` | The main scene. It renders the clock again just after each second starts, and keeps the connection to the backend |
+| `main.tscn`, `main.gd` | The main scene. It renders the clock again just after each second starts, keeps the connection to the backend, and sends `alive` |
 | `clock.gd` | Functions that format Unix seconds as the date and the time in `Asia/Tokyo` |
-| `connection.gd` | Functions with no node: the address from `--backend`, the rule of the notice with the tick of the last packet, and the handling of a message |
-| `tests/run_tests.gd` | The tests, a `SceneTree` script |
+| `connection.gd` | Functions with no node: the address from `--backend`, the rule of the notice with the tick of the last packet, the line of an outage, the handling of a message, and the interval of `alive` from `hello` |
+| `tests/run_tests.gd` | The tests, a `SceneTree` script. A fake backend inside the test run checks the `alive` messages and the lines of an outage |
 | `fonts/NotoSansJP-Regular.otf` | Noto Sans JP Regular, under the SIL Open Font License 1.1 (`fonts/OFL.txt`) |
