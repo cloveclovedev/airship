@@ -1,0 +1,34 @@
+@startuml deploy-flow
+title DEPLOY: the production Compose file on the home server
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+cloud "GitHub Actions" {
+  [Deploy workflow\n(builds Dockerfile)] as ci
+  artifact "Artifact\ndeploy/compose.yaml,\nimage (docker save)" as artifact
+}
+
+node "Home server" {
+  [home-infra deploy steps\n(sets AIRSHIP_IMAGE, APP_LOOPBACK_PORT,\nAPP_UID, APP_GID, APP_SECRETS_DIR)] as deploy
+  file "healthchecks_ping_key\n(may be empty)" as secret
+  package "airship (Docker Compose)" {
+    [Backend (Go), service backend\ncontainer port 8080\n/livez, /readyz] as backend
+  }
+  interface "127.0.0.1:${APP_LOOPBACK_PORT}\n(loopback only)" as port
+  [Kiosk\n(screen)] as kiosk
+}
+
+node "Other machines\n(tailnet, home LAN)" as others
+note right of others
+  No route to the backend:
+  no Caddy, no edge network
+end note
+
+ci --> artifact : upload
+artifact --> deploy : fetched
+deploy --> backend : docker load, compose up,\nwait for /readyz
+secret --> backend : /run/secrets/\nhealthchecks_ping_key
+port --> backend : published port
+kiosk --> port : HTTP, WebSocket
+@enduml
