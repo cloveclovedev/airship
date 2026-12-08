@@ -225,6 +225,9 @@ func TestReadPingKeyRejectsBadFile(t *testing.T) {
 			if err == nil {
 				t.Fatal("ReadPingKey returned no error")
 			}
+			if errors.Is(err, ErrNoPingKey) {
+				t.Fatalf("error %q is ErrNoPingKey, want an error that stops the start", err)
+			}
 			if !strings.Contains(err.Error(), path) {
 				t.Fatalf("error %q does not name the path %s", err, path)
 			}
@@ -262,30 +265,15 @@ func TestReadPingKeyReportsNoKeyForEmptyFile(t *testing.T) {
 	}
 }
 
-func TestReadPingKeyRejectsBadFileWithOtherError(t *testing.T) {
-	for name, content := range map[string]string{
-		"space inside": "made-up-alpha made-up-beta\n",
-		"too large":    strings.Repeat("x", MaxPingKeyFileSize+1),
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, err := ReadPingKey(writeKeyFile(t, content))
-			if err == nil || errors.Is(err, ErrNoPingKey) {
-				t.Fatalf("ReadPingKey error = %v, want an error other than ErrNoPingKey", err)
-			}
-		})
-	}
-	_, err := ReadPingKey(filepath.Join(t.TempDir(), "missing"))
-	if err == nil || errors.Is(err, ErrNoPingKey) {
-		t.Fatalf("ReadPingKey error on a missing file = %v, want an error other than ErrNoPingKey", err)
-	}
-}
-
 func TestReadPingKeyRejectsMissingFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "missing")
 
 	_, err := ReadPingKey(path)
 	if err == nil {
 		t.Fatal("ReadPingKey returned no error")
+	}
+	if errors.Is(err, ErrNoPingKey) {
+		t.Fatalf("error %q is ErrNoPingKey, want an error that stops the start", err)
 	}
 	if !strings.Contains(err.Error(), path) {
 		t.Fatalf("error %q does not name the path %s", err, path)
