@@ -69,9 +69,12 @@ static func outage_line(was_visible: bool, visible: bool, is_open: bool, url: St
 	if visible == was_visible:
 		return ""
 	if not visible:
-		return "Connected to the backend %s again." % url
-	var cause := "silent" if is_open else "closed"
-	return "Lost the connection to the backend %s (%s). Trying again until it opens." % [url, cause]
+		return "The backend %s is reachable." % url
+	# An open connection that is silent stays open, so the app waits for a
+	# packet and does not connect again.
+	if is_open:
+		return "The backend %s is unreachable (silent). Waiting for the next packet." % url
+	return "The backend %s is unreachable (closed). Trying again until it opens." % url
 
 
 ## Returns the engine tick in milliseconds of the last packet, or of the open
