@@ -1,4 +1,4 @@
-// Tests of the handling of a message and of the rule of the notice. Run them with all the kiosk tests:
+// Tests of the handling of a message, of the rule of the notice, and of the connection. Run them with all the kiosk tests:
 //   scripts/test-kiosk.sh
 // or alone with:
 //   node --test internal/kiosk/test/connection.test.mjs
@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { formatBackendTime, nextBackendLine, noticeVisible } from "../static/connection.js";
+import { connect, formatBackendTime, nextBackendLine, noticeVisible } from "../static/connection.js";
 
 test("formatBackendTime shows the instant in Asia/Tokyo", () => {
   assert.equal(formatBackendTime(Date.parse("2026-12-07T09:20:15Z")), "backend 18:20:15");
@@ -50,8 +50,122 @@ const states = [
   { name: "CLOSED", readyState: 3, visible: true },
 ];
 
+// The ages in milliseconds since the last message. The notice of an open
+// WebSocket appears at 5000.
+const ages = [0, 4999, 5000, 60000];
+
 for (const s of states) {
-  test(`the notice is ${s.visible ? "visible" : "hidden"} in the state ${s.name}`, () => {
-    assert.equal(noticeVisible(s.readyState), s.visible);
-  });
+  for (const age of ages) {
+    const visible = s.visible || age >= 5000;
+    test(`the notice is ${visible ? "visible" : "hidden"} in the state ${s.name} ${age} ms after the last message`, () => {
+      assert.equal(noticeVisible(s.readyState, age), visible);
+    });
+  }
 }
+
+// FakeSocket stands in for the WebSocket class. Each instance records itself
+// in sockets, and a test fires its events.
+class FakeSocket {
+  constructor(url) {
+    this.url = url;
+    this.readyState = 0;
+    this.listeners = {};
+    sockets.push(this);
+  }
+
+  addEventListener(type, listener) {
+    (this.listeners[type] ??= []).push(listener);
+  }
+
+  fire(type, event = {}) {
+    for (const listener of this.listeners[type] ?? []) {
+      listener(event);
+    }
+  }
+
+  open() {
+    this.readyState = 1;
+    this.fire("open");
+  }
+
+  message(data) {
+    this.fire("message", { data });
+  }
+
+  close() {
+    this.readyState = 3;
+    this.fire("close");
+  }
+}
+
+let sockets = [];
+
+// fakeEnv returns the environment of connect with fake elements, the fake
+// WebSocket class, and Date.now as the clock, which the fake timers move.
+function fakeEnv() {
+  sockets = [];
+  return {
+    url: "ws://127.0.0.1:18093/ws",
+    notice: { hidden: false },
+    backend: { textContent: "" },
+    WebSocket: FakeSocket,
+    now: () => Date.now(),
+  };
+}
+
+const timeMessage = JSON.stringify({ type: "time", unix_ms: Date.parse("2026-12-07T09:20:15Z") });
+
+test("silence on an open WebSocket shows the notice, and the next message hides it", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: 0 });
+  const env = fakeEnv();
+  connect(env);
+  assert.equal(sockets.length, 1);
+  assert.equal(sockets[0].url, "ws://127.0.0.1:18093/ws");
+  assert.equal(env.notice.hidden, false);
+
+  sockets[0].open();
+  assert.equal(env.notice.hidden, true);
+  sockets[0].message(timeMessage);
+  assert.equal(env.backend.textContent, "backend 18:20:15");
+
+  t.mock.timers.tick(4999);
+  assert.equal(env.notice.hidden, true);
+  t.mock.timers.tick(1);
+  assert.equal(env.notice.hidden, false);
+  t.mock.timers.tick(60000);
+  assert.equal(env.notice.hidden, false);
+
+  sockets[0].message(JSON.stringify({ type: "hello", alive_interval_ms: 30000 }));
+  assert.equal(env.notice.hidden, true);
+  assert.equal(env.backend.textContent, "backend 18:20:15");
+  assert.equal(sockets.length, 1);
+});
+
+test("silence from the open shows the notice", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: 0 });
+  const env = fakeEnv();
+  connect(env);
+  t.mock.timers.tick(3000);
+  sockets[0].open();
+  assert.equal(env.notice.hidden, true);
+  t.mock.timers.tick(4000);
+  assert.equal(env.notice.hidden, true);
+  t.mock.timers.tick(1000);
+  assert.equal(env.notice.hidden, false);
+  assert.equal(sockets.length, 1);
+});
+
+test("a close shows the notice and connects again 2 seconds later", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: 0 });
+  const env = fakeEnv();
+  connect(env);
+  sockets[0].open();
+  sockets[0].close();
+  assert.equal(env.notice.hidden, false);
+  t.mock.timers.tick(1999);
+  assert.equal(sockets.length, 1);
+  t.mock.timers.tick(1);
+  assert.equal(sockets.length, 2);
+  sockets[1].open();
+  assert.equal(env.notice.hidden, true);
+});

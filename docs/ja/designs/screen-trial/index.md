@@ -99,7 +99,7 @@ scripts/measure-idle.sh "godot --path godot" 600
 |---|---|---|
 | メッセージ`time` | バックエンドは、接続ごとに`{"type":"time","unix_ms":<整数>}`を1秒ごとに送る。どちらの画面も、ほかのメッセージ（`hello`など）を無視する | `internal/screen/handler.go`の`timeInterval` |
 | 時刻と日付の形 | 時刻は24時間制の`18:20`、日付は`2026年12月7日（月）`で、どちらも日本時間（`Asia/Tokyo`）である。下端の小さな行に、最後に受けたバックエンドの時刻を`backend 18:20:15`の形で出す | `internal/kiosk/static/clock.js`、`godot/clock.gd` |
-| 接続が切れたときの表示 | WebSocketが開いていない間、上端の帯に`接続が切れています`を出す。時計は進み続ける。2秒ごとに接続し直す。ただしBは、`--backend`の値を`connect_to_url`がすぐ断るとき（`ws://`か`wss://`で始まらないなど）、エラーを1度出し、帯を出したまま接続し直さない（`godot/main.gd`） | `internal/kiosk/static/connection.js`、`godot/connection.gd` |
+| 接続が切れたときの表示 | WebSocketが開いていない間、上端の帯に`接続が切れています`を出す。時計は進み続ける。2秒ごとに接続し直す。Aは、開いたWebSocketで5秒メッセージが来ないときも帯を出し、次のメッセージで消す。ただしBは、`--backend`の値を`connect_to_url`がすぐ断るとき（`ws://`か`wss://`で始まらないなど）、エラーを1度出し、帯を出したまま接続し直さない（`godot/main.gd`） | `internal/kiosk/static/connection.js`、`godot/connection.gd` |
 | フォントとライセンス | Noto Sans JP Regular（4,533,028バイト）を、SIL Open Font License 1.1の文と一緒に置く。2つのファイルは同じ内容で、リポジトリに2つ入っている（`shasum`で同じ値） | [notofonts/noto-cjk](https://github.com/notofonts/noto-cjk)、[Sans/LICENSE](https://github.com/notofonts/noto-cjk/blob/main/Sans/LICENSE) |
 | 見た目 | 黒の背景に白の文字で、中央にそろえる。時刻は400 px、日付は96 px | `internal/kiosk/static/clock.css`、`godot/main.tscn` |
 

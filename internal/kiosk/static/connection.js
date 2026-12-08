@@ -1,6 +1,8 @@
 // The connection of the page to the backend. The page opens a WebSocket to
 // /ws of its own host and connects again 2 seconds after each close. While
-// the WebSocket is not open, the page shows a notice. The page shows the
+// the WebSocket is not open, the page shows a notice. The page also shows the
+// notice while the open WebSocket brings no message for 5 seconds, because
+// the backend sends a "time" message every second. The page shows the
 // backend time of each "time" message in Asia/Tokyo, and ignores every other
 // message.
 
@@ -13,6 +15,14 @@ const maxDateMS = 8.64e15;
 
 // retryDelay is the time in milliseconds from a close to the next connection.
 const retryDelay = 2000;
+
+// staleDelay is the time in milliseconds since the last message, or since the
+// open, from which the page shows the notice on an open WebSocket.
+const staleDelay = 5000;
+
+// checkInterval is the time in milliseconds between two checks of the time
+// since the last message.
+const checkInterval = 1000;
 
 const formatter = new Intl.DateTimeFormat("ja-JP", {
   timeZone: "Asia/Tokyo",
@@ -58,34 +68,49 @@ export function nextBackendLine(line, data) {
 }
 
 // noticeVisible reports whether the page shows the notice for the readyState
-// of its WebSocket. readyState is undefined before the page creates one.
-export function noticeVisible(readyState) {
-  return readyState !== OPEN;
+// of its WebSocket and the time in milliseconds since the last message or
+// since the open. readyState is undefined before the page creates one.
+export function noticeVisible(readyState, msSinceLastMessage) {
+  return readyState !== OPEN || msSinceLastMessage >= staleDelay;
 }
 
-// connect opens a WebSocket to /ws of the host of the page, and shows its
-// state and its messages on the page.
-function connect() {
-  const notice = document.getElementById("connection-notice");
-  const backend = document.getElementById("backend-time");
-  const scheme = location.protocol === "https:" ? "wss:" : "ws:";
-  const socket = new WebSocket(`${scheme}//${location.host}/ws`);
+// connect opens a WebSocket to env.url, and shows its state and its messages
+// in env.notice and env.backend. env.WebSocket is the WebSocket class, and
+// env.now returns the time in milliseconds of a monotonic clock. A test
+// passes fakes for them.
+export function connect(env) {
+  const socket = new env.WebSocket(env.url);
+  let lastMessage = env.now();
   const show = () => {
-    notice.hidden = !noticeVisible(socket.readyState);
+    env.notice.hidden = !noticeVisible(socket.readyState, env.now() - lastMessage);
   };
   show();
-  socket.addEventListener("open", show);
+  const check = setInterval(show, checkInterval);
+  socket.addEventListener("open", () => {
+    lastMessage = env.now();
+    show();
+  });
   socket.addEventListener("message", (event) => {
-    backend.textContent = nextBackendLine(backend.textContent, event.data);
+    lastMessage = env.now();
+    env.backend.textContent = nextBackendLine(env.backend.textContent, event.data);
+    show();
   });
   // A failed connection fires error and then close, so close alone retries.
   socket.addEventListener("close", () => {
+    clearInterval(check);
     show();
-    setTimeout(connect, retryDelay);
+    setTimeout(() => connect(env), retryDelay);
   });
 }
 
 // Connect only in a browser, so that a test can import the functions.
 if (typeof document !== "undefined") {
-  connect();
+  const scheme = location.protocol === "https:" ? "wss:" : "ws:";
+  connect({
+    url: `${scheme}//${location.host}/ws`,
+    notice: document.getElementById("connection-notice"),
+    backend: document.getElementById("backend-time"),
+    WebSocket,
+    now: () => performance.now(),
+  });
 }
