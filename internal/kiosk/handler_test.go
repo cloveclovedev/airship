@@ -71,7 +71,7 @@ func TestEachFileThatThePageNamesReturnsOK(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"/static/clock.css", "/static/clock.js", "/static/connection.js", "/static/fonts/NotoSansJP-Regular.otf"} {
+	for _, want := range []string{"/static/clock.css", "/static/clock.js", "/static/connection.js", "/static/pointer.js", "/static/fonts/NotoSansJP-Regular.otf"} {
 		found := false
 		for _, p := range paths {
 			found = found || p == want
@@ -79,6 +79,22 @@ func TestEachFileThatThePageNamesReturnsOK(t *testing.T) {
 		if !found {
 			t.Errorf("the page and its style sheets do not name %s", want)
 		}
+	}
+}
+
+func TestPageStartsWithThePointerHidden(t *testing.T) {
+	mux := newMux()
+	page := get(mux, "/").Body.String()
+
+	if !strings.Contains(page, `<html lang="ja" class="pointer-hidden">`) {
+		t.Error("GET / has no class pointer-hidden on <html>")
+	}
+	if !strings.Contains(page, `src="/static/pointer.js"`) {
+		t.Error("GET / does not name /static/pointer.js")
+	}
+	css := get(mux, "/static/clock.css").Body.String()
+	if !strings.Contains(css, ".pointer-hidden,\n.pointer-hidden * {\n  cursor: none;\n}") {
+		t.Error("clock.css has no rule cursor: none for the class pointer-hidden")
 	}
 }
 
