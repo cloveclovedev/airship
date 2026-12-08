@@ -58,3 +58,36 @@ With a detached HEAD, the name holds the short commit hash. So these cases share
 
 Run `scripts/local.sh down` before you switch the branch of a worktree, or before you commit on a detached HEAD.
 After that, the name changes, and `scripts/local.sh down` no longer finds the running project.
+
+## Check the production Compose file
+
+`deploy/compose.yaml` is the production Compose file. home-infra's deploy steps run it on the home server.
+Check it locally:
+
+```sh
+scripts/deploy-check.sh
+```
+
+You need Docker with Docker Compose and curl. The script takes no argument and needs no secret.
+The script runs these steps:
+
+1. Build the image from `Dockerfile`.
+2. Start `deploy/compose.yaml` with made-up values: UID and GID `54321`, which the image does not know, a made-up ping key file, and the host port `18080` on `127.0.0.1`.
+3. Wait until `http://127.0.0.1:18080/readyz` succeeds.
+4. Remove the Compose project, the image, and the temporary files.
+
+Set `APP_LOOPBACK_PORT` to use another host port, for example `APP_LOOPBACK_PORT=28080 scripts/deploy-check.sh`.
+The script ends with status 0 when `/readyz` succeeds.
+It ends with status 1 when `/readyz` does not succeed within 60 seconds, after it prints the last logs of the backend.
+The script opens no WebSocket, so no screen reports alive and the backend sends no ping.
+Its project name starts with `airship_deploy_check_`, so it runs beside the project of `scripts/local.sh`.
+
+`deploy/compose.yaml` needs these variables. `docker compose config` fails with a message when `APP_LOOPBACK_PORT` is missing.
+
+| Variable | Meaning |
+|---|---|
+| `AIRSHIP_IMAGE` | The image of the backend, already on the host |
+| `APP_LOOPBACK_PORT` | The host port on `127.0.0.1` |
+| `APP_UID`, `APP_GID` | The user and the group that the backend runs as |
+| `APP_SECRETS_DIR` | The directory of the file `healthchecks_ping_key` |
+| `WEB_CGROUP_PARENT` | The cgroup parent, empty by default |
