@@ -47,6 +47,23 @@ static func notice_visible(state: WebSocketPeer.State, seconds_since_last_packet
 	return state != WebSocketPeer.STATE_OPEN or seconds_since_last_packet >= STALE_SECONDS
 
 
+## Returns the engine tick in milliseconds of the last packet, or of the open
+## when no packet came yet. last_msec is the tick of the frame before.
+## was_open and is_open tell whether the WebSocket was open in the frame
+## before and is open now. packet_count is the number of packets that arrived
+## in this frame, and now_msec is the tick of this frame.
+static func next_last_packet_msec(last_msec: int, was_open: bool, is_open: bool, packet_count: int, now_msec: int) -> int:
+	if packet_count > 0 or (is_open and not was_open):
+		return now_msec
+	return last_msec
+
+
+## Returns the seconds from the tick since_msec to the tick now_msec, both in
+## milliseconds.
+static func seconds_since(since_msec: int, now_msec: int) -> float:
+	return (now_msec - since_msec) / 1000.0
+
+
 ## Returns the backend time line ("backend 18:20:15") for the instant
 ## unix_ms, in milliseconds since the Unix epoch, in Asia/Tokyo.
 static func format_backend_time(unix_ms: int) -> String:

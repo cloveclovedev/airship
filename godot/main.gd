@@ -38,15 +38,13 @@ func _process(_delta: float) -> void:
 	_socket.poll()
 	var state := _socket.get_ready_state()
 	var is_open := state == WebSocketPeer.STATE_OPEN
-	if is_open and not _was_open:
-		_last_packet_msec = Time.get_ticks_msec()
+	var now_msec := Time.get_ticks_msec()
+	_last_packet_msec = Connection.next_last_packet_msec(_last_packet_msec, _was_open, is_open, _socket.get_available_packet_count(), now_msec)
 	_was_open = is_open
 	while _socket.get_available_packet_count() > 0:
 		var packet := _socket.get_packet()
-		_last_packet_msec = Time.get_ticks_msec()
 		_backend_label.text = Connection.next_backend_line(_backend_label.text, packet, _socket.was_string_packet())
-	var silent_seconds := (Time.get_ticks_msec() - _last_packet_msec) / 1000.0
-	_notice.visible = Connection.notice_visible(state, silent_seconds)
+	_notice.visible = Connection.notice_visible(state, Connection.seconds_since(_last_packet_msec, now_msec))
 	if state == WebSocketPeer.STATE_CLOSED and not _invalid_url and _retry_timer.is_stopped():
 		_retry_timer.start(Connection.RETRY_SECONDS)
 

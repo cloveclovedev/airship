@@ -89,6 +89,6 @@ The frames are `/tmp/airship-godot/clock00000000.png` and the next ones, each 14
 | `project.godot` | Godot 4.7.2, the Forward+ renderer, a viewport of 1440×2560 |
 | `main.tscn`, `main.gd` | The main scene. It renders the clock again just after each second starts, and keeps the connection to the backend |
 | `clock.gd` | Functions that format Unix seconds as the date and the time in `Asia/Tokyo` |
-| `connection.gd` | Functions with no node: the address from `--backend`, the rule of the notice, and the handling of a message |
+| `connection.gd` | Functions with no node: the address from `--backend`, the rule of the notice with the tick of the last packet, and the handling of a message |
 | `tests/run_tests.gd` | The tests, a `SceneTree` script |
 | `fonts/NotoSansJP-Regular.otf` | Noto Sans JP Regular, under the SIL Open Font License 1.1 (`fonts/OFL.txt`) |
