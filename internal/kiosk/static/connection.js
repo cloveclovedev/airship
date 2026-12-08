@@ -3,8 +3,10 @@
 // the WebSocket is not open, the page shows a notice. The page also shows the
 // notice while the open WebSocket brings no message for 5 seconds, because
 // the backend sends a "time" message every second. The page shows the
-// backend time of each "time" message in Asia/Tokyo, and ignores every other
-// message.
+// backend time of each "time" message in Asia/Tokyo. After a "hello" message,
+// the page sends an "alive" message on that WebSocket at the interval that
+// the "hello" message names, until the WebSocket closes. The page ignores
+// every other message.
 
 // OPEN is the readyState of an open WebSocket.
 const OPEN = 1;
@@ -19,6 +21,13 @@ const retryDelay = 2000;
 // staleDelay is the time in milliseconds since the last message, or since the
 // open, from which the page shows the notice on an open WebSocket.
 const staleDelay = 5000;
+
+// maxTimerDelay is the greatest delay in milliseconds of setInterval. A
+// greater delay runs the callback at once and at each millisecond.
+const maxTimerDelay = 2147483647;
+
+// aliveMessage is the message that tells the backend that the page is alive.
+const aliveMessage = JSON.stringify({ type: "alive" });
 
 // checkInterval is the time in milliseconds between two checks of the time
 // since the last message.
@@ -67,6 +76,30 @@ export function nextBackendLine(line, data) {
   return formatBackendTime(message.unix_ms);
 }
 
+// aliveInterval returns the interval in milliseconds of the "alive" messages
+// that the message data asks for. Only a "hello" message with a positive
+// safe integer alive_interval_ms, up to the greatest delay of setInterval,
+// gives an interval. Any other message gives undefined.
+export function aliveInterval(data) {
+  if (typeof data !== "string") {
+    return undefined;
+  }
+  let message;
+  try {
+    message = JSON.parse(data);
+  } catch {
+    return undefined;
+  }
+  if (message === null || typeof message !== "object" || message.type !== "hello") {
+    return undefined;
+  }
+  const interval = message.alive_interval_ms;
+  if (!Number.isSafeInteger(interval) || interval <= 0 || interval > maxTimerDelay) {
+    return undefined;
+  }
+  return interval;
+}
+
 // noticeVisible reports whether the page shows the notice for the readyState
 // of its WebSocket and the time in milliseconds since the last message or
 // since the open. readyState is undefined before the page creates one.
@@ -86,6 +119,9 @@ export function connect(env) {
   };
   show();
   const check = setInterval(show, checkInterval);
+  // alive is the timer of the "alive" messages. It starts with a "hello"
+  // message, and a later "hello" message replaces it.
+  let alive;
   socket.addEventListener("open", () => {
     lastMessage = env.now();
     show();
@@ -93,11 +129,17 @@ export function connect(env) {
   socket.addEventListener("message", (event) => {
     lastMessage = env.now();
     env.backend.textContent = nextBackendLine(env.backend.textContent, event.data);
+    const interval = aliveInterval(event.data);
+    if (interval !== undefined) {
+      clearInterval(alive);
+      alive = setInterval(() => socket.send(aliveMessage), interval);
+    }
     show();
   });
   // A failed connection fires error and then close, so close alone retries.
   socket.addEventListener("close", () => {
     clearInterval(check);
+    clearInterval(alive);
     show();
     setTimeout(() => connect(env), retryDelay);
   });
