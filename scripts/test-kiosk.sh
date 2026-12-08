@@ -1,0 +1,47 @@
+#!/bin/sh
+# Run the JavaScript tests of screen candidate A (kiosk browser) with the Node.js test runner.
+# Usage:
+#   scripts/test-kiosk.sh   run every internal/kiosk/test/*.test.mjs file, from any directory
+# The script ends with status 1 when a test fails, when a test file cannot be loaded,
+# when it finds no test, or when the command node is absent.
+set -eu
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+
+usage() {
+  sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//' >&2
+  exit 2
+}
+
+[ $# -eq 0 ] || usage
+
+fail() {
+  echo "error: $1" >&2
+  exit 1
+}
+
+command -v node >/dev/null 2>&1 || fail "the command node is absent; install Node.js"
+
+set -- "$root"/internal/kiosk/test/*.test.mjs
+# A pattern that matches no file stays as it is.
+[ -e "$1" ] || fail "no test file matches $root/internal/kiosk/test/*.test.mjs"
+
+# The spec reporter writes for people on stdout. The TAP reporter writes to a
+# file, so that the script reads the number of tests from its summary line.
+tap="$(mktemp "${TMPDIR:-/tmp}/airship-test-kiosk.XXXXXX")"
+trap 'rm -f "$tap"' EXIT
+node --test \
+  --test-reporter=spec --test-reporter-destination=stdout \
+  --test-reporter=tap --test-reporter-destination="$tap" \
+  "$@" || fail "node --test ended with status $?"
+
+tests="$(sed -n 's/^# tests \([0-9][0-9]*\)$/\1/p' "$tap")"
+[ "${tests:-0}" -gt 0 ] || fail "node --test ran no test"
+# node --test reports a file with no test as one passing test with the name of
+# the file, so a top-level result with the name of a file means no test.
+results="$(sed -n 's/^ok [0-9][0-9]* - //p' "$tap")"
+for file; do
+  if printf '%s\n' "$results" | grep -qxF "$file"; then
+    fail "$file has no test"
+  fi
+done
