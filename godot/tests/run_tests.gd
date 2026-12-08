@@ -131,9 +131,10 @@ var _hello_msec := -1
 var _second_hello_msec := -1
 var _first_packets: Array = []
 var _outage_scene: Node
-var _outage_server: TCPServer
 var _outage_backend: FakeBackend
 var _outage_port := 0
+## The address of the outage scene at its start.
+var _outage_url := ""
 var _outage_counter: LineCounter
 var _outage_start_msec := 0
 ## The step of the test of the outage: "retrying", "opening", then "done".
@@ -280,7 +281,8 @@ func _start_outage() -> void:
 	_outage_counter = LineCounter.new()
 	OS.add_logger(_outage_counter)
 	_outage_scene = (load("res://main.tscn") as PackedScene).instantiate()
-	_outage_scene.backend_url = "ws://127.0.0.1:%d/ws" % _outage_port
+	_outage_url = "ws://127.0.0.1:%d/ws" % _outage_port
+	_outage_scene.backend_url = _outage_url
 	_outage_scene.retry_seconds = OUTAGE_RETRY_SECONDS
 	root.add_child(_outage_scene)
 
@@ -307,7 +309,14 @@ func _step_outage() -> void:
 			_outage_backend = FakeBackend.new()
 			_outage_backend.server = TCPServer.new()
 			var err := _outage_backend.server.listen(_outage_port, "127.0.0.1")
-			_expect_equal(err, OK, "the fake backend listens on port %d" % _outage_port)
+			if err != OK:
+				# Another process took the port after the probe. The fake
+				# backend takes a new free port, and the next retry of the
+				# scene goes there.
+				err = _outage_backend.server.listen(0, "127.0.0.1")
+				if err == OK:
+					_outage_scene.backend_url = "ws://127.0.0.1:%d/ws" % _outage_backend.server.get_local_port()
+			_expect_equal(err, OK, "the fake backend listens")
 			if err != OK:
 				_outage_step = "done"
 				return
@@ -343,7 +352,7 @@ func _test_outage_writes_one_line() -> void:
 	var count := _outage_counter.count
 	var lines := _outage_counter.messages.duplicate()
 	_expect_equal(count, 1, "lines of the app and the engine across %d failed retries %s" % [OUTAGE_RETRIES, lines])
-	var expected := "Lost the connection to the backend ws://127.0.0.1:%d/ws (closed). Trying again until it opens.\n" % _outage_port
+	var expected := "The backend %s is unreachable (closed). Trying again until it opens.\n" % _outage_url
 	_expect_equal(lines, [expected], "line of the lost connection")
 
 
@@ -353,16 +362,16 @@ func _test_outage_end_writes_one_line() -> void:
 	_expect_true(not (_outage_scene.get_node("%Notice") as Control).visible, "notice hidden after the connection opens")
 	var lines := _outage_counter.messages.duplicate()
 	_expect_equal(count, 1, "lines of the app and the engine at the end of the outage %s" % [lines])
-	var expected := "Connected to the backend ws://127.0.0.1:%d/ws again.\n" % _outage_port
+	var expected := "The backend %s is reachable.\n" % _outage_scene.backend_url
 	_expect_equal(lines, [expected], "line of the end of the outage")
 
 
 func _test_outage_line() -> void:
 	var url := "ws://127.0.0.1:18080/ws"
 	var cases := [
-		[false, true, false, "Lost the connection to the backend ws://127.0.0.1:18080/ws (closed). Trying again until it opens.", "at the start before the first open"],
-		[false, true, true, "Lost the connection to the backend ws://127.0.0.1:18080/ws (silent). Trying again until it opens.", "when the open connection is silent"],
-		[true, false, true, "Connected to the backend ws://127.0.0.1:18080/ws again.", "when the notice disappears"],
+		[false, true, false, "The backend ws://127.0.0.1:18080/ws is unreachable (closed). Trying again until it opens.", "at the start before the first open"],
+		[false, true, true, "The backend ws://127.0.0.1:18080/ws is unreachable (silent). Waiting for the next packet.", "when the open connection is silent"],
+		[true, false, true, "The backend ws://127.0.0.1:18080/ws is reachable.", "when the notice disappears"],
 		[true, true, false, "", "while the notice shows"],
 		[true, true, true, "", "while the open connection stays silent"],
 		[false, false, true, "", "while the connection works"],
