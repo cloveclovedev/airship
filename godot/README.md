@@ -171,4 +171,5 @@ Start the binary as the app, for example in headless mode for 10 frames:
 | `clock.gd` | Functions that format Unix seconds as the date and the time in `Asia/Tokyo` |
 | `connection.gd` | Functions with no node: the address from `--backend`, the rule of the notice with the tick of the last packet, the line of an outage, the handling of a message, and the interval of `alive` from `hello` |
 | `tests/run_tests.gd` | The tests, a `SceneTree` script. A fake backend inside the test run checks the `alive` messages and the lines of an outage |
+| `.gitignore` | Git ignores the cache `.godot/` and the local file `override.cfg` |
 | `fonts/NotoSansJP-Regular.otf` | Noto Sans JP Regular, under the SIL Open Font License 1.1 (`fonts/OFL.txt`) |
