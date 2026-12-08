@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="420" viewBox="0 0 720 420" font-family="Helvetica, Arial, sans-serif" font-size="14">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d1242f"/></marker>
+  </defs>
+  <rect width="720" height="420" fill="#ffffff"/>
+  <text x="180" y="28" text-anchor="middle" font-size="17" font-weight="600">Before</text>
+  <text x="540" y="28" text-anchor="middle" font-size="17" font-weight="600">After</text>
+  <line x1="360" y1="10" x2="360" y2="410" stroke="#ccc" stroke-dasharray="4 4"/>
+
+  <!-- Before -->
+  <rect x="80" y="50" width="200" height="40" rx="6" fill="#f6f8fa" stroke="#333"/>
+  <text x="180" y="75" text-anchor="middle">freePort: probe and close</text>
+  <rect x="80" y="120" width="200" height="40" rx="6" fill="#f6f8fa" stroke="#333"/>
+  <text x="180" y="145" text-anchor="middle">write the settings</text>
+  <rect x="80" y="190" width="200" height="40" rx="6" fill="#f6f8fa" stroke="#333"/>
+  <text x="180" y="215" text-anchor="middle">bind the port (listen)</text>
+  <rect x="20" y="290" width="140" height="40" rx="6" fill="#f6f8fa" stroke="#333"/>
+  <text x="90" y="315" text-anchor="middle">run the test</text>
+  <rect x="200" y="290" width="140" height="40" rx="6" fill="#fff0f0" stroke="#333"/>
+  <text x="270" y="308" text-anchor="middle">test fails:</text>
+  <text x="270" y="324" text-anchor="middle">port in use</text>
+  <line x1="180" y1="90" x2="180" y2="118" stroke="#333" marker-end="url(#a)"/>
+  <line x1="180" y1="160" x2="180" y2="188" stroke="#333" marker-end="url(#a)"/>
+  <line x1="150" y1="230" x2="100" y2="288" stroke="#333" marker-end="url(#a)"/>
+  <text x="95" y="262" text-anchor="middle" font-size="12">bound</text>
+  <line x1="210" y1="230" x2="260" y2="288" stroke="#333" marker-end="url(#a)"/>
+  <text x="275" y="262" text-anchor="middle" font-size="12">port taken</text>
+
+  <!-- After -->
+  <rect x="440" y="50" width="200" height="40" rx="6" fill="#f6f8fa" stroke="#333"/>
+  <text x="540" y="75" text-anchor="middle">pick a port (freePort)</text>
+  <rect x="440" y="120" width="200" height="40" rx="6" fill="#f6f8fa" stroke="#333"/>
+  <text x="540" y="145" text-anchor="middle">write the settings</text>
+  <rect x="440" y="190" width="200" height="40" rx="6" fill="#f6f8fa" stroke="#333"/>
+  <text x="540" y="215" text-anchor="middle">bind the port (listen)</text>
+  <rect x="380" y="290" width="140" height="40" rx="6" fill="#f6f8fa" stroke="#333"/>
+  <text x="450" y="315" text-anchor="middle">run the test</text>
+  <rect x="560" y="290" width="150" height="40" rx="6" fill="#fff0f0" stroke="#d1242f" stroke-width="2"/>
+  <text x="635" y="308" text-anchor="middle" fill="#d1242f">port in use:</text>
+  <text x="635" y="324" text-anchor="middle" fill="#d1242f">try a new port</text>
+  <line x1="540" y1="90" x2="540" y2="118" stroke="#333" marker-end="url(#a)"/>
+  <line x1="540" y1="160" x2="540" y2="188" stroke="#333" marker-end="url(#a)"/>
+  <line x1="510" y1="230" x2="460" y2="288" stroke="#333" marker-end="url(#a)"/>
+  <text x="455" y="262" text-anchor="middle" font-size="12">bound</text>
+  <line x1="570" y1="230" x2="620" y2="288" stroke="#d1242f" stroke-width="2" marker-end="url(#r)"/>
+  <path d="M700,290 L700,70 L642,70" fill="none" stroke="#d1242f" stroke-width="2" marker-end="url(#r)"/>
+  <text x="635" y="360" text-anchor="middle" font-size="12" fill="#d1242f">up to 5 attempts,</text>
+  <text x="635" y="376" text-anchor="middle" font-size="12" fill="#d1242f">then the test fails</text>
+</svg>
