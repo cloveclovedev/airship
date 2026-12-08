@@ -4,6 +4,7 @@ This Godot project is candidate B (native Godot app) of the screen trial.
 It shows the date and the time in `Asia/Tokyo` on a portrait screen of 1600×2560.
 It connects to the backend with a WebSocket and shows a notice while the connection is not open or the backend is silent.
 It sends `alive` to the backend at the interval that the backend names in `hello`.
+It hides the mouse cursor while the mouse does not move.
 It needs Godot 4.7.2 as the command `godot`. It uses no add-on.
 
 Run every command from the root of the repository.
@@ -87,6 +88,13 @@ A `hello` whose `alive_interval_ms` is not a positive whole number starts nothin
 The app stops sending when the connection closes, and a new connection waits for its own `hello`.
 The backend pings Healthchecks.io only while a screen sends `alive`; see `docs/ja/designs/screen-heartbeat/index.md`.
 
+The app starts with the mouse cursor hidden, because the home server draws the pointer also with no pointing device connected.
+A mouse motion (`InputEventMouseMotion` in `_input`) shows the mouse cursor at once.
+3 seconds after the last mouse motion (`IDLE_SECONDS` of `pointer.gd`, not configuration), the app hides the mouse cursor again.
+The app sets `Input.mouse_mode` to `MOUSE_MODE_HIDDEN` or `MOUSE_MODE_VISIBLE`, only when the mode changes.
+It measures the time in each frame with `Time.get_ticks_msec()`, so it hides the mouse cursor within one frame after 3 seconds.
+In headless mode, `Input.mouse_mode` always reads `MOUSE_MODE_VISIBLE`, so the tests read the variable `pointer_mode` of the main scene.
+
 ## Run the tests
 
 ```sh
@@ -167,9 +175,10 @@ Start the binary as the app, for example in headless mode for 10 frames:
 |---|---|
 | `project.godot` | Godot 4.7.2, the Forward+ renderer, a viewport of 1600×2560, the full screen window mode |
 | `export_presets.cfg` | The export preset `Linux`: Linux x86_64, with the `.pck` file embedded in the binary |
-| `main.tscn`, `main.gd` | The main scene. It renders the clock again just after each second starts, keeps the connection to the backend, and sends `alive` |
+| `main.tscn`, `main.gd` | The main scene. It renders the clock again just after each second starts, keeps the connection to the backend, sends `alive`, and hides the idle mouse cursor |
 | `clock.gd` | Functions that format Unix seconds as the date and the time in `Asia/Tokyo` |
 | `connection.gd` | Functions with no node: the address from `--backend`, the rule of the notice with the tick of the last packet, the line of an outage, the handling of a message, and the interval of `alive` from `hello` |
+| `pointer.gd` | A function with no node: the rule that shows or hides the mouse cursor, from the tick of the last mouse motion |
 | `tests/run_tests.gd` | The tests, a `SceneTree` script. A fake backend inside the test run checks the `alive` messages and the lines of an outage |
 | `.gitignore` | Git ignores the cache `.godot/` and the local file `override.cfg` |
 | `fonts/NotoSansJP-Regular.otf` | Noto Sans JP Regular, under the SIL Open Font License 1.1 (`fonts/OFL.txt`) |
