@@ -3,7 +3,8 @@ extends Control
 ## Shows the date and time in Asia/Tokyo, counted by the clock of the system.
 ## Shows a notice while the connection to the backend is not open, or while
 ## the open connection brings no packet for Connection.STALE_SECONDS, and the
-## backend time of the last "time" message. Sends an "alive" message at the
+## backend time of the last "time" message with the name of the candidate
+## (Connection.CANDIDATE_NAME). Sends an "alive" message at the
 ## interval of the last "hello" message while the connection is open.
 ## Writes one line when the notice appears and one line when it disappears.
 ## Hides the mouse cursor while the mouse does not move, by Pointer.

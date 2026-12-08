@@ -101,7 +101,7 @@ scripts/measure-idle.sh "godot --path godot" 600
 
 ## 画面の写真
 
-写真はどれも1600×2560である。Bの写真の撮り方は、写真を加えたPull Request（[#53](https://github.com/cloveclovedev/airship/pull/53)と[#55](https://github.com/cloveclovedev/airship/pull/55)）にある。Bの写真は、[#105](https://github.com/cloveclovedev/airship/issues/105)で同じ撮り方のまま1600×2560で撮り直した。Aの写真は、[#106](https://github.com/cloveclovedev/airship/issues/106)で1600×2560で撮り直した。Aの撮り方は「日本語の表示」の行にある。時計の写真では、バックエンドの時刻の行が出るまで`--virtual-time-budget=3000`で待った。帯の写真は、[#52](https://github.com/cloveclovedev/airship/pull/52)と同じくDevToolsで撮った。
+写真はどれも1600×2560である。Bの写真の撮り方は、写真を加えたPull Request（[#53](https://github.com/cloveclovedev/airship/pull/53)と[#55](https://github.com/cloveclovedev/airship/pull/55)）にある。Bの写真は、[#105](https://github.com/cloveclovedev/airship/issues/105)で同じ撮り方のまま1600×2560で撮り直した。Aの写真は、[#106](https://github.com/cloveclovedev/airship/issues/106)で1600×2560で撮り直した。Aの撮り方は「日本語の表示」の行にある。時計の写真では、バックエンドの時刻の行が出るまで`--virtual-time-budget=3000`で待った。帯の写真は、[#52](https://github.com/cloveclovedev/airship/pull/52)と同じくDevToolsで撮った。写真は、バックエンドの時刻の行に候補の名前を足した[#104](https://github.com/cloveclovedev/airship/issues/104)より古い。そのため、写真の行には名前がなく、`backend 18:20:15`の形である。
 
 | 候補 | 時計 | 接続が切れたとき |
 |---|---|---|
@@ -114,7 +114,7 @@ scripts/measure-idle.sh "godot --path godot" 600
 |---|---|---|
 | メッセージ`time` | バックエンドは、接続ごとに`{"type":"time","unix_ms":<整数>}`を1秒ごとに送る。どちらの画面も、`time`と`hello`のほかのメッセージを無視する | `internal/screen/handler.go`の`timeInterval` |
 | メッセージ`hello`と`alive` | バックエンドは、接続が開いたら最初に`{"type":"hello","alive_interval_ms":<n>}`を送る。どちらの画面も、`hello`から1間隔あとから、そのWebSocketで`n`ミリ秒ごとに`{"type":"alive"}`をテキストメッセージで送る。2つ目の`hello`は間隔を置き換える。`alive_interval_ms`が正の整数でない`hello`は、何も始めない。WebSocketが閉じたら送るのをやめ、新しい接続は自分の`hello`を待つ。受ける間隔の上限だけが違う。Aは`setInterval`の上限の2147483647ミリ秒、Bは2^53ミリ秒である | [画面の生存確認の設計](../screen-heartbeat/index.md)、`internal/kiosk/static/connection.js`、`godot/connection.gd` |
-| 時刻と日付の形 | 時刻は24時間制の`18:20`、日付は`2026年12月7日（月）`で、どちらも日本時間（`Asia/Tokyo`）である。下端の小さな行に、最後に受けたバックエンドの時刻を`backend 18:20:15`の形で出す | `internal/kiosk/static/clock.js`、`godot/clock.gd` |
+| 時刻と日付の形 | 時刻は24時間制の`18:20`、日付は`2026年12月7日（月）`で、どちらも日本時間（`Asia/Tokyo`）である。下端の小さな行に、最後に受けたバックエンドの時刻と候補の名前を出す。Aは`backend 18:20:15 Chrome`、Bは`backend 18:20:15 Godot`である。名前は各候補の定数1つの決まった文字で、Aはブラウザを調べない。最初の`time`を受けるまで、行は空のままである。名前は、Maintainerが表示の上で2つの候補を見分けるためのもので、画面の技術が決まったら外す | `internal/kiosk/static/clock.js`、`internal/kiosk/static/connection.js`の`candidateName`、`godot/clock.gd`、`godot/connection.gd`の`CANDIDATE_NAME` |
 | 接続が切れたときの表示 | WebSocketが開いていない間、上端の帯に`接続が切れています`を出す。時計は進み続ける。2秒ごとに接続し直す。開いたWebSocketで5秒メッセージが来ないときも帯を出し、次のメッセージで消す（Bはメッセージの代わりに種類を問わないパケットで数える）。黙っている間もWebSocketは開いたままで、接続し直さない。経過時間は単調な時計で測る。Aは`performance.now()`で1秒ごとに、Bは`Time.get_ticks_msec()`で毎フレーム測る。この規則は、`docker pause`のようにTCPの接続が残ったままバックエンドが止まったときにも帯を出すためである。ただしBは、`--backend`の値を`connect_to_url`がすぐ断るとき（`ws://`か`wss://`で始まらないなど）、エラーを1度出し、帯を出したまま接続し直さない（`godot/main.gd`） | `internal/kiosk/static/connection.js`、`godot/connection.gd` |
 | フォントとライセンス | Noto Sans JP Regular（4,533,028バイト）を、SIL Open Font License 1.1の文と一緒に置く。2つのファイルは同じ内容で、リポジトリに2つ入っている（`shasum`で同じ値） | [notofonts/noto-cjk](https://github.com/notofonts/noto-cjk)、[Sans/LICENSE](https://github.com/notofonts/noto-cjk/blob/main/Sans/LICENSE) |
 | 見た目 | 黒の背景に白の文字で、中央にそろえる。時刻は400 px、日付は96 px | `internal/kiosk/static/clock.css`、`godot/main.tscn` |

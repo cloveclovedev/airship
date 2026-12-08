@@ -338,6 +338,10 @@ func _step_outage() -> void:
 				_outage_backend.peer.send_text('{"type":"time","unix_ms":1796635215000}')
 				return
 			_test_outage_end_writes_one_line()
+			# After the check of the lines, so that a FAIL line here does not
+			# count as a line of the app. 1796635215000 is
+			# 2026-12-07T09:20:15Z, 18:20:15 in Asia/Tokyo.
+			_expect_equal(label.text, "backend 18:20:15 Godot", "backend label of the scene after a time message")
 			_outage_step = "done"
 
 
@@ -480,14 +484,14 @@ func _test_time_message_sets_backend_line() -> void:
 	# 2026-12-07T09:20:15.999Z is 18:20:15 in Asia/Tokyo.
 	var ms := Time.get_unix_time_from_datetime_string("2026-12-07T09:20:15") * 1000 + 999
 	var cases := [
-		['{"type":"time","unix_ms":%d}' % ms, "backend 18:20:15"],
-		['{"unix_ms":%d,"type":"time","extra":1}' % ms, "backend 18:20:15"],
+		['{"type":"time","unix_ms":%d}' % ms, "backend 18:20:15 Godot"],
+		['{"unix_ms":%d,"type":"time","extra":1}' % ms, "backend 18:20:15 Godot"],
 		# The second before the epoch is 1970-01-01T08:59:59 in Asia/Tokyo.
-		['{"type":"time","unix_ms":-1}', "backend 08:59:59"],
+		['{"type":"time","unix_ms":-1}', "backend 08:59:59 Godot"],
 	]
 	for c in cases:
 		var line: String = _with_error_count(func() -> String:
-			return Connection.next_backend_line("backend 00:00:00", c[0].to_utf8_buffer(), true))
+			return Connection.next_backend_line("backend 00:00:00 Godot", c[0].to_utf8_buffer(), true))
 		_expect_equal(line, c[1], "backend line after %s" % c[0])
 
 
@@ -512,12 +516,12 @@ func _test_other_messages_keep_backend_line() -> void:
 	]
 	for text in texts:
 		var line: String = _with_error_count(func() -> String:
-			return Connection.next_backend_line("backend 01:02:03", text.to_utf8_buffer(), true))
-		_expect_equal(line, "backend 01:02:03", "backend line after %s" % text)
+			return Connection.next_backend_line("backend 01:02:03 Godot", text.to_utf8_buffer(), true))
+		_expect_equal(line, "backend 01:02:03 Godot", "backend line after %s" % text)
 	# A binary message keeps the line, even when its bytes are a time message.
 	var binary: String = _with_error_count(func() -> String:
-		return Connection.next_backend_line("backend 01:02:03", time, false))
-	_expect_equal(binary, "backend 01:02:03", "backend line after a binary message")
+		return Connection.next_backend_line("backend 01:02:03 Godot", time, false))
+	_expect_equal(binary, "backend 01:02:03 Godot", "backend line after a binary message")
 	var bytes: String = _with_error_count(func() -> String:
 		return Connection.next_backend_line("", PackedByteArray([0, 255, 128]), false))
 	_expect_equal(bytes, "", "backend line after binary bytes")

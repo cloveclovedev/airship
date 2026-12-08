@@ -7,9 +7,9 @@ extends RefCounted
 ## 2 seconds while the WebSocket is closed. While the WebSocket is not open,
 ## the app shows a notice. The app also shows the notice while the open
 ## WebSocket brings no packet for STALE_SECONDS. The app shows the backend time of each "time"
-## message in Asia/Tokyo. After a "hello" message, the app sends an "alive"
-## message at the interval that the "hello" names. The app ignores every
-## other message.
+## message in Asia/Tokyo, with the name of the screen candidate. After a
+## "hello" message, the app sends an "alive" message at the interval that the
+## "hello" names. The app ignores every other message.
 ##
 ## The app writes one line when the notice appears, also at the start, and
 ## one line when the notice disappears. A retry between them writes nothing.
@@ -39,6 +39,11 @@ const MAX_ALIVE_INTERVAL_MS := 9007199254740992
 
 ## The message that the app sends at the interval of the hello message.
 const ALIVE_MESSAGE := '{"type":"alive"}'
+
+## The name of this screen candidate at the end of the backend time line, so
+## that the Maintainer can tell the two candidates apart on the display.
+## Remove the name when the screen technology is decided.
+const CANDIDATE_NAME := "Godot"
 
 
 ## Returns the address of the backend from the user arguments, the arguments
@@ -94,12 +99,13 @@ static func seconds_since(since_msec: int, now_msec: int) -> float:
 	return (now_msec - since_msec) / 1000.0
 
 
-## Returns the backend time line ("backend 18:20:15") for the instant
-## unix_ms, in milliseconds since the Unix epoch, in Asia/Tokyo.
+## Returns the backend time line ("backend 18:20:15 Godot") for the instant
+## unix_ms, in milliseconds since the Unix epoch, in Asia/Tokyo, with the
+## name of the candidate.
 static func format_backend_time(unix_ms: int) -> String:
 	var seconds := (unix_ms - posmod(unix_ms, 1000)) / 1000
 	var t := Time.get_datetime_dict_from_unix_time(seconds + Clock.TOKYO_OFFSET_SECONDS)
-	return "backend %02d:%02d:%02d" % [t.hour, t.minute, t.second]
+	return "backend %02d:%02d:%02d %s" % [t.hour, t.minute, t.second, CANDIDATE_NAME]
 
 
 ## Returns the backend time line after the packet. is_string tells whether
