@@ -115,6 +115,7 @@ func _initialize() -> void:
 	_test_format_around_utc_day_boundary()
 	_test_weekday_names()
 	_test_project_viewport_is_portrait_wqhd()
+	_test_project_window_is_fullscreen()
 	_test_backend_url_from_user_args()
 	_test_time_message_sets_backend_line()
 	_test_other_messages_keep_backend_line()
@@ -243,6 +244,14 @@ func _test_weekday_names() -> void:
 func _test_project_viewport_is_portrait_wqhd() -> void:
 	_expect_equal(ProjectSettings.get_setting("display/window/size/viewport_width"), 1440, "viewport width")
 	_expect_equal(ProjectSettings.get_setting("display/window/size/viewport_height"), 2560, "viewport height")
+
+
+func _test_project_window_is_fullscreen() -> void:
+	# Full screen, not exclusive full screen, so that the app fills the display
+	# with no window frame and no command line argument.
+	_expect_equal(ProjectSettings.get_setting("display/window/size/mode"), Window.MODE_FULLSCREEN, "window mode")
+	_expect_equal(ProjectSettings.get_setting("display/window/stretch/mode"), "canvas_items", "stretch mode")
+	_expect_equal(ProjectSettings.get_setting("display/window/stretch/aspect"), "keep", "stretch aspect")
 
 
 func _test_main_scene_shows_current_time() -> void:
