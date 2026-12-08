@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="400" viewBox="0 0 900 400" font-family="Helvetica, Arial, sans-serif" font-size="15">
+  <defs>
+    <marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+    <marker id="r" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d62728"/></marker>
+  </defs>
+  <rect width="900" height="400" fill="#ffffff"/>
+  <text x="170" y="32" font-size="18" font-weight="bold" text-anchor="middle">Before</text>
+  <text x="620" y="32" font-size="18" font-weight="bold" text-anchor="middle">After</text>
+  <line x1="340" y1="15" x2="340" y2="385" stroke="#bbb" stroke-dasharray="6 4"/>
+  <!-- Before -->
+  <circle cx="170" cy="80" r="8" fill="#333"/>
+  <text x="185" y="70" fill="#333">app starts</text>
+  <line x1="170" y1="88" x2="170" y2="148" stroke="#333" stroke-width="2" marker-end="url(#a)"/>
+  <rect x="70" y="150" width="200" height="56" rx="10" fill="#f2f2f2" stroke="#333" stroke-width="2"/>
+  <text x="170" y="175" text-anchor="middle">Cursor visible</text>
+  <text x="170" y="195" text-anchor="middle" font-size="13">(MOUSE_MODE_VISIBLE)</text>
+  <text x="170" y="240" text-anchor="middle" font-size="13" fill="#555">always, also with no</text>
+  <text x="170" y="258" text-anchor="middle" font-size="13" fill="#555">pointing device</text>
+  <!-- After -->
+  <circle cx="470" cy="80" r="8" fill="#d62728"/>
+  <text x="485" y="70" fill="#d62728">app starts (_ready)</text>
+  <line x1="470" y1="88" x2="470" y2="148" stroke="#d62728" stroke-width="2" marker-end="url(#r)"/>
+  <rect x="380" y="150" width="180" height="56" rx="10" fill="#fde0e0" stroke="#d62728" stroke-width="2"/>
+  <text x="470" y="175" text-anchor="middle">Cursor hidden</text>
+  <text x="470" y="195" text-anchor="middle" font-size="13">(MOUSE_MODE_HIDDEN)</text>
+  <rect x="680" y="150" width="180" height="56" rx="10" fill="#f2f2f2" stroke="#333" stroke-width="2"/>
+  <text x="770" y="175" text-anchor="middle">Cursor visible</text>
+  <text x="770" y="195" text-anchor="middle" font-size="13">(MOUSE_MODE_VISIBLE)</text>
+  <path d="M560,165 L678,165" stroke="#d62728" stroke-width="2" fill="none" marker-end="url(#r)"/>
+  <text x="620" y="140" text-anchor="middle" fill="#d62728" font-size="13">mouse motion</text>
+  <text x="620" y="156" text-anchor="middle" fill="#d62728" font-size="13">(at once)</text>
+  <path d="M680,195 L562,195" stroke="#d62728" stroke-width="2" fill="none" marker-end="url(#r)"/>
+  <text x="620" y="225" text-anchor="middle" fill="#d62728" font-size="13">3 s with no motion</text>
+  <text x="620" y="241" text-anchor="middle" fill="#d62728" font-size="13">(checked each frame)</text>
+  <path d="M740,206 C740,280 800,280 800,208" stroke="#d62728" stroke-width="2" fill="none" marker-end="url(#r)"/>
+  <text x="770" y="300" text-anchor="middle" fill="#d62728" font-size="13">mouse motion:</text>
+  <text x="770" y="316" text-anchor="middle" fill="#d62728" font-size="13">the 3 s start again</text>
+  <path d="M440,206 C440,280 500,280 500,208" stroke="#d62728" stroke-width="2" fill="none" marker-end="url(#r)"/>
+  <text x="470" y="300" text-anchor="middle" fill="#d62728" font-size="13">motion event with</text>
+  <text x="470" y="316" text-anchor="middle" fill="#d62728" font-size="13">relative = 0: ignored</text>
+  <text x="620" y="360" text-anchor="middle" font-size="13" fill="#555">rule: pointer.gd, IDLE_SECONDS = 3.0</text>
+</svg>
