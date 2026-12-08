@@ -21,7 +21,7 @@ Status: Draft
 | `internal/heartbeat` | 規則とループ。画面からの知らせの時刻を持ち、`ping_interval`ごとに知らせるかを決める。WebSocketの型を使わない。時計は外から渡す。知らせの古さは単調時計で測る |
 | `internal/platform/healthchecks` | Healthchecks.ioのクライアント。`<ping_url>/<ping key>/<slug>`に1回リクエストを送る |
 
-`internal/heartbeat`がWebSocketの型を使わないのは、WebSocketのライブラリがまだ決まっていないためである（[WebSocketのライブラリの比較](../websocket-library/index.md)）。
+WebSocketのライブラリは、[技術要素](../../requirements/technology.md)の表「使う技術」の「WebSocketのライブラリ」の行で選んだものである（[WebSocketのライブラリの比較](../websocket-library/index.md)）。`internal/heartbeat`はWebSocketの型を使わない。WebSocketの扱いは`internal/screen`に閉じ、規則とループはライブラリを知らずに試せる。
 
 知らせの時刻は、`time.Now()`が返す`time.Time`のまま持ち、`UTC()`で直さない。`UTC()`は単調時計の読みを消すので、NTPでシステムの時刻が飛ぶと、古さを誤って測る（[time](https://pkg.go.dev/time#hdr-Monotonic_Clocks)の「Monotonic Clocks」）。外から渡す時計も、単調時計の読みを持つ`time.Time`を返す。この時刻は保存も表示もしない。
 
@@ -76,7 +76,7 @@ Status: Draft
 - 理由: 画面は複数つながることがある（たとえば試験中の2つの画面）。1つでも生きていれば知らせる。接続が切れても、受けた時刻は残る。生きているかは、知らせの古さだけで決める
 - 細部: `internal/heartbeat`は、pingを送る小さなインターフェース（`Ping`）を自分で定める。`internal/platform/healthchecks`のクライアントがそれを満たす。ping keyのファイルが設定になければ、バックエンドはループを始めない
 - 細部: 終了シグナルを受けたら、ループは止まり、送っている途中のpingも取り消す。止める処理の上限（5秒）の中で終わる
-- 細部: Healthchecks.ioは、成功に200と本文`OK`を返す。ほかの応答コード（チェックがないときの404、429など）は失敗として扱う。チェックはMaintainerが作るので、自動で作る`?create=1`は付けない（[Pinging API](https://healthchecks.io/docs/http_api/)）
+- 細部: Healthchecks.ioは、成功に200と本文`OK`を返す。バックエンドは、2xxの応答コードをすべて成功として扱い、ほかの応答コード（チェックがないときの404、429など）を失敗として扱う。本文は見ない。チェックはMaintainerが作るので、自動で作る`?create=1`は付けない（[Pinging API](https://healthchecks.io/docs/http_api/)）
 
 ### ping keyがなければ送らず、失敗してもバックエンドは止まらない
 
@@ -84,7 +84,7 @@ Status: Draft
 |---|---|
 | ping keyのファイルが設定にない | 普通に動き、Healthchecks.ioには何も送らない |
 | ping keyのファイルが設定にあるが、ない、読めない、1 KiBより大きい、空白を除くと空、またはping keyの中に空白か、`A-Z`、`a-z`、`0-9`、`-._~`の外の文字がある、またはping keyが`.`か`..`である | 起動のときに、ファイルのパスを名指しして0以外の終了コードで止まる。ファイルの中身は出さない |
-| pingが失敗した（接続の失敗、10秒の時間切れ、200以外の応答コード） | ログに出し、次の`ping_interval`でまた試す。バックエンドも画面との接続も続く |
+| pingが失敗した（接続の失敗、10秒の時間切れ、2xx以外の応答コード） | ログに出し、次の`ping_interval`でまた試す。バックエンドも画面との接続も続く |
 
 ログには、ping keyも、ping keyを含むURLの全体も出さない。出すのは、slugと応答コードか、エラーの種類だけである。
 
