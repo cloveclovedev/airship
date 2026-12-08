@@ -149,11 +149,11 @@ func TestRetryPortInUseTriesNewPortAfterTakenPort(t *testing.T) {
 	}
 	defer ln.Close()
 
-	if len(picked) != 2 {
-		t.Fatalf("picked ports %v, want the taken port and one more", picked)
+	if len(picked) < 2 || picked[0] != listenPort(t, taken) {
+		t.Fatalf("picked ports %v, want the taken port first and at least one more", picked)
 	}
-	if got := listenPort(t, ln); got != picked[1] {
-		t.Fatalf("listening on port %d, want the second port %d", got, picked[1])
+	if got := listenPort(t, ln); got != picked[len(picked)-1] {
+		t.Fatalf("listening on port %d, want the last picked port %d", got, picked[len(picked)-1])
 	}
 }
 
