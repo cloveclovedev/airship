@@ -42,13 +42,13 @@ Status: Draft
 | クライアント | `Origin` | 拡張 | ping |
 |---|---|---|---|
 | kioskブラウザ | ブラウザからの要求は`Origin`を必ず含む（[RFC 6455 4.1](https://www.rfc-editor.org/rfc/rfc6455#section-4.1)） | permessage-deflateを`Sec-WebSocket-Extensions`で申し出る（[WHATWG WebSockets、opening handshake](https://websockets.spec.whatwg.org/#websocket-opening-handshake)）。サーバは断ってよく、断れば圧縮なしで続く（[RFC 7692 5](https://www.rfc-editor.org/rfc/rfc7692#section-5)） | スクリプトからpingとpongは使えない（[WHATWG WebSockets、ping and pong frames](https://websockets.spec.whatwg.org/#ping-and-pong-frames)）。受けたpingには、端点がpongを返さなければならない（[RFC 6455 5.5.2](https://www.rfc-editor.org/rfc/rfc6455#section-5.5.2)） |
-| Godotの`WebSocketPeer` | 未確認。ページに`Origin`の記述はない。足すなら`handshake_headers`を使う（[WebSocketPeer、handshake_headers](https://docs.godotengine.org/en/stable/classes/class_websocketpeer.html#class-websocketpeer-property-handshake-headers)） | 未確認。ページに拡張と圧縮の記述はない | `heartbeat_interval`で、決めた間隔でpingを送る。既定の0では送らない（[WebSocketPeer、heartbeat_interval](https://docs.godotengine.org/en/stable/classes/class_websocketpeer.html#class-websocketpeer-property-heartbeat-interval)） |
+| Godotの`WebSocketPeer` | 送らない。Godot 4.7.2が送るハンドシェイクを`nc`で受けて確かめた（[#55](https://github.com/cloveclovedev/airship/pull/55)）。足すなら`handshake_headers`を使う（[WebSocketPeer、handshake_headers](https://docs.godotengine.org/en/stable/classes/class_websocketpeer.html#class-websocketpeer-property-handshake-headers)） | 申し出ない。Godot 4.7.2のハンドシェイクに`Sec-WebSocket-Extensions`はない（`nc`で確かめた。[#55](https://github.com/cloveclovedev/airship/pull/55)） | `heartbeat_interval`で、決めた間隔でpingを送る。既定の0では送らない（[WebSocketPeer、heartbeat_interval](https://docs.godotengine.org/en/stable/classes/class_websocketpeer.html#class-websocketpeer-property-heartbeat-interval)） |
 
 ## ライブラリの素性
 
 | 項目 | `github.com/coder/websocket` | `github.com/gorilla/websocket` |
 |---|---|---|
-| 確かめた版 | v1.8.15（2026-06-15）。モジュールプロキシの版の一覧で最も新しい（[版の一覧](https://proxy.golang.org/github.com/coder/websocket/@v/list)） | v1.5.3（2024-06-14）。モジュールプロキシの版の一覧で最も新しい（[版の一覧](https://proxy.golang.org/github.com/gorilla/websocket/@v/list)） |
+| 確かめた版 | v1.8.15（2026-06-15）。このページはv1.8.15で比べた。今のコードもv1.8.15を使う（`go.mod`）。モジュールプロキシの版の一覧で最も新しいのは、v1.8.16（2026-12-04）である（[版の一覧](https://proxy.golang.org/github.com/coder/websocket/@v/list)） | v1.5.3（2024-06-14）。モジュールプロキシの版の一覧で最も新しい（[版の一覧](https://proxy.golang.org/github.com/gorilla/websocket/@v/list)） |
 | 保守する人 | Coderが保守する。2019年から2024年はnhooyrが作り、保守した（[README](https://github.com/coder/websocket)） | GitHubの組織`gorilla`。v1.4.2（2020-03-19）のリリースノートは、保守する人を探していると書く。そのあと、v1.5.1（2023-11-05、coreydaley）、v1.5.2（2024-06-12、apoorvajagtap）、v1.5.3（2024-06-14、AlexVulaj）が出た。最も新しいリリースはv1.5.3である（[Releases](https://github.com/gorilla/websocket/releases)） |
 | ライセンス | ISC（[pkg.go.dev](https://pkg.go.dev/github.com/coder/websocket@v1.8.15)） | BSD-2-Clause（[pkg.go.dev](https://pkg.go.dev/github.com/gorilla/websocket@v1.5.3)） |
 | `go.mod`に増える依存 | なし。`go.mod`に`require`がない（[go.mod](https://github.com/coder/websocket/blob/v1.8.15/go.mod)） | なし。v1.5.3の`go.mod`に`require`がない（[go.mod](https://github.com/gorilla/websocket/blob/v1.5.3/go.mod)）。`main`の`go.mod`は`golang.org/x/net`を要する（[go.mod](https://github.com/gorilla/websocket/blob/main/go.mod)） |
@@ -58,8 +58,6 @@ Status: Draft
 
 ## 未確認
 
-- Godotの`WebSocketPeer`が、ハンドシェイクで`Origin`を送るか。公式のクラスリファレンスに記述がない
-- Godotの`WebSocketPeer`が、permessage-deflateなどの拡張を申し出るか。公式のクラスリファレンスに記述がない
 - 標準ライブラリだけの候補の未確認（Autobahn|Testsuiteの保守の様子、Godotの`WebSocketPeer`が送る`Sec-WebSocket-Version`）は、[確かめたこと](standard-library.md#確かめたこと)にある
 
 ## 未決事項
