@@ -1,7 +1,7 @@
 # airship screen (Godot candidate)
 
 This Godot project is candidate B (native Godot app) of the screen trial.
-It shows the date and the time in `Asia/Tokyo` on a portrait WQHD screen (1440×2560).
+It shows the date and the time in `Asia/Tokyo` on a portrait screen of 1600×2560.
 It connects to the backend with a WebSocket and shows a notice while the connection is not open or the backend is silent.
 It sends `alive` to the backend at the interval that the backend names in `hello`.
 It needs Godot 4.7.2 as the command `godot`. It uses no add-on.
@@ -25,7 +25,7 @@ godot --path godot
 
 The app starts full screen with no window frame.
 The project setting `display/window/size/mode` is `3`, which is `Window.MODE_FULLSCREEN`, not exclusive full screen.
-The viewport stays 1440×2560, with the stretch mode `canvas_items` and the aspect `keep`, so nothing scrolls.
+The viewport stays 1600×2560, with the stretch mode `canvas_items` and the aspect `keep`, so nothing scrolls.
 
 ### Run the app in a window
 
@@ -127,7 +127,7 @@ For a screenshot with the notice, name an address where no backend listens:
 godot --path godot --write-movie /tmp/airship-godot/notice.png --quit-after 300 -- --backend=ws://127.0.0.1:9/ws
 ```
 
-The frames are `/tmp/airship-godot/clock00000000.png` and the next ones, each 1440×2560.
+The frames are `/tmp/airship-godot/clock00000000.png` and the next ones, each 1600×2560.
 The frames keep this size in the full screen mode and in a window, with no extra option.
 
 ## Export the Linux binary
@@ -165,7 +165,7 @@ Start the binary as the app, for example in headless mode for 10 frames:
 
 | File | Purpose |
 |---|---|
-| `project.godot` | Godot 4.7.2, the Forward+ renderer, a viewport of 1440×2560, the full screen window mode |
+| `project.godot` | Godot 4.7.2, the Forward+ renderer, a viewport of 1600×2560, the full screen window mode |
 | `export_presets.cfg` | The export preset `Linux`: Linux x86_64, with the `.pck` file embedded in the binary |
 | `main.tscn`, `main.gd` | The main scene. It renders the clock again just after each second starts, keeps the connection to the backend, and sends `alive` |
 | `clock.gd` | Functions that format Unix seconds as the date and the time in `Asia/Tokyo` |
