@@ -5,7 +5,8 @@
 # The environment variable AIRSHIP_GODOT_DIR names the directory for the downloads,
 # the editor ($AIRSHIP_GODOT_DIR/godot), and the data directory of Godot. The script
 # uses a download there again when its SHA-256 matches. Without the variable, the
-# script uses a temporary directory and removes it at the end.
+# script uses a temporary directory and removes it at the end. One directory serves
+# only one run at a time, because the runs share the editor and the stage directory.
 # The script runs only on Linux x86_64. It needs curl, unzip, and sha256sum.
 set -eu
 
@@ -24,7 +25,7 @@ templates_version="4.7.2.stable"
 preset="Linux"
 
 usage() {
-  sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
@@ -50,24 +51,29 @@ mkdir -p "$output_dir"
 output="$(cd "$output_dir" && pwd)/$(basename "$1")"
 [ ! -d "$output" ] || fail "the output path $output is a directory"
 
-if [ -n "${AIRSHIP_GODOT_DIR:-}" ]; then
-  mkdir -p "$AIRSHIP_GODOT_DIR"
-  dir="$(cd "$AIRSHIP_GODOT_DIR" && pwd)"
-  remove_dir=false
-else
-  dir="$(mktemp -d "${TMPDIR:-/tmp}/airship-godot.XXXXXX")"
-  remove_dir=true
-fi
-stage="$dir/export"
+# Set the traps before the temporary directory exists, so that a signal at any
+# point removes it. cleanup skips a directory that is not set yet.
+dir=""
+stage=""
+remove_dir=false
 cleanup() {
-  if [ "$remove_dir" = true ]; then
+  if [ "$remove_dir" = true ] && [ -n "$dir" ]; then
     rm -rf "$dir"
-  else
+  elif [ -n "$stage" ]; then
     rm -rf "$stage"
   fi
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
+
+if [ -n "${AIRSHIP_GODOT_DIR:-}" ]; then
+  mkdir -p "$AIRSHIP_GODOT_DIR"
+  dir="$(cd "$AIRSHIP_GODOT_DIR" && pwd)"
+else
+  remove_dir=true
+  dir="$(mktemp -d "${TMPDIR:-/tmp}/airship-godot.XXXXXX")"
+fi
+stage="$dir/export"
 
 # matches <file> <sha256> succeeds when the file exists and has the SHA-256.
 matches() {

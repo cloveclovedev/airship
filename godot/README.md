@@ -152,6 +152,7 @@ The editor is `$AIRSHIP_GODOT_DIR/godot`.
 The data directory of Godot is `$AIRSHIP_GODOT_DIR/editor_data` (self-contained mode, from the file `_sc_`).
 A second run uses the downloads there again when their SHA-256 matches.
 Without `AIRSHIP_GODOT_DIR`, the script uses a temporary directory and removes it at the end.
+One `AIRSHIP_GODOT_DIR` serves only one run at a time, because the runs share the editor and the stage directory.
 The script changes only that directory, the output path, and `godot/.godot/`.
 
 Start the binary as the app, for example in headless mode for 10 frames:
