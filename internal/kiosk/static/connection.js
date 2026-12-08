@@ -3,7 +3,8 @@
 // the WebSocket is not open, the page shows a notice. The page also shows the
 // notice while the open WebSocket brings no message for 5 seconds, because
 // the backend sends a "time" message every second. The page shows the
-// backend time of each "time" message in Asia/Tokyo. After a "hello" message,
+// backend time of each "time" message in Asia/Tokyo, with the name of the
+// screen candidate. After a "hello" message,
 // the page sends an "alive" message on that WebSocket at the interval that
 // the "hello" message names, until the WebSocket closes. The page ignores
 // every other message.
@@ -30,6 +31,12 @@ const maxTimerDelay = 2147483647;
 // aliveMessage is the message that tells the backend that the page is alive.
 const aliveMessage = JSON.stringify({ type: "alive" });
 
+// candidateName is the name of this screen candidate at the end of the
+// backend time line, so that the Maintainer can tell the two candidates
+// apart on the display. It is a fixed text: the page does not detect the
+// browser. Remove the name when the screen technology is decided.
+const candidateName = "Chrome";
+
 // checkInterval is the time in milliseconds between two checks of the time
 // since the last message.
 const checkInterval = 1000;
@@ -42,8 +49,9 @@ const formatter = new Intl.DateTimeFormat("ja-JP", {
   hourCycle: "h23",
 });
 
-// formatBackendTime returns the backend time line ("backend 18:20:15") for
-// the instant unixMS, in milliseconds since the Unix epoch, in Asia/Tokyo.
+// formatBackendTime returns the backend time line ("backend 18:20:15 Chrome")
+// for the instant unixMS, in milliseconds since the Unix epoch, in
+// Asia/Tokyo, with the name of the candidate.
 export function formatBackendTime(unixMS) {
   const parts = {};
   for (const part of formatter.formatToParts(new Date(unixMS))) {
@@ -52,7 +60,7 @@ export function formatBackendTime(unixMS) {
   const hour = parts.hour.padStart(2, "0");
   const minute = parts.minute.padStart(2, "0");
   const second = parts.second.padStart(2, "0");
-  return `backend ${hour}:${minute}:${second}`;
+  return `backend ${hour}:${minute}:${second} ${candidateName}`;
 }
 
 // nextBackendLine returns the backend time line after the message data.
