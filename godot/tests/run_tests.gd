@@ -23,6 +23,20 @@ class ErrorCounter extends Logger:
 			count += 1
 
 
+## Counts the lines that the app prints and the errors and the warnings that
+## the engine logs, and keeps the printed lines.
+class LineCounter extends Logger:
+	var count := 0
+	var messages: Array[String] = []
+
+	func _log_error(_function: String, _file: String, _line: int, _code: String, _rationale: String, _editor_notify: bool, _error_type: int, _script_backtrace: Array[ScriptBacktrace]) -> void:
+		count += 1
+
+	func _log_message(message: String, _error: bool) -> void:
+		count += 1
+		messages.append(message)
+
+
 ## The interval that the fake backend names in its hello message. It is short,
 ## so that the test ends soon.
 const ALIVE_INTERVAL_MS := 300
@@ -44,6 +58,13 @@ const ALIVE_COUNT := 3
 const ALIVE_GAP_TOLERANCE_MS := 150
 ## The time limit of the test with the fake backend.
 const FAKE_BACKEND_TIMEOUT_MS := 15000
+## The retry interval of the scene in the test of the outage. It is short, so
+## that the test ends soon.
+const OUTAGE_RETRY_SECONDS := 0.2
+## The number of failed retries in one outage before the backend starts.
+const OUTAGE_RETRIES := 3
+## The time limit of the test of the outage.
+const OUTAGE_TIMEOUT_MS := 15000
 
 
 ## A WebSocket server for one test, inside the test run. It accepts each
@@ -109,6 +130,16 @@ var _invalid_hello_msec := -1
 var _hello_msec := -1
 var _second_hello_msec := -1
 var _first_packets: Array = []
+var _outage_scene: Node
+var _outage_server: TCPServer
+var _outage_backend: FakeBackend
+var _outage_port := 0
+var _outage_counter: LineCounter
+var _outage_start_msec := 0
+## The step of the test of the outage: "retrying", "opening", then "done".
+var _outage_step := "retrying"
+## Each WebSocketPeer that the outage scene used, one for each try.
+var _outage_sockets: Array = []
 
 
 func _initialize() -> void:
@@ -124,6 +155,7 @@ func _initialize() -> void:
 	_test_notice_follows_packets_over_time()
 	_test_alive_interval_from_hello()
 	_test_alive_interval_ignores_other_messages()
+	_test_outage_line()
 	# The scene gets _ready only after the tree starts, so the main scene is
 	# checked in the first frame.
 	var packed := load("res://main.tscn") as PackedScene
@@ -166,8 +198,23 @@ func _process(_delta: float) -> bool:
 			_step_fake_backend()
 			return false
 		_expect_true(false, "the test with the fake backend ends within %d ms, at step %s" % [FAKE_BACKEND_TIMEOUT_MS, _backend_step])
-	if _alive_scene != null:
+	if _alive_scene != null and not _alive_scene.is_queued_for_deletion():
 		_alive_scene.queue_free()
+	# The test of the outage counts every line of the run, so it starts only
+	# after the other scenes are gone. A queued scene runs until the end of
+	# its frame.
+	if _outage_step != "done":
+		if is_instance_valid(_alive_scene):
+			return false
+		if _outage_scene == null:
+			_start_outage()
+		if Time.get_ticks_msec() - _outage_start_msec < OUTAGE_TIMEOUT_MS:
+			_step_outage()
+			if _outage_step != "done":
+				return false
+		else:
+			_expect_true(false, "the test of the outage ends within %d ms, at step %s" % [OUTAGE_TIMEOUT_MS, _outage_step])
+		_stop_outage()
 	print("%d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 	return true
@@ -217,6 +264,111 @@ func _step_fake_backend() -> void:
 				_expect_equal(_backend.packets.size(), 0, "packets on a new connection with no hello")
 				_backend.peer.close()
 				_backend_step = "done"
+
+
+## Starts the scene of the outage on a port where nothing listens yet, with a
+## short retry interval, and counts the lines from then on.
+func _start_outage() -> void:
+	_outage_start_msec = Time.get_ticks_msec()
+	# The system chooses a free port, and the server stops at once, so a try
+	# to that port fails until the fake backend listens on it.
+	var probe := TCPServer.new()
+	if probe.listen(0, "127.0.0.1") == OK:
+		_outage_port = probe.get_local_port()
+	probe.stop()
+	_expect_true(_outage_port > 0, "a free port for the test of the outage")
+	_outage_counter = LineCounter.new()
+	OS.add_logger(_outage_counter)
+	_outage_scene = (load("res://main.tscn") as PackedScene).instantiate()
+	_outage_scene.backend_url = "ws://127.0.0.1:%d/ws" % _outage_port
+	_outage_scene.retry_seconds = OUTAGE_RETRY_SECONDS
+	root.add_child(_outage_scene)
+
+
+## Moves the test of the outage one frame on. The scene first fails
+## OUTAGE_RETRIES retries. Then the fake backend listens on the port and
+## sends a time message on the connection.
+func _step_outage() -> void:
+	if _outage_port == 0:
+		_outage_step = "done"
+		return
+	var socket: Variant = _outage_scene.get("_socket")
+	if socket != null and not _outage_sockets.has(socket):
+		_outage_sockets.append(socket)
+	match _outage_step:
+		"retrying":
+			# The first try and OUTAGE_RETRIES retries failed when the next
+			# retry starts.
+			if _outage_sockets.size() < OUTAGE_RETRIES + 2:
+				return
+			_test_outage_writes_one_line()
+			_outage_counter.count = 0
+			_outage_counter.messages = []
+			_outage_backend = FakeBackend.new()
+			_outage_backend.server = TCPServer.new()
+			var err := _outage_backend.server.listen(_outage_port, "127.0.0.1")
+			_expect_equal(err, OK, "the fake backend listens on port %d" % _outage_port)
+			if err != OK:
+				_outage_step = "done"
+				return
+			_outage_step = "opening"
+		"opening":
+			var state := _outage_backend.poll(Time.get_ticks_msec())
+			if state != WebSocketPeer.STATE_OPEN:
+				return
+			var label := _outage_scene.get_node("%BackendLabel") as Label
+			if label.text.is_empty():
+				_outage_backend.peer.send_text('{"type":"time","unix_ms":1796635215000}')
+				return
+			_test_outage_end_writes_one_line()
+			_outage_step = "done"
+
+
+func _stop_outage() -> void:
+	if _outage_counter != null:
+		OS.remove_logger(_outage_counter)
+	# The scene goes at once, so that it writes no line after the summary.
+	if _outage_scene != null:
+		_outage_scene.free()
+		_outage_scene = null
+	if _outage_backend != null:
+		if _outage_backend.peer != null:
+			_outage_backend.peer.close()
+		_outage_backend.server.stop()
+	_outage_step = "done"
+
+
+func _test_outage_writes_one_line() -> void:
+	# A copy, so that a FAIL line of a check does not count.
+	var count := _outage_counter.count
+	var lines := _outage_counter.messages.duplicate()
+	_expect_equal(count, 1, "lines of the app and the engine across %d failed retries %s" % [OUTAGE_RETRIES, lines])
+	var expected := "Lost the connection to the backend ws://127.0.0.1:%d/ws (closed). Trying again until it opens.\n" % _outage_port
+	_expect_equal(lines, [expected], "line of the lost connection")
+
+
+func _test_outage_end_writes_one_line() -> void:
+	# A copy, so that a FAIL line of a check does not count.
+	var count := _outage_counter.count
+	_expect_true(not (_outage_scene.get_node("%Notice") as Control).visible, "notice hidden after the connection opens")
+	var lines := _outage_counter.messages.duplicate()
+	_expect_equal(count, 1, "lines of the app and the engine at the end of the outage %s" % [lines])
+	var expected := "Connected to the backend ws://127.0.0.1:%d/ws again.\n" % _outage_port
+	_expect_equal(lines, [expected], "line of the end of the outage")
+
+
+func _test_outage_line() -> void:
+	var url := "ws://127.0.0.1:18080/ws"
+	var cases := [
+		[false, true, false, "Lost the connection to the backend ws://127.0.0.1:18080/ws (closed). Trying again until it opens.", "at the start before the first open"],
+		[false, true, true, "Lost the connection to the backend ws://127.0.0.1:18080/ws (silent). Trying again until it opens.", "when the open connection is silent"],
+		[true, false, true, "Connected to the backend ws://127.0.0.1:18080/ws again.", "when the notice disappears"],
+		[true, true, false, "", "while the notice shows"],
+		[true, true, true, "", "while the open connection stays silent"],
+		[false, false, true, "", "while the connection works"],
+	]
+	for c in cases:
+		_expect_equal(Connection.outage_line(c[0], c[1], c[2], url), c[3], "outage line %s" % c[4])
 
 
 func _test_format_around_utc_day_boundary() -> void:
