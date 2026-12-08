@@ -5,15 +5,15 @@ name: deploy
 #   deploy/deploy.sh airship <version>
 # where <version> is a tag (v0.0.1) or the full SHA of a commit on main.
 #
-# The artifact "deploy" holds three files:
-#   compose.yaml  the production Compose file, deploy/compose.yaml
-#   images.tar    airship's image, from docker save
-#   images.env    one line <NAME>_IMAGE=<tag> for each image
-#
-# The artifact "screen-godot" holds the native Godot app, screen candidate B,
-# as one Linux x86_64 executable file, airship-screen, from
-# scripts/export-godot.sh. It stays apart from "deploy", whose three files
-# deploy.sh reads, until home-infra decides how it delivers the app.
+# The artifact "deploy" holds four files:
+#   compose.yaml   the production Compose file, deploy/compose.yaml
+#   images.tar     airship's image, from docker save
+#   images.env     one line <NAME>_IMAGE=<tag> for each image
+#   airship-screen the native Godot app, screen candidate B, as one Linux
+#                  x86_64 executable file, from scripts/export-godot.sh
+# deploy.sh reads the first three and unpacks every file into the release
+# directory, so the Godot app and the backend always come in the same
+# version. home-infra starts airship-screen from there; keep the name.
 #
 # Unlike most products, airship joins no external network: it publishes its
 # port on the host's loopback only, and the kiosk on the home server opens it
@@ -23,6 +23,7 @@ name: deploy
 # and GID that the image does not know, as home-infra does, waits for /readyz
 # on the loopback port, and checks that the port is published on loopback only.
 on:
+  pull_request:
   push:
     branches: [main]
     tags: ["v*"]
@@ -124,6 +125,16 @@ jobs:
         run: |
           if [ -n "${COMPOSE:-}" ]; then $COMPOSE logs --no-color || true; fi
 
+      # The script downloads Godot and its export templates, checks their
+      # SHA-256, and exports godot/ with the preset of godot/export_presets.cfg.
+      - name: Export the Godot app
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          scripts/export-godot.sh out/airship-screen
+          file out/airship-screen
+
       - name: Pack the artifact
         shell: bash
         env:
@@ -146,29 +157,3 @@ jobs:
           retention-days: 90
           if-no-files-found: error
 
-  godot:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      # The steps need no git credentials. Keep the token out of .git/config.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # The script downloads Godot and its export templates, checks their
-      # SHA-256, and exports godot/ with the preset of godot/export_presets.cfg.
-      - name: Export the Godot app
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p out
-          scripts/export-godot.sh out/airship-screen
-          file out/airship-screen
-          ls -l out
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: screen-godot
-          path: out/
-          retention-days: 90
-          if-no-files-found: error
