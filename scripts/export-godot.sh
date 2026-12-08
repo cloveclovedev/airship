@@ -17,7 +17,7 @@ release_url="https://github.com/godotengine/godot/releases/download/4.7.2-stable
 editor_zip="Godot_v4.7.2-stable_linux.x86_64.zip"
 editor_zip_sha256="cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4"
 templates_tpz="Godot_v4.7.2-stable_export_templates.tpz"
-templates_tpz_sha256="TODO"
+templates_tpz_sha256="f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011"
 # The directory name of the export templates that Godot 4.7.2 looks for.
 templates_version="4.7.2.stable"
 # The name of the preset in godot/export_presets.cfg.
