@@ -157,6 +157,25 @@ func TestRetryPortInUseTriesNewPortAfterTakenPort(t *testing.T) {
 	}
 }
 
+func TestLogsPortInUseMatchesBindErrorOfPort(t *testing.T) {
+	tests := map[string]struct {
+		log  string
+		want bool
+	}{
+		"bind error of the port":     {"2026/12/08 12:23:43 listen on :50914: listen tcp :50914: bind: address already in use\n", true},
+		"bind error of another port": {"2026/12/08 12:23:43 listen on :50915: listen tcp :50915: bind: address already in use\n", false},
+		"other line with the text":   {"2026/12/08 12:23:43 ping: address already in use\n", false},
+		"other error of the port":    {"2026/12/08 12:23:43 listen on :50914: listen tcp :50914: bind: permission denied\n", false},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			if got := logsPortInUse(tt.log, 50914); got != tt.want {
+				t.Fatalf("logsPortInUse(%q) = %v, want %v", tt.log, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestRetryPortInUseStopsOnOtherError(t *testing.T) {
 	want := errors.New("bad settings")
 	calls := 0
@@ -557,10 +576,10 @@ func startBackendWithSettings(t *testing.T, stopTimeout time.Duration, settings 
 
 		cmd := exec.Command(os.Args[0], "-config", path)
 		cmd.Env = append(os.Environ(), backendEnv+"="+stopTimeout.String())
-		// Keep a copy of the log, to see why the backend stopped. Wait
-		// copies all of the log before it returns.
-		var stderr bytes.Buffer
-		cmd.Stderr = io.MultiWriter(os.Stderr, &stderr)
+		// Keep a copy of the log until the backend is ready, to see why
+		// the backend stopped.
+		stderr := &startLog{}
+		cmd.Stderr = io.MultiWriter(os.Stderr, stderr)
 		if err := cmd.Start(); err != nil {
 			t.Fatalf("start the backend: %v", err)
 		}
@@ -571,7 +590,11 @@ func startBackendWithSettings(t *testing.T, stopTimeout time.Duration, settings 
 		addr = net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
 		process = cmd.Process
 		err := pollReady(addr, exited)
-		if errors.Is(err, errBackendStopped) && strings.Contains(stderr.String(), syscall.EADDRINUSE.Error()) {
+		if err == nil {
+			stderr.stop()
+			return nil
+		}
+		if errors.Is(err, errBackendStopped) && logsPortInUse(stderr.String(), port) {
 			return fmt.Errorf("%v: %w", err, syscall.EADDRINUSE)
 		}
 		return err
@@ -580,6 +603,48 @@ func startBackendWithSettings(t *testing.T, stopTimeout time.Duration, settings 
 		t.Fatal(err)
 	}
 	return addr, process, exited
+}
+
+// logsPortInUse reports whether log holds the error of listen for port with
+// the cause "address already in use".
+func logsPortInUse(log string, port int) bool {
+	prefix := "listen on :" + strconv.Itoa(port) + ": "
+	for _, line := range strings.Split(log, "\n") {
+		if strings.Contains(line, prefix) && strings.HasSuffix(line, syscall.EADDRINUSE.Error()) {
+			return true
+		}
+	}
+	return false
+}
+
+// startLog keeps the log lines that it receives until stop is called.
+type startLog struct {
+	mu      sync.Mutex
+	buf     bytes.Buffer
+	stopped bool
+}
+
+func (l *startLog) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !l.stopped {
+		l.buf.Write(p)
+	}
+	return len(p), nil
+}
+
+// stop drops the kept log, and keeps no more lines.
+func (l *startLog) stop() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.stopped = true
+	l.buf = bytes.Buffer{}
+}
+
+func (l *startLog) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buf.String()
 }
 
 // dialScreen opens a screen connection to the backend at addr.
