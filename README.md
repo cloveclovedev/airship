@@ -85,7 +85,7 @@ Its project name starts with `airship_deploy_check_`, so it runs beside the proj
 Run one check at a time, or set `APP_LOOPBACK_PORT` to another port for each run: two runs use the same host port.
 The script keeps its temporary files in `.deploy-check.*` under the repository, because some Docker runtimes on macOS share only the home directory.
 
-`deploy/compose.yaml` needs these variables. `docker compose config` fails with a message when `APP_LOOPBACK_PORT` is missing.
+`deploy/compose.yaml` needs these variables. `docker compose config` fails with a message that names the variable when `APP_LOOPBACK_PORT`, `APP_UID`, or `APP_GID` is missing.
 
 | Variable | Meaning |
 |---|---|

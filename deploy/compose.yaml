@@ -17,7 +17,8 @@ services:
     image: ${AIRSHIP_IMAGE}
     pull_policy: never
     cgroup_parent: ${WEB_CGROUP_PARENT:-}
-    user: "${APP_UID}:${APP_GID}"
+    # Fail when a variable is missing, so that the backend never runs as root.
+    user: "${APP_UID:?set APP_UID}:${APP_GID:?set APP_GID}"
     ports:
       # Loopback only: the kiosk on the home server opens the screen.
       - "127.0.0.1:${APP_LOOPBACK_PORT:?set APP_LOOPBACK_PORT to the host port on 127.0.0.1}:8080"
