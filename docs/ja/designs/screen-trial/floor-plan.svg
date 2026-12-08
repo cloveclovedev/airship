@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="761" viewBox="0 0 320 761" font-family="sans-serif" font-size="11">
+<rect width="100%" height="100%" fill="#fff"/>
+<rect x="92.8" y="40.0" width="97.6" height="75.2" fill="#eee" stroke="#333" stroke-width="2"/>
+<rect x="40.0" y="115.2" width="52.8" height="37.6" fill="#ddd" stroke="#333" stroke-width="2"/>
+<rect x="40.0" y="152.8" width="52.8" height="68.0" fill="#f3e3c3" stroke="#333" stroke-width="2"/>
+<rect x="40.0" y="220.8" width="52.8" height="37.6" fill="#f3e3c3" stroke="#333" stroke-width="2"/>
+<rect x="40.0" y="258.4" width="60.0" height="89.6" fill="#ddd" stroke="#333" stroke-width="2"/>
+<rect x="92.8" y="115.2" width="75.2" height="232.8" fill="#fafafa" stroke="#333" stroke-width="2"/>
+<rect x="168.0" y="115.2" width="112.0" height="68.0" fill="#dfeaf5" stroke="#333" stroke-width="2"/>
+<rect x="168.0" y="183.2" width="112.0" height="76.8" fill="#dfeaf5" stroke="#333" stroke-width="2"/>
+<rect x="152.0" y="260.0" width="128.0" height="88.0" fill="#cfe0f0" stroke="#333" stroke-width="2"/>
+<rect x="40.0" y="348.0" width="240.0" height="300.8" fill="#fff" stroke="#333" stroke-width="2"/>
+<rect x="40.0" y="648.8" width="240.0" height="72.0" fill="#e8e8e8" stroke="#333" stroke-width="2"/>
+<rect x="168.0" y="55.2" width="22.4" height="52.8" fill="#c9b38f" stroke="#333" stroke-width="1"/>
+<text x="179.2" y="85.6" text-anchor="middle" font-size="9">Shoe box</text>
+<rect x="168.0" y="183.2" width="48.0" height="44.8" fill="#bbb" stroke="#333" stroke-width="1"/>
+<text x="192.0" y="209.6" text-anchor="middle" font-size="9">Washer</text>
+<rect x="236.0" y="183.2" width="44.0" height="52.8" fill="#9cc" stroke="#333" stroke-width="1"/>
+<text x="258.0" y="213.6" text-anchor="middle" font-size="9">Basin</text>
+<rect x="152.0" y="292.0" width="128.0" height="56.0" fill="#9bd" stroke="#333" stroke-width="1"/>
+<text x="216.0" y="324.0" text-anchor="middle" font-size="9">Tub</text>
+<rect x="40.0" y="348.0" width="99.2" height="104.8" fill="#fde9c9" stroke="#333" stroke-width="1"/>
+<text x="89.6" y="404.4" text-anchor="middle" font-size="9">Dog space</text>
+<rect x="40.0" y="452.8" width="106.4" height="196.0" fill="#dbe7fb" stroke="#333" stroke-width="1"/>
+<text x="93.2" y="554.8" text-anchor="middle" font-size="9">Bed</text>
+<rect x="182.4" y="374.4" width="28.0" height="42.4" fill="#f8dfbf" stroke="#333" stroke-width="1"/>
+<text x="196.4" y="399.6" text-anchor="middle" font-size="9">Desk S</text>
+<rect x="217.6" y="348.0" width="62.4" height="68.8" fill="#ccc" stroke="#333" stroke-width="1"/>
+<text x="248.8" y="386.4" text-anchor="middle" font-size="9">Sofa</text>
+<rect x="217.6" y="416.8" width="62.4" height="64.0" fill="#ccc" stroke="#333" stroke-width="1"/>
+<text x="248.8" y="452.8" text-anchor="middle" font-size="9">Ottoman</text>
+<rect x="171.2" y="543.2" width="106.4" height="59.2" fill="#f8dfbf" stroke="#333" stroke-width="1"/>
+<text x="224.4" y="576.8" text-anchor="middle" font-size="9">Desk</text>
+<rect x="191.2" y="604.8" width="88.8" height="44.0" fill="#bbb" stroke="#333" stroke-width="1"/>
+<text x="235.6" y="630.8" text-anchor="middle" font-size="9">PS</text>
+<circle cx="222.4" cy="517.6" r="31.2" fill="#fff" stroke="#333"/><text x="222.4" y="521.6" text-anchor="middle">Chair</text>
+<rect x="195.2" y="587.2" width="53.6" height="9.6" fill="#333"/>
+<circle cx="224.0" cy="156.0" r="7" fill="#fc3" stroke="#a80"/>
+<circle cx="257.6" cy="224.0" r="7" fill="#fc3" stroke="#a80"/>
+<line x1="280.0" y1="448.0" x2="280.0" y2="504.0" stroke="#39f" stroke-width="6"/>
+<line x1="40" y1="648.8" x2="280.0" y2="648.8" stroke="#39f" stroke-width="6"/>
+<text x="314" y="753" text-anchor="end">viewer: lower right</text>
+<line x1="116.0" y1="40.0" x2="164.0" y2="40.0" stroke="#e33" stroke-width="5"/>
+<line x1="168.0" y1="128.0" x2="168.0" y2="168.0" stroke="#e33" stroke-width="5"/>
+<line x1="168.0" y1="196.0" x2="168.0" y2="244.0" stroke="#e33" stroke-width="5"/>
+<line x1="200.0" y1="260.0" x2="248.0" y2="260.0" stroke="#e33" stroke-width="5"/>
+<line x1="104.0" y1="348.0" x2="152.0" y2="348.0" stroke="#e33" stroke-width="5"/>
+<text x="6" y="753">red: door, blue: window, yellow: Matter light</text>
+<text x="95.8" y="52.0" font-weight="bold" paint-order="stroke" stroke="#fff" stroke-width="3">Entrance</text>
+<text x="43.0" y="127.2" font-weight="bold" paint-order="stroke" stroke="#fff" stroke-width="3">Storage</text>
+<text x="43.0" y="164.8" font-weight="bold" paint-order="stroke" stroke="#fff" stroke-width="3">Kitchen</text>
+<text x="43.0" y="232.8" font-weight="bold" paint-order="stroke" stroke="#fff" stroke-width="3">Fridge</text>
+<text x="43.0" y="270.4" font-weight="bold" paint-order="stroke" stroke="#fff" stroke-width="3">Closet</text>
+<text x="95.8" y="127.2" font-weight="bold" paint-order="stroke" stroke="#fff" stroke-width="3">Hall</text>
+<text x="171.0" y="127.2" font-weight="bold" paint-order="stroke" stroke="#fff" stroke-width="3">Toilet</text>
+<text x="171.0" y="195.2" font-weight="bold" paint-order="stroke" stroke="#fff" stroke-width="3">Washroom</text>
+<text x="155.0" y="272.0" font-weight="bold" paint-order="stroke" stroke="#fff" stroke-width="3">Bath 1.6x1.1</text>
+<text x="43.0" y="360.0" font-weight="bold" paint-order="stroke" stroke="#fff" stroke-width="3">Room 7.0 jo</text>
+<text x="43.0" y="660.8" font-weight="bold" paint-order="stroke" stroke="#fff" stroke-width="3">Balcony</text>
+</svg>
