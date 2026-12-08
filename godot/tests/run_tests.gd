@@ -38,6 +38,8 @@ func _initialize() -> void:
 	_test_time_message_sets_backend_line()
 	_test_other_messages_keep_backend_line()
 	_test_notice_visible_unless_open()
+	_test_notice_visible_when_open_and_silent()
+	_test_notice_follows_packets_over_time()
 	# The scene gets _ready only after the tree starts, so the main scene is
 	# checked in the first frame.
 	var packed := load("res://main.tscn") as PackedScene
@@ -196,17 +198,57 @@ func _test_other_messages_keep_backend_line() -> void:
 
 
 func _test_notice_visible_unless_open() -> void:
-	var cases := [
-		[WebSocketPeer.STATE_CONNECTING, true],
-		[WebSocketPeer.STATE_OPEN, false],
-		[WebSocketPeer.STATE_CLOSING, true],
-		[WebSocketPeer.STATE_CLOSED, true],
-	]
-	for c in cases:
-		_expect_equal(Connection.notice_visible(c[0]), c[1], "notice visible in state %d" % c[0])
+	# Every state other than open shows the notice at any age.
+	var states := [WebSocketPeer.STATE_CONNECTING, WebSocketPeer.STATE_CLOSING, WebSocketPeer.STATE_CLOSED]
+	var ages := [0.0, 0.5, 4.999, 5.0, 60.0]
+	for state in states:
+		for age in ages:
+			_expect_equal(Connection.notice_visible(state, age), true, "notice visible in state %d at %s seconds" % [state, age])
 	# A peer that never connected is closed, so the notice shows before the
 	# first connection too.
-	_expect_true(Connection.notice_visible(WebSocketPeer.new().get_ready_state()), "notice visible before the first connection")
+	_expect_true(Connection.notice_visible(WebSocketPeer.new().get_ready_state(), 0.0), "notice visible before the first connection")
+
+
+func _test_notice_visible_when_open_and_silent() -> void:
+	_expect_equal(Connection.STALE_SECONDS, 5.0, "seconds of silence before the notice")
+	var cases := [
+		[0.0, false],
+		[1.0, false],
+		[4.999, false],
+		[5.0, true],
+		[5.001, true],
+		[60.0, true],
+	]
+	for c in cases:
+		_expect_equal(Connection.notice_visible(WebSocketPeer.STATE_OPEN, c[0]), c[1], "notice visible in state open at %s seconds" % c[0])
+
+
+func _test_notice_follows_packets_over_time() -> void:
+	# Each step is one frame: the tick, the state, and the packets of the
+	# frame, then whether the notice shows. The ticks are fake.
+	var open := WebSocketPeer.STATE_OPEN
+	var closed := WebSocketPeer.STATE_CLOSED
+	var steps := [
+		[0, WebSocketPeer.STATE_CONNECTING, 0, true, "before the open"],
+		[100000, open, 0, false, "right after the open, long after the start"],
+		[104999, open, 0, false, "4.999 seconds after the open"],
+		[105000, open, 0, true, "5 seconds after the open with no packet"],
+		[107000, open, 1, false, "at the next packet"],
+		[111999, open, 0, false, "4.999 seconds after the packet"],
+		[112000, open, 0, true, "5 seconds after the packet"],
+		[113000, closed, 0, true, "after the close"],
+		[200000, open, 0, false, "right after the next open"],
+		[200500, open, 3, false, "at three packets in one frame"],
+		[205499, open, 0, false, "4.999 seconds after the three packets"],
+	]
+	var last_msec := 0
+	var was_open := false
+	for step in steps:
+		var is_open: bool = step[1] == open
+		last_msec = Connection.next_last_packet_msec(last_msec, was_open, is_open, step[2], step[0])
+		was_open = is_open
+		var visible := Connection.notice_visible(step[1], Connection.seconds_since(last_msec, step[0]))
+		_expect_equal(visible, step[3], "notice visible %s" % step[4])
 
 
 func _test_main_scene_shows_notice_before_connection() -> void:

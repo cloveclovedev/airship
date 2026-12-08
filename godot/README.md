@@ -2,7 +2,7 @@
 
 This Godot project is candidate B (native Godot app) of the screen trial.
 It shows the date and the time in `Asia/Tokyo` on a portrait WQHD screen (1440×2560).
-It connects to the backend with a WebSocket and shows a notice while the connection is not open.
+It connects to the backend with a WebSocket and shows a notice while the connection is not open or the backend is silent.
 It needs Godot 4.7.2 as the command `godot`. It uses no add-on.
 
 Run every command from the root of the repository.
@@ -31,6 +31,9 @@ godot --path godot -- --backend=ws://127.0.0.1:18080/ws
 ```
 
 While the connection is not open, a band at the top shows `接続が切れています`.
+The band also shows while the open connection brings no packet for 5 seconds (`STALE_SECONDS`), for example under `docker pause`.
+The app counts this time from the last packet of any kind, or from the open, with the monotonic clock `Time.get_ticks_msec()`.
+The connection stays open while the backend is silent, and the next packet hides the band.
 The app connects again every 2 seconds.
 An empty `--backend=` keeps the default.
 An invalid address, for example one that does not start with `ws://` or `wss://`, logs one error, and the app keeps the notice with no retry.
@@ -86,6 +89,6 @@ The frames are `/tmp/airship-godot/clock00000000.png` and the next ones, each 14
 | `project.godot` | Godot 4.7.2, the Forward+ renderer, a viewport of 1440×2560 |
 | `main.tscn`, `main.gd` | The main scene. It renders the clock again just after each second starts, and keeps the connection to the backend |
 | `clock.gd` | Functions that format Unix seconds as the date and the time in `Asia/Tokyo` |
-| `connection.gd` | Functions with no node: the address from `--backend`, the rule of the notice, and the handling of a message |
+| `connection.gd` | Functions with no node: the address from `--backend`, the rule of the notice with the tick of the last packet, and the handling of a message |
 | `tests/run_tests.gd` | The tests, a `SceneTree` script |
 | `fonts/NotoSansJP-Regular.otf` | Noto Sans JP Regular, under the SIL Open Font License 1.1 (`fonts/OFL.txt`) |
