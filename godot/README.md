@@ -40,10 +40,25 @@ The clock counts with the clock of the system in every state.
 ## Run the tests
 
 ```sh
+scripts/test-godot.sh
+```
+
+The script imports the project, then runs `res://tests/run_tests.gd`.
+It uses the Godot binary that the environment variable `GODOT` names; the default is `godot`.
+It ends with status 0 when every test passes.
+It ends with status 1 in each of these cases:
+
+- A test fails.
+- A script cannot be loaded. Godot itself ends with status 0 in this case, so the script reads the output.
+- The tests run no check.
+- The Godot binary is absent.
+
+The script runs this command after the import:
+
+```sh
 godot --headless --path godot --script res://tests/run_tests.gd
 ```
 
-The run ends with status 0 when every test passes, and with status 1 when a test fails.
 The tests format the time with a fixed offset of UTC+9, so they also pass with another `TZ`, for example `TZ=America/New_York`.
 
 ## Take a screenshot

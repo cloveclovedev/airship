@@ -3,6 +3,20 @@
 airship is a dashboard that shows the state of each product of the owner and calls their operations.
 The documents are in Japanese under [`docs/ja/`](docs/ja/index.md).
 
+## Run the tests of the screens
+
+Each screen candidate has one test command.
+Each command takes no argument, needs no secret, and runs from any directory.
+
+| Command | Screen candidate | Needs |
+|---|---|---|
+| `scripts/test-kiosk.sh` | A, the kiosk browser: every `internal/kiosk/test/*.test.mjs` file with `node --test` | Node.js as the command `node` |
+| `scripts/test-godot.sh` | B, the native Godot app: the import of `godot/`, then `res://tests/run_tests.gd` | Godot 4.7.2 as the command that `GODOT` names, `godot` by default |
+
+Each command ends with status 0 when every test passes.
+It ends with status 1 when a test fails, when a script cannot be loaded, when it finds no test, or when its tool is absent.
+See [`godot/README.md`](godot/README.md) for the Godot project.
+
 ## Run the backend locally
 
 You need Docker with Docker Compose, git, and curl. No secret and no `.env` file is needed.
