@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="420" viewBox="0 0 900 420" font-family="Helvetica, Arial, sans-serif" font-size="15">
+  <defs>
+    <marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+    <marker id="r" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c62828"/></marker>
+  </defs>
+  <rect width="900" height="420" fill="#ffffff"/>
+  <text x="225" y="30" text-anchor="middle" font-size="18" font-weight="bold">Before</text>
+  <text x="675" y="30" text-anchor="middle" font-size="18" font-weight="bold">After</text>
+  <line x1="450" y1="15" x2="450" y2="405" stroke="#bbb" stroke-dasharray="6,4"/>
+
+  <!-- Before -->
+  <rect x="125" y="55" width="200" height="44" rx="6" fill="#eef" stroke="#333"/>
+  <text x="225" y="82" text-anchor="middle">Each frame: poll()</text>
+  <line x1="225" y1="99" x2="225" y2="135" stroke="#333" marker-end="url(#a)"/>
+  <polygon points="225,137 315,177 225,217 135,177" fill="#fff" stroke="#333"/>
+  <text x="225" y="182" text-anchor="middle">WebSocket open?</text>
+  <line x1="135" y1="177" x2="85" y2="177" stroke="#333"/>
+  <line x1="85" y1="177" x2="85" y2="285" stroke="#333" marker-end="url(#a)"/>
+  <text x="95" y="167" text-anchor="end">no</text>
+  <rect x="20" y="287" width="130" height="44" rx="6" fill="#fdd" stroke="#333"/>
+  <text x="85" y="314" text-anchor="middle">Show notice</text>
+  <line x1="315" y1="177" x2="365" y2="177" stroke="#333"/>
+  <line x1="365" y1="177" x2="365" y2="285" stroke="#333" marker-end="url(#a)"/>
+  <text x="355" y="167" text-anchor="start">yes</text>
+  <rect x="300" y="287" width="130" height="44" rx="6" fill="#efe" stroke="#333"/>
+  <text x="365" y="314" text-anchor="middle">Hide notice</text>
+  <text x="225" y="380" text-anchor="middle" fill="#555">Paused backend: TCP stays open,</text>
+  <text x="225" y="400" text-anchor="middle" fill="#555">so the notice stays hidden</text>
+
+  <!-- After -->
+  <rect x="575" y="55" width="200" height="44" rx="6" fill="#eef" stroke="#333"/>
+  <text x="675" y="75" text-anchor="middle">Each frame: poll(),</text>
+  <text x="675" y="93" text-anchor="middle">read packets</text>
+  <line x1="675" y1="99" x2="675" y2="135" stroke="#333" marker-end="url(#a)"/>
+  <polygon points="675,137 765,177 675,217 585,177" fill="#fff" stroke="#333"/>
+  <text x="675" y="182" text-anchor="middle">WebSocket open?</text>
+  <line x1="585" y1="177" x2="530" y2="177" stroke="#333"/>
+  <line x1="530" y1="177" x2="530" y2="285" stroke="#333" marker-end="url(#a)"/>
+  <text x="545" y="167" text-anchor="end">no</text>
+  <rect x="465" y="287" width="130" height="44" rx="6" fill="#fdd" stroke="#333"/>
+  <text x="530" y="314" text-anchor="middle">Show notice</text>
+  <line x1="765" y1="177" x2="810" y2="177" stroke="#c62828" stroke-width="2"/>
+  <line x1="810" y1="177" x2="810" y2="213" stroke="#c62828" stroke-width="2" marker-end="url(#r)"/>
+  <text x="775" y="167" text-anchor="start">yes</text>
+  <polygon points="810,215 885,250 810,285 735,250" fill="#fff" stroke="#c62828" stroke-width="2"/>
+  <text x="810" y="246" text-anchor="middle" fill="#c62828">no packet</text>
+  <text x="810" y="263" text-anchor="middle" fill="#c62828">for 5 s?</text>
+  <line x1="735" y1="250" x2="530" y2="250" stroke="#c62828" stroke-width="2" marker-end="url(#r)"/>
+  <text x="660" y="243" text-anchor="middle" fill="#c62828">yes</text>
+  <line x1="810" y1="285" x2="810" y2="335" stroke="#c62828" stroke-width="2" marker-end="url(#r)"/>
+  <text x="820" y="312" text-anchor="start" fill="#c62828">no</text>
+  <rect x="745" y="337" width="130" height="44" rx="6" fill="#efe" stroke="#333"/>
+  <text x="810" y="364" text-anchor="middle">Hide notice</text>
+  <text x="620" y="380" text-anchor="middle" fill="#555">Time since the last packet</text>
+  <text x="620" y="400" text-anchor="middle" fill="#555">or the open, Time.get_ticks_msec()</text>
+</svg>
