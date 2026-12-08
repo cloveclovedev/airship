@@ -338,6 +338,10 @@ func _step_outage() -> void:
 				_outage_backend.peer.send_text('{"type":"time","unix_ms":1796635215000}')
 				return
 			_test_outage_end_writes_one_line()
+			# After the check of the lines, so that a FAIL line here does not
+			# count as a line of the app. 1796635215000 is
+			# 2026-12-07T09:20:15Z, 18:20:15 in Asia/Tokyo.
+			_expect_equal(label.text, "backend 18:20:15 Godot", "backend label of the scene after a time message")
 			_outage_step = "done"
 
 
