@@ -17,6 +17,14 @@ Each command ends with status 0 when every test passes.
 It ends with status 1 when a test fails, when a script cannot be loaded, when it finds no test, or when its tool is absent.
 See [`godot/README.md`](godot/README.md) for the Godot project.
 
+## Build the Linux binary of the Godot app
+
+`scripts/export-godot.sh <output path>` writes screen candidate B as one executable file for Linux x86_64.
+It downloads Godot 4.7.2 and its export templates, checks each file by SHA-256, and exports with the preset of `godot/export_presets.cfg`.
+It runs only on Linux x86_64, with no GPU and no secret.
+The environment variable `AIRSHIP_GODOT_DIR` keeps the downloads for the next run.
+See "Export the Linux binary" in [`godot/README.md`](godot/README.md).
+
 ## Run the backend locally
 
 You need Docker with Docker Compose, git, and curl. No secret and no `.env` file is needed.
