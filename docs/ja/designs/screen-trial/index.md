@@ -34,7 +34,7 @@ v0.1の時計を、kioskブラウザ（候補A）とGodotのネイティブア�
 | 項目 | 値 |
 |---|---|
 | 日付 | 2026-12-08 |
-| コミット | `df87857`。このコミットのあと、`internal/kiosk`、`godot/`、`scripts/`は変わっていない |
+| コミット | `df87857` |
 | 測った数字 | 「作りやすさ」の行数、「CIで要る手順」の試験の数 |
 
 ## 比べた結果
@@ -94,10 +94,11 @@ scripts/measure-idle.sh "godot --path godot" 600
 - Aのパターンは`--user-data-dir`のディレクトリで、そのChromeのすべてのプロセスに当たる。
 - 測定は、どちらの候補も起動の約30秒後に始めた。
 - 測定の間、開発機ではほかのプロセスも動いていた。ロードアベレージ（1分）は、測定の前に2.08、後に1.79だった。
+- このページの測った値（時間、CPU、メモリ、行数、試験の数）は、画面の大きさが1440×2560のときに測った。そのあと[#105](https://github.com/cloveclovedev/airship/issues/105)で、Bのビューポートを1600×2560にした。値は測り直していない。
 
 ## 画面の写真
 
-どの写真も1440×2560である。撮り方は、写真を加えたPull Request（Aは[#50](https://github.com/cloveclovedev/airship/pull/50)と[#52](https://github.com/cloveclovedev/airship/pull/52)、Bは[#53](https://github.com/cloveclovedev/airship/pull/53)と[#55](https://github.com/cloveclovedev/airship/pull/55)）にある。
+Aの写真は1440×2560、Bの写真は1600×2560である。撮り方は、写真を加えたPull Request（Aは[#50](https://github.com/cloveclovedev/airship/pull/50)と[#52](https://github.com/cloveclovedev/airship/pull/52)、Bは[#53](https://github.com/cloveclovedev/airship/pull/53)と[#55](https://github.com/cloveclovedev/airship/pull/55)）にある。Bの写真は、[#105](https://github.com/cloveclovedev/airship/issues/105)で同じ撮り方のまま1600×2560で撮り直した。
 
 | 候補 | 時計 | 接続が切れたとき |
 |---|---|---|
@@ -126,7 +127,7 @@ scripts/measure-idle.sh "godot --path godot" 600
 | 自動起動と再起動 | ホームサーバを再起動し、手で何もせずに画面が出るかを見る。画面のプロセスを止め、起動し直すかを見る |  |  |
 | GPUと画面 | 画面のプロセスがホームサーバのGPUで描くかを確かめる。BはVulkanで動くかも確かめる（描画方式はForward+）。画面がWaylandとXのどちらで動くかを書き、ちらつきや描き残しがないかを見る |  |  |
 | 長く動かしたとき | 何日も動かし続け、メモリ、CPU、GPUの使い方と消費電力を見る。CPUとメモリは`scripts/measure-idle.sh <パターン> 600`で測る。パターンは、Aはkioskのブラウザの`--user-data-dir`のディレクトリ、Bは書き出した実行ファイルのパスである。スクリプトは平均と最大だけを出すので、決まった時刻（起動の直後と、そのあと1日ごと）に測り、平均を比べてメモリが増え続けないかを見る。時計が遅れないかも見る。GPUの使い方と消費電力は、測る道具と一緒に書く |  |  |
-| `AIR-DISPLAY-001`（縦置きの1600×2560）の`demo` | ホームサーバの起動のしかたで、モバイルディスプレイに出す。1440×2560の端が切れず、スクロールバーとウィンドウの枠が出ないかを見る |  |  |
+| `AIR-DISPLAY-001`（縦置きの1600×2560）の`demo` | ホームサーバの起動のしかたで、モバイルディスプレイに出す。1600×2560の端が切れず、スクロールバーとウィンドウの枠が出ないかを見る |  |  |
 | `AIR-DISPLAY-002`（時計）の`demo` | モバイルディスプレイに出し、分が変わるのに合わせて表示が変わるかを見る |  |  |
 | `AIR-DISPLAY-003`（止まったと分かる）の`demo` | 2つのやり方で確かめる。1. バックエンドを止めると帯が出て、起動し直すと消えるか。2. `docker pause`でバックエンドを止めると5秒ほどで帯が出て、`docker unpause`で消えるか。Bは、途絶ごとにログが2行かも見る。起動のたびにも2行（`unreachable (closed)`と`reachable`）が出るので、途絶と数えない |  |  |
 | `AIR-DISPLAY-004`（止まったら知らせる）の`demo` | 画面を止め、Discordに知らせが届くかを見る。ping keyは、このページに書かない |  |  |
