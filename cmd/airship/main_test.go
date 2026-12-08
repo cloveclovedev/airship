@@ -967,6 +967,9 @@ func (p *pingBackend) sendAlive(t *testing.T, conn *websocket.Conn) {
 	}
 	select {
 	case <-p.recorded:
+		if !p.tracker.Alive() {
+			t.Fatal("the tracker does not answer alive after the alive report")
+		}
 	case <-ctx.Done():
 		t.Fatal("the backend did not record the alive report")
 	}

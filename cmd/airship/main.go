@@ -56,8 +56,9 @@ type backend struct {
 	heartbeat config.Heartbeat
 	// tracker records the alive reports of the screens.
 	tracker *heartbeat.Tracker
-	// recorder receives the alive reports of the screen handler. It passes
-	// each report to tracker.
+	// recorder receives the alive reports of the screen handler. It must
+	// pass each report to tracker, so that the ping loop sees it.
+	// newBackend sets it to tracker.
 	recorder screen.AliveRecorder
 	// newTicker returns a ticker that ticks at each interval d.
 	newTicker func(d time.Duration) screen.Ticker
