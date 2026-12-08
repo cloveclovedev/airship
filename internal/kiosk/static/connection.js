@@ -23,7 +23,8 @@ const retryDelay = 2000;
 const staleDelay = 5000;
 
 // maxTimerDelay is the greatest delay in milliseconds of setInterval. A
-// greater delay runs the callback at once and at each millisecond.
+// greater delay overflows, so the timer fires almost at once and again
+// without a pause.
 const maxTimerDelay = 2147483647;
 
 // aliveMessage is the message that tells the backend that the page is alive.

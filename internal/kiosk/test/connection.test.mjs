@@ -243,7 +243,7 @@ test("after a hello message, the page sends one alive message at each interval u
   assert.deepEqual(sockets[1].sent, []);
 });
 
-test("an open WebSocket with no hello message sends no alive message", (t) => {
+test("hello messages with no valid interval start no alive message", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: 0 });
   const env = fakeEnv();
   connect(env);
