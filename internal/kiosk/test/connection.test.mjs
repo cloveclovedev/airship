@@ -160,6 +160,9 @@ test("a close shows the notice and connects again 2 seconds later", (t) => {
   const env = fakeEnv();
   connect(env);
   sockets[0].open();
+  // The close at 500 ms puts the checks of the old WebSocket (1000, 2000,
+  // 3000 ms) between the checks of the new one (3500, 4500 ms).
+  t.mock.timers.tick(500);
   sockets[0].close();
   assert.equal(env.notice.hidden, false);
   t.mock.timers.tick(1999);
@@ -167,5 +170,10 @@ test("a close shows the notice and connects again 2 seconds later", (t) => {
   t.mock.timers.tick(1);
   assert.equal(sockets.length, 2);
   sockets[1].open();
+  assert.equal(env.notice.hidden, true);
+  // A check of the closed WebSocket would show the notice again at 3000 ms.
+  t.mock.timers.tick(500);
+  assert.equal(env.notice.hidden, true);
+  t.mock.timers.tick(1000);
   assert.equal(env.notice.hidden, true);
 });
