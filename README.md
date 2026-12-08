@@ -71,11 +71,12 @@ scripts/deploy-check.sh
 You need Docker with Docker Compose and curl. The script takes no argument and needs no secret.
 The script runs these steps:
 
-1. Build the image from `Dockerfile`.
-2. Start `deploy/compose.yaml` with made-up values: UID and GID `54321`, which the image does not know, a made-up ping key file, and the host port `18080` on `127.0.0.1`.
-3. Wait until `http://127.0.0.1:18080/readyz` succeeds.
-4. Check that the container runs as `54321:54321`.
-5. Remove the Compose project, the image, and the temporary files.
+1. Check that `docker compose config` fails when `APP_LOOPBACK_PORT`, `APP_UID`, or `APP_GID` is empty.
+2. Build the image from `Dockerfile`.
+3. Start `deploy/compose.yaml` with made-up values: UID and GID `54321`, which the image does not know, a made-up ping key file, and the host port `18080` on `127.0.0.1`.
+4. Wait until `http://127.0.0.1:18080/readyz` succeeds.
+5. Check that the container runs as `54321:54321`.
+6. Remove the Compose project, the image, and the temporary files.
 
 Set `APP_LOOPBACK_PORT` to use another host port, for example `APP_LOOPBACK_PORT=28080 scripts/deploy-check.sh`.
 The script ends with status 0 when `/readyz` succeeds.

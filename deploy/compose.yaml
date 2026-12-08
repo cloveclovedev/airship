@@ -17,7 +17,7 @@ services:
     image: ${AIRSHIP_IMAGE}
     pull_policy: never
     cgroup_parent: ${WEB_CGROUP_PARENT:-}
-    # Fail when a variable is missing, so that the backend never runs as root.
+    # Fail when a variable is missing or empty. An empty user makes the backend run as root.
     user: "${APP_UID:?set APP_UID}:${APP_GID:?set APP_GID}"
     ports:
       # Loopback only: the kiosk on the home server opens the screen.

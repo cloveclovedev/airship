@@ -33,8 +33,16 @@ gid=54321
 tmp="$(mktemp -d "$root/.deploy-check.XXXXXX")"
 
 compose() {
+  compose_with "AIRSHIP_IMAGE=$image" "$@"
+}
+
+# compose_with runs docker compose like compose, with the variable that its
+# first argument (NAME=value) sets. The variable replaces the made-up value.
+compose_with() {
+  setting="$1"
+  shift
   AIRSHIP_IMAGE="$image" APP_LOOPBACK_PORT="$port" APP_UID="$uid" APP_GID="$gid" APP_SECRETS_DIR="$tmp" \
-    docker compose --file "$root/deploy/compose.yaml" --project-name "$project" "$@"
+    env "$setting" docker compose --file "$root/deploy/compose.yaml" --project-name "$project" "$@"
 }
 
 # cleanup removes the Compose project, the image, and the temporary files,
@@ -60,6 +68,19 @@ fail() {
 printf '%s\n' "made-up-ping-key" >"$tmp/healthchecks_ping_key"
 # The backend runs as a UID that does not own the file, so everyone may read it.
 chmod 0644 "$tmp/healthchecks_ping_key"
+
+# Check that the file fails when a required variable is empty, so that no
+# guard of deploy/compose.yaml is lost. An empty APP_UID or APP_GID would make
+# the backend run as root.
+for name in APP_LOOPBACK_PORT APP_UID APP_GID; do
+  if output="$(compose_with "$name=" config --quiet 2>&1)"; then
+    fail "deploy/compose.yaml accepts an empty $name"
+  fi
+  case "$output" in
+  *"$name"*) ;;
+  *) fail "the error for an empty $name does not name the variable: $output" ;;
+  esac
+done
 
 docker build --tag "$image" "$root" || fail "the build of the image failed"
 compose up --detach || fail "the project $project did not start"
