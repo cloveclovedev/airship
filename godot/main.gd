@@ -6,9 +6,11 @@ extends Control
 ## backend time of the last "time" message. Sends an "alive" message at the
 ## interval of the last "hello" message while the connection is open.
 ## Writes one line when the notice appears and one line when it disappears.
+## Hides the mouse cursor while the mouse does not move, by Pointer.
 
 const Clock = preload("res://clock.gd")
 const Connection = preload("res://connection.gd")
+const Pointer = preload("res://pointer.gd")
 
 @onready var _time_label: Label = %TimeLabel
 @onready var _date_label: Label = %DateLabel
@@ -37,9 +39,17 @@ var _alive_interval_ms := 0
 var _next_alive_msec := -1
 ## Whether the notice showed in the frame before.
 var _notice_was_visible := false
+## The mouse mode that the scene gave Input last. The headless display server
+## keeps no mouse mode, so a test reads this value. It starts at the mode of
+## the engine at the start, and _ready applies the rule.
+var pointer_mode := Input.MOUSE_MODE_VISIBLE
+## The engine tick in milliseconds of the last mouse motion, or
+## Pointer.NO_MOTION_MSEC before any mouse motion.
+var _last_motion_msec := Pointer.NO_MOTION_MSEC
 
 
 func _ready() -> void:
+	_apply_pointer(Time.get_ticks_msec())
 	_timer.timeout.connect(_tick)
 	_tick()
 	_retry_timer.timeout.connect(_connect)
@@ -79,6 +89,32 @@ func _process(_delta: float) -> void:
 	_notice_was_visible = _notice.visible
 	if state == WebSocketPeer.STATE_CLOSED and not _invalid_url and _retry_timer.is_stopped():
 		_retry_timer.start(retry_seconds)
+	_apply_pointer(now_msec)
+
+
+func _input(event: InputEvent) -> void:
+	var motion := event as InputEventMouseMotion
+	if motion == null:
+		return
+	# The engine and the OS can send a motion event with no move, for example
+	# when the cursor shape changes. Such an event has no relative motion, and
+	# it does not count.
+	if motion.relative == Vector2.ZERO:
+		return
+	# The scene shows the mouse cursor at once, not in the next frame. The
+	# event goes on to the other nodes.
+	_last_motion_msec = Time.get_ticks_msec()
+	_apply_pointer(_last_motion_msec)
+
+
+## Gives Input the mouse mode of Pointer.pointer_visible, only when the mode
+## changes.
+func _apply_pointer(now_msec: int) -> void:
+	var mode := Input.MOUSE_MODE_VISIBLE if Pointer.pointer_visible(_last_motion_msec, now_msec) else Input.MOUSE_MODE_HIDDEN
+	if mode == pointer_mode:
+		return
+	pointer_mode = mode
+	Input.mouse_mode = mode
 
 
 func _poll_socket() -> void:

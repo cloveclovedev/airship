@@ -1,6 +1,6 @@
 extends SceneTree
 
-## Runs the tests of the clock and the connection. Run it with:
+## Runs the tests of the clock, the connection, and the pointer. Run it with:
 ##   scripts/test-godot.sh
 ## The run ends with status 0 when every test passes, and 1 otherwise.
 ## Godot itself ends with status 0 when this script cannot be loaded, so
@@ -8,6 +8,7 @@ extends SceneTree
 
 const Clock = preload("res://clock.gd")
 const Connection = preload("res://connection.gd")
+const Pointer = preload("res://pointer.gd")
 
 
 ## Counts the errors and the warnings that the engine logs, so that a test
@@ -157,6 +158,7 @@ func _initialize() -> void:
 	_test_alive_interval_from_hello()
 	_test_alive_interval_ignores_other_messages()
 	_test_outage_line()
+	_test_pointer_visible_over_time()
 	# The scene gets _ready only after the tree starts, so the main scene is
 	# checked in the first frame.
 	var packed := load("res://main.tscn") as PackedScene
@@ -185,6 +187,7 @@ func _process(_delta: float) -> bool:
 	# The tree calls this function before _process of the nodes, so the
 	# nodes have run _process once only in the second frame.
 	if _scene != null and _frames < 2:
+		_test_main_scene_hides_pointer_in_ready()
 		return false
 	if _scene != null and _frames == 2:
 		_test_main_scene_shows_current_time()
@@ -192,8 +195,13 @@ func _process(_delta: float) -> bool:
 		_test_main_scene_renders_again_each_second()
 		_test_main_scene_shows_notice_before_connection()
 		_test_main_scene_stops_retry_on_invalid_url()
-		_scene.queue_free()
+		_test_main_scene_shows_pointer_on_motion()
 		_invalid_scene.queue_free()
+	# The scene hides the pointer in its _process, so the check of the hiding
+	# again waits for the frame after the motion.
+	if _scene != null and _frames == 3:
+		_test_main_scene_hides_pointer_after_idle()
+		_scene.queue_free()
 	if _alive_scene != null and _backend_step != "done":
 		if Time.get_ticks_msec() - _backend_start_msec < FAKE_BACKEND_TIMEOUT_MS:
 			_step_fake_backend()
@@ -586,6 +594,52 @@ func _test_main_scene_stops_retry_on_invalid_url() -> void:
 	var retry := _invalid_scene.get_node("%RetryTimer") as Timer
 	_expect_true(retry.is_stopped(), "no retry after an invalid address")
 	_expect_true((_invalid_scene.get_node("%Notice") as Control).visible, "notice visible after an invalid address")
+
+
+func _test_pointer_visible_over_time() -> void:
+	_expect_equal(Pointer.IDLE_SECONDS, 3.0, "seconds with no motion before the pointer hides")
+	# Each case: the tick of the last motion, the tick now, whether the
+	# pointer shows. The ticks are fake.
+	var none := Pointer.NO_MOTION_MSEC
+	var cases := [
+		[none, 0, false, "at the start"],
+		[none, 100000, false, "long after the start with no motion"],
+		[100000, 100000, true, "right after a motion"],
+		[100000, 102999, true, "2999 ms after a motion"],
+		[100000, 103000, false, "3000 ms after a motion"],
+		[100000, 160000, false, "60 seconds after a motion"],
+		[0, 0, true, "right after a motion at tick 0"],
+	]
+	for c in cases:
+		_expect_equal(Pointer.pointer_visible(c[0], c[1]), c[2], "pointer visible %s" % c[3])
+
+
+func _test_main_scene_hides_pointer_in_ready() -> void:
+	# The headless display server has no pointer and keeps no mouse mode, so
+	# the test reads the mode that the scene gave Input. The mode starts
+	# visible, and the scene has run no _process yet, so only _ready hides it.
+	_expect_equal(_scene.pointer_mode, Input.MOUSE_MODE_HIDDEN, "pointer hidden at the start, after _ready")
+
+
+func _test_main_scene_shows_pointer_on_motion() -> void:
+	_expect_equal(_scene.pointer_mode, Input.MOUSE_MODE_HIDDEN, "pointer hidden after the first frame with no motion")
+	# A motion event with no move, like the one that the engine sends when the
+	# cursor shape changes, does not count.
+	var still := InputEventMouseMotion.new()
+	still.position = Vector2(100, 100)
+	root.push_input(still)
+	_expect_equal(_scene.pointer_mode, Input.MOUSE_MODE_HIDDEN, "pointer hidden after a motion event with no move")
+	var motion := InputEventMouseMotion.new()
+	motion.relative = Vector2(4, 0)
+	root.push_input(motion)
+	_expect_equal(_scene.pointer_mode, Input.MOUSE_MODE_VISIBLE, "pointer visible right after a motion")
+	# Make the motion IDLE_SECONDS old, so that the next _process hides the
+	# pointer again.
+	_scene._last_motion_msec = Time.get_ticks_msec() - int(Pointer.IDLE_SECONDS * 1000)
+
+
+func _test_main_scene_hides_pointer_after_idle() -> void:
+	_expect_equal(_scene.pointer_mode, Input.MOUSE_MODE_HIDDEN, "pointer hidden %s seconds after a motion" % Pointer.IDLE_SECONDS)
 
 
 func _test_alive_interval_from_hello() -> void:

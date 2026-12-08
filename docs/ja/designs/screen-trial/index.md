@@ -38,7 +38,7 @@ v0.1の時計を、kioskブラウザ（候補A）とGodotのネイティブア�
 | コミット | `df87857` |
 | 測った数字 | 「作りやすさ」の行数、「CIで要る手順」の試験の数 |
 
-`df87857`のあと、`internal/kiosk`、`godot/`、`scripts/`は変わった。たとえば[#102](https://github.com/cloveclovedev/airship/issues/102)は、Aにポインタを隠すファイルを足した。行数と試験の数は測り直しておらず、`df87857`の数字のままである。
+`df87857`のあと、`internal/kiosk`、`godot/`、`scripts/`は変わった。たとえば[#102](https://github.com/cloveclovedev/airship/issues/102)は、Aにポインタを隠すファイルを足した。[#103](https://github.com/cloveclovedev/airship/issues/103)は、Bにポインタを隠すファイルを足した。行数と試験の数は測り直しておらず、`df87857`の数字のままである。
 
 ## 比べた結果
 
@@ -118,7 +118,7 @@ scripts/measure-idle.sh "godot --path godot" 600
 | 接続が切れたときの表示 | WebSocketが開いていない間、上端の帯に`接続が切れています`を出す。時計は進み続ける。2秒ごとに接続し直す。開いたWebSocketで5秒メッセージが来ないときも帯を出し、次のメッセージで消す（Bはメッセージの代わりに種類を問わないパケットで数える）。黙っている間もWebSocketは開いたままで、接続し直さない。経過時間は単調な時計で測る。Aは`performance.now()`で1秒ごとに、Bは`Time.get_ticks_msec()`で毎フレーム測る。この規則は、`docker pause`のようにTCPの接続が残ったままバックエンドが止まったときにも帯を出すためである。ただしBは、`--backend`の値を`connect_to_url`がすぐ断るとき（`ws://`か`wss://`で始まらないなど）、エラーを1度出し、帯を出したまま接続し直さない（`godot/main.gd`） | `internal/kiosk/static/connection.js`、`godot/connection.gd` |
 | フォントとライセンス | Noto Sans JP Regular（4,533,028バイト）を、SIL Open Font License 1.1の文と一緒に置く。2つのファイルは同じ内容で、リポジトリに2つ入っている（`shasum`で同じ値） | [notofonts/noto-cjk](https://github.com/notofonts/noto-cjk)、[Sans/LICENSE](https://github.com/notofonts/noto-cjk/blob/main/Sans/LICENSE) |
 | 見た目 | 黒の背景に白の文字で、中央にそろえる。時刻は400 px、日付は96 px | `internal/kiosk/static/clock.css`、`godot/main.tscn` |
-| ポインタ | 画面はポインタを隠して始まる。ポインタが動くとすぐに出し、最後に動いてから3秒（定数で、設定ではない）で隠す。Aの規則: テンプレートが`<html>`にクラス`pointer-hidden`を付け、`clock.css`がこのクラスの要素に`cursor: none`を与える。`pointermove`でクラスを外し、最後の`pointermove`から3000ミリ秒でクラスを付け直す。Bの規則は、まだない | `internal/kiosk/static/pointer.js` |
+| ポインタ | 画面はポインタを隠して始まる。ポインタが動くとすぐに出し、最後に動いてから3秒（定数で、設定ではない）で隠す。Aの規則: テンプレートが`<html>`にクラス`pointer-hidden`を付け、`clock.css`がこのクラスの要素に`cursor: none`を与える。`pointermove`でクラスを外し、最後の`pointermove`から3000ミリ秒でクラスを付け直す。Bの規則: `main.gd`が`_ready`で`Input.mouse_mode`を`MOUSE_MODE_HIDDEN`にする。`_input`で`InputEventMouseMotion`を受けたら`MOUSE_MODE_VISIBLE`にし、最後の動きから3000ミリ秒（`pointer.gd`の`IDLE_SECONDS`）で`MOUSE_MODE_HIDDEN`に戻す。違い: 1. 隠し方は、AはCSSの`cursor: none`で、Bはウィンドウのマウスモードである。2. 動きの印は、Aは`pointermove`で、Bは`InputEventMouseMotion`（マウスかペン）で、相対の動き（`relative`）がゼロのものは数えない。3. 隠す時は、Aは`setTimeout`で決め、Bは毎フレーム`Time.get_ticks_msec()`で測る。そのためBは3000ミリ秒から1フレーム以内に隠す。4. 試験は、Aは偽の`<html>`のクラスを見る。Bのヘッドレスの表示サーバはマウスモードを持たないので、Bの試験はシーンが`Input`に与えたモード`pointer_mode`を見る | `internal/kiosk/static/pointer.js`、`godot/pointer.gd`、`godot/main.gd` |
 | 試験のコマンド | 候補ごとに1つで、引数も秘密の値も要らない。Aは`scripts/test-kiosk.sh`、Bは`scripts/test-godot.sh`である。どちらも、試験の失敗、読み込めないスクリプト、試験が1つもないとき、道具がないときに終了コード1で終わる | `README.md`の「Run the tests of the screens」 |
 
 ## ホームサーバで確かめること
