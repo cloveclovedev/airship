@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="400" viewBox="0 0 880 400" font-family="Helvetica, Arial, sans-serif" font-size="14">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d14b00"/></marker>
+  </defs>
+  <rect width="880" height="400" fill="#ffffff"/>
+  <line x1="440" y1="20" x2="440" y2="380" stroke="#bbb" stroke-dasharray="6 4"/>
+  <text x="220" y="34" text-anchor="middle" font-size="18" font-weight="bold" fill="#222">Before</text>
+  <text x="660" y="34" text-anchor="middle" font-size="18" font-weight="bold" fill="#222">After</text>
+
+  <!-- Before -->
+  <rect x="120" y="56" width="200" height="44" rx="6" fill="#f2f2f2" stroke="#444"/>
+  <text x="220" y="83" text-anchor="middle">Read the ping key file</text>
+  <line x1="170" y1="100" x2="80" y2="160" stroke="#444" marker-end="url(#a)"/>
+  <line x1="220" y1="100" x2="220" y2="160" stroke="#444" marker-end="url(#a)"/>
+  <line x1="270" y1="100" x2="360" y2="160" stroke="#444" marker-end="url(#a)"/>
+  <text x="100" y="128" text-anchor="end" fill="#444">good key</text>
+  <text x="226" y="140" fill="#444">empty</text>
+  <text x="330" y="128" fill="#444">missing,</text>
+  <text x="330" y="144" fill="#444">bad key</text>
+  <rect x="20" y="164" width="120" height="56" rx="6" fill="#f2f2f2" stroke="#444"/>
+  <text x="80" y="188" text-anchor="middle">Start,</text>
+  <text x="80" y="206" text-anchor="middle">pings on</text>
+  <rect x="160" y="164" width="120" height="56" rx="6" fill="#f2f2f2" stroke="#444"/>
+  <text x="220" y="188" text-anchor="middle">Stop the start</text>
+  <text x="220" y="206" text-anchor="middle">(exit 1)</text>
+  <rect x="300" y="164" width="120" height="56" rx="6" fill="#f2f2f2" stroke="#444"/>
+  <text x="360" y="188" text-anchor="middle">Stop the start</text>
+  <text x="360" y="206" text-anchor="middle">(exit 1)</text>
+
+  <!-- After -->
+  <rect x="560" y="56" width="200" height="44" rx="6" fill="#f2f2f2" stroke="#444"/>
+  <text x="660" y="83" text-anchor="middle">Read the ping key file</text>
+  <line x1="610" y1="100" x2="520" y2="160" stroke="#444" marker-end="url(#a)"/>
+  <line x1="660" y1="100" x2="660" y2="160" stroke="#d14b00" stroke-width="2.5" marker-end="url(#r)"/>
+  <line x1="710" y1="100" x2="800" y2="160" stroke="#444" marker-end="url(#a)"/>
+  <text x="540" y="128" text-anchor="end" fill="#444">good key</text>
+  <text x="666" y="132" fill="#d14b00">empty or</text>
+  <text x="666" y="148" fill="#d14b00">white space</text>
+  <text x="770" y="128" fill="#444">missing,</text>
+  <text x="770" y="144" fill="#444">bad key</text>
+  <rect x="460" y="164" width="120" height="56" rx="6" fill="#f2f2f2" stroke="#444"/>
+  <text x="520" y="188" text-anchor="middle">Start,</text>
+  <text x="520" y="206" text-anchor="middle">pings on</text>
+  <rect x="595" y="164" width="130" height="74" rx="6" fill="#ffe6d5" stroke="#d14b00" stroke-width="2.5"/>
+  <text x="660" y="186" text-anchor="middle" fill="#8a3000">Start,</text>
+  <text x="660" y="204" text-anchor="middle" fill="#8a3000">pings off,</text>
+  <text x="660" y="222" text-anchor="middle" fill="#8a3000">log the reason</text>
+  <rect x="740" y="164" width="120" height="56" rx="6" fill="#f2f2f2" stroke="#444"/>
+  <text x="800" y="188" text-anchor="middle">Stop the start</text>
+  <text x="800" y="206" text-anchor="middle">(exit 1)</text>
+
+  <text x="440" y="300" text-anchor="middle" fill="#444">No ping key file in the settings: start, pings off (unchanged on both sides).</text>
+  <text x="440" y="324" text-anchor="middle" fill="#d14b00">Orange: the new branch of this pull request.</text>
+</svg>
