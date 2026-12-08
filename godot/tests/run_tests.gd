@@ -146,7 +146,7 @@ var _outage_sockets: Array = []
 func _initialize() -> void:
 	_test_format_around_utc_day_boundary()
 	_test_weekday_names()
-	_test_project_viewport_is_portrait_wqhd()
+	_test_project_viewport_fits_the_display()
 	_test_project_window_is_fullscreen()
 	_test_backend_url_from_user_args()
 	_test_time_message_sets_backend_line()
@@ -402,8 +402,8 @@ func _test_weekday_names() -> void:
 		_expect_equal(date, "2026年12月%d日（%s）" % [6 + i, expected[i]], "weekday %d" % i)
 
 
-func _test_project_viewport_is_portrait_wqhd() -> void:
-	_expect_equal(ProjectSettings.get_setting("display/window/size/viewport_width"), 1440, "viewport width")
+func _test_project_viewport_fits_the_display() -> void:
+	_expect_equal(ProjectSettings.get_setting("display/window/size/viewport_width"), 1600, "viewport width")
 	_expect_equal(ProjectSettings.get_setting("display/window/size/viewport_height"), 2560, "viewport height")
 
 

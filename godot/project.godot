@@ -17,7 +17,7 @@ run/low_processor_mode=true
 
 [display]
 
-window/size/viewport_width=1440
+window/size/viewport_width=1600
 window/size/viewport_height=2560
 window/size/mode=3
 window/stretch/mode="canvas_items"
