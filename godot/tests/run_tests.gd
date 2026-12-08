@@ -26,14 +26,20 @@ class ErrorCounter extends Logger:
 ## The interval that the fake backend names in its hello message. It is short,
 ## so that the test ends soon.
 const ALIVE_INTERVAL_MS := 300
-## The time from the open to the hello of the fake backend. The app must send
-## nothing in this time.
-const HELLO_DELAY_MS := 400
-## The number of alive messages that the fake backend waits for before it
-## closes the first connection.
+## The interval of the second hello on the same connection, which replaces
+## ALIVE_INTERVAL_MS.
+const SECOND_ALIVE_INTERVAL_MS := 700
+## The time from the open to a hello with an invalid interval. It starts
+## nothing.
+const INVALID_HELLO_DELAY_MS := 100
+## The time from the open to the first valid hello of the fake backend. The
+## app must send nothing in this time, also after the invalid hello.
+const HELLO_DELAY_MS := 500
+## The number of alive messages that the fake backend waits for after each
+## valid hello.
 const ALIVE_COUNT := 3
 ## The greatest distance in milliseconds between the gap of two alive
-## messages and ALIVE_INTERVAL_MS. The app and the fake backend each work
+## messages and their interval. The app and the fake backend each work
 ## once in a frame, so a gap moves by up to a few frames.
 const ALIVE_GAP_TOLERANCE_MS := 150
 ## The time limit of the test with the fake backend.
@@ -50,6 +56,8 @@ class FakeBackend extends RefCounted:
 	var open_msec := -1
 	## Each packet of the current connection: [text, is_string, tick].
 	var packets: Array = []
+	## The error of the last accept_stream, or OK.
+	var accept_error := OK
 
 	func listen() -> int:
 		# For port 0, the system chooses a free port, and get_local_port reads it.
@@ -65,7 +73,10 @@ class FakeBackend extends RefCounted:
 			if not server.is_connection_available():
 				return WebSocketPeer.STATE_CLOSED
 			peer = WebSocketPeer.new()
-			peer.accept_stream(server.take_connection())
+			accept_error = peer.accept_stream(server.take_connection())
+			if accept_error != OK:
+				peer = null
+				return WebSocketPeer.STATE_CLOSED
 		peer.poll()
 		var state := peer.get_ready_state()
 		if state == WebSocketPeer.STATE_OPEN and open_msec < 0:
@@ -94,7 +105,9 @@ var _backend_start_msec := 0
 ## The step of the test with the fake backend: "first", "closing", "second",
 ## then "done".
 var _backend_step := "first"
+var _invalid_hello_msec := -1
 var _hello_msec := -1
+var _second_hello_msec := -1
 var _first_packets: Array = []
 
 
@@ -159,20 +172,35 @@ func _process(_delta: float) -> bool:
 	return true
 
 
-## Moves the test with the fake backend one frame on. The fake backend sends
-## hello late on the first connection, waits for ALIVE_COUNT alive messages,
-## and closes the connection. On the second connection, it sends no hello and
-## waits for three intervals.
+## Moves the test with the fake backend one frame on. On the first
+## connection, the fake backend sends a hello with an invalid interval, then a
+## valid hello late, and waits for ALIVE_COUNT alive messages. Then it sends a
+## second hello with another interval, waits for ALIVE_COUNT more, and closes
+## the connection. On the second connection, it sends no hello and waits for
+## three intervals.
 func _step_fake_backend() -> void:
 	var now := Time.get_ticks_msec()
 	var state := _backend.poll(now)
+	if _backend.accept_error != OK:
+		_expect_true(false, "the fake backend accepts the connection: %s" % error_string(_backend.accept_error))
+		_backend_step = "done"
+		return
 	var open := state == WebSocketPeer.STATE_OPEN
 	match _backend_step:
 		"first":
-			if open and _hello_msec < 0 and now - _backend.open_msec >= HELLO_DELAY_MS:
+			if not open:
+				return
+			var since_open := now - _backend.open_msec
+			if _invalid_hello_msec < 0 and since_open >= INVALID_HELLO_DELAY_MS:
+				_backend.peer.send_text('{"type":"hello","alive_interval_ms":0}')
+				_invalid_hello_msec = now
+			if _hello_msec < 0 and since_open >= HELLO_DELAY_MS:
 				_backend.peer.send_text('{"type":"hello","alive_interval_ms":%d}' % ALIVE_INTERVAL_MS)
 				_hello_msec = now
-			if _backend.packets.size() >= ALIVE_COUNT:
+			if _second_hello_msec < 0 and _backend.packets.size() >= ALIVE_COUNT:
+				_backend.peer.send_text('{"type":"hello","alive_interval_ms":%d}' % SECOND_ALIVE_INTERVAL_MS)
+				_second_hello_msec = now
+			if _backend.packets.size() >= 2 * ALIVE_COUNT:
 				_first_packets = _backend.packets
 				_backend.peer.close()
 				_backend_step = "closing"
@@ -430,22 +458,35 @@ func _test_alive_interval_ignores_other_messages() -> void:
 
 
 func _test_main_scene_sends_alive_at_interval() -> void:
+	_expect_true(_invalid_hello_msec >= 0, "the fake backend sent a hello with an invalid interval")
 	_expect_true(_hello_msec >= 0, "the fake backend sent hello")
-	if _hello_msec < 0 or _first_packets.is_empty():
+	_expect_true(_second_hello_msec >= 0, "the fake backend sent a second hello")
+	if _first_packets.size() < 2 * ALIVE_COUNT:
 		return
-	var last_msec := _hello_msec
-	for i in _first_packets.size():
-		var packet: Array = _first_packets[i]
-		_expect_equal(packet[0], '{"type":"alive"}', "text of packet %d" % i)
-		_expect_equal(packet[1], true, "packet %d is a text message" % i)
+	# No alive may arrive before one interval after the valid hello, so the
+	# hello with an invalid interval started nothing.
+	_expect_alive_gaps(_first_packets.slice(0, ALIVE_COUNT), _hello_msec, ALIVE_INTERVAL_MS, "after hello")
+	# The second hello replaces the interval.
+	_expect_alive_gaps(_first_packets.slice(ALIVE_COUNT), _second_hello_msec, SECOND_ALIVE_INTERVAL_MS, "after the second hello")
+
+
+## Checks that each packet is the alive message as text, that the first one
+## arrives from one interval after hello_msec, and that the gaps are near
+## interval_ms.
+func _expect_alive_gaps(packets: Array, hello_msec: int, interval_ms: int, when: String) -> void:
+	var last_msec := hello_msec
+	for i in packets.size():
+		var packet: Array = packets[i]
+		_expect_equal(packet[0], '{"type":"alive"}', "text of packet %d %s" % [i, when])
+		_expect_equal(packet[1], true, "packet %d %s is a text message" % [i, when])
 		var gap: int = packet[2] - last_msec
 		if i == 0:
 			# The app gets hello after the fake backend sent it, so no alive
 			# may arrive before one interval from the send.
-			_expect_true(gap >= ALIVE_INTERVAL_MS, "first alive %d ms after hello, at least %d ms" % [gap, ALIVE_INTERVAL_MS])
-			_expect_true(gap <= ALIVE_INTERVAL_MS + ALIVE_GAP_TOLERANCE_MS, "first alive %d ms after hello, at most %d ms" % [gap, ALIVE_INTERVAL_MS + ALIVE_GAP_TOLERANCE_MS])
+			_expect_true(gap >= interval_ms, "first alive %s %d ms after the send, at least %d ms" % [when, gap, interval_ms])
+			_expect_true(gap <= interval_ms + ALIVE_GAP_TOLERANCE_MS, "first alive %s %d ms after the send, at most %d ms" % [when, gap, interval_ms + ALIVE_GAP_TOLERANCE_MS])
 		else:
-			_expect_true(absi(gap - ALIVE_INTERVAL_MS) <= ALIVE_GAP_TOLERANCE_MS, "gap %d ms before alive %d, within %d ms of %d ms" % [gap, i, ALIVE_GAP_TOLERANCE_MS, ALIVE_INTERVAL_MS])
+			_expect_true(absi(gap - interval_ms) <= ALIVE_GAP_TOLERANCE_MS, "gap %d ms before alive %d %s, within %d ms of %d ms" % [gap, i, when, ALIVE_GAP_TOLERANCE_MS, interval_ms])
 		last_msec = packet[2]
 
 
