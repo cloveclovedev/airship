@@ -68,3 +68,9 @@ body {
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+
+/* The pointer is hidden while it does not move. pointer.js adds and removes the class. */
+.pointer-hidden,
+.pointer-hidden * {
+  cursor: none;
+}
