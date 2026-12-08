@@ -1,6 +1,6 @@
 extends SceneTree
 
-## Runs the tests of the clock and the connection. Run it with:
+## Runs the tests of the clock, the connection, and the pointer. Run it with:
 ##   scripts/test-godot.sh
 ## The run ends with status 0 when every test passes, and 1 otherwise.
 ## Godot itself ends with status 0 when this script cannot be loaded, so
@@ -8,6 +8,7 @@ extends SceneTree
 
 const Clock = preload("res://clock.gd")
 const Connection = preload("res://connection.gd")
+const Pointer = preload("res://pointer.gd")
 
 
 ## Counts the errors and the warnings that the engine logs, so that a test
@@ -157,6 +158,7 @@ func _initialize() -> void:
 	_test_alive_interval_from_hello()
 	_test_alive_interval_ignores_other_messages()
 	_test_outage_line()
+	_test_pointer_visible_over_time()
 	# The scene gets _ready only after the tree starts, so the main scene is
 	# checked in the first frame.
 	var packed := load("res://main.tscn") as PackedScene
@@ -192,6 +194,7 @@ func _process(_delta: float) -> bool:
 		_test_main_scene_renders_again_each_second()
 		_test_main_scene_shows_notice_before_connection()
 		_test_main_scene_stops_retry_on_invalid_url()
+		_test_main_scene_shows_pointer_on_motion()
 		_scene.queue_free()
 		_invalid_scene.queue_free()
 	if _alive_scene != null and _backend_step != "done":
@@ -586,6 +589,34 @@ func _test_main_scene_stops_retry_on_invalid_url() -> void:
 	var retry := _invalid_scene.get_node("%RetryTimer") as Timer
 	_expect_true(retry.is_stopped(), "no retry after an invalid address")
 	_expect_true((_invalid_scene.get_node("%Notice") as Control).visible, "notice visible after an invalid address")
+
+
+func _test_pointer_visible_over_time() -> void:
+	_expect_equal(Pointer.IDLE_SECONDS, 3.0, "seconds with no motion before the pointer hides")
+	# Each case: the tick of the last motion, the tick now, whether the
+	# pointer shows. The ticks are fake.
+	var none := Pointer.NO_MOTION_MSEC
+	var cases := [
+		[none, 0, false, "at the start"],
+		[none, 100000, false, "long after the start with no motion"],
+		[100000, 100000, true, "right after a motion"],
+		[100000, 102999, true, "2999 ms after a motion"],
+		[100000, 103000, false, "3000 ms after a motion"],
+		[100000, 160000, false, "60 seconds after a motion"],
+		[0, 0, true, "right after a motion at tick 0"],
+	]
+	for c in cases:
+		_expect_equal(Pointer.pointer_visible(c[0], c[1]), c[2], "pointer visible %s" % c[3])
+
+
+func _test_main_scene_shows_pointer_on_motion() -> void:
+	# The headless display server has no pointer and keeps no mouse mode, so
+	# the test reads the mode that the scene gave Input.
+	_expect_equal(_scene.pointer_mode, Input.MOUSE_MODE_HIDDEN, "pointer hidden at the start")
+	var motion := InputEventMouseMotion.new()
+	motion.relative = Vector2(4, 0)
+	root.push_input(motion)
+	_expect_equal(_scene.pointer_mode, Input.MOUSE_MODE_VISIBLE, "pointer visible right after a motion")
 
 
 func _test_alive_interval_from_hello() -> void:
