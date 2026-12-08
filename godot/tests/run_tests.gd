@@ -187,6 +187,7 @@ func _process(_delta: float) -> bool:
 	# The tree calls this function before _process of the nodes, so the
 	# nodes have run _process once only in the second frame.
 	if _scene != null and _frames < 2:
+		_test_main_scene_hides_pointer_in_ready()
 		return false
 	if _scene != null and _frames == 2:
 		_test_main_scene_shows_current_time()
@@ -195,8 +196,12 @@ func _process(_delta: float) -> bool:
 		_test_main_scene_shows_notice_before_connection()
 		_test_main_scene_stops_retry_on_invalid_url()
 		_test_main_scene_shows_pointer_on_motion()
-		_scene.queue_free()
 		_invalid_scene.queue_free()
+	# The scene hides the pointer in its _process, so the check of the hiding
+	# again waits for the frame after the motion.
+	if _scene != null and _frames == 3:
+		_test_main_scene_hides_pointer_after_idle()
+		_scene.queue_free()
 	if _alive_scene != null and _backend_step != "done":
 		if Time.get_ticks_msec() - _backend_start_msec < FAKE_BACKEND_TIMEOUT_MS:
 			_step_fake_backend()
@@ -609,14 +614,32 @@ func _test_pointer_visible_over_time() -> void:
 		_expect_equal(Pointer.pointer_visible(c[0], c[1]), c[2], "pointer visible %s" % c[3])
 
 
-func _test_main_scene_shows_pointer_on_motion() -> void:
+func _test_main_scene_hides_pointer_in_ready() -> void:
 	# The headless display server has no pointer and keeps no mouse mode, so
-	# the test reads the mode that the scene gave Input.
-	_expect_equal(_scene.pointer_mode, Input.MOUSE_MODE_HIDDEN, "pointer hidden at the start")
+	# the test reads the mode that the scene gave Input. The mode starts
+	# visible, and the scene has run no _process yet, so only _ready hides it.
+	_expect_equal(_scene.pointer_mode, Input.MOUSE_MODE_HIDDEN, "pointer hidden at the start, after _ready")
+
+
+func _test_main_scene_shows_pointer_on_motion() -> void:
+	_expect_equal(_scene.pointer_mode, Input.MOUSE_MODE_HIDDEN, "pointer hidden after the first frame with no motion")
+	# A motion event with no move, like the one that the engine sends when the
+	# cursor shape changes, does not count.
+	var still := InputEventMouseMotion.new()
+	still.position = Vector2(100, 100)
+	root.push_input(still)
+	_expect_equal(_scene.pointer_mode, Input.MOUSE_MODE_HIDDEN, "pointer hidden after a motion event with no move")
 	var motion := InputEventMouseMotion.new()
 	motion.relative = Vector2(4, 0)
 	root.push_input(motion)
 	_expect_equal(_scene.pointer_mode, Input.MOUSE_MODE_VISIBLE, "pointer visible right after a motion")
+	# Make the motion IDLE_SECONDS old, so that the next _process hides the
+	# pointer again.
+	_scene._last_motion_msec = Time.get_ticks_msec() - int(Pointer.IDLE_SECONDS * 1000)
+
+
+func _test_main_scene_hides_pointer_after_idle() -> void:
+	_expect_equal(_scene.pointer_mode, Input.MOUSE_MODE_HIDDEN, "pointer hidden %s seconds after a motion" % Pointer.IDLE_SECONDS)
 
 
 func _test_alive_interval_from_hello() -> void:

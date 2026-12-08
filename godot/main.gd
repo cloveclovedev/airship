@@ -40,15 +40,16 @@ var _next_alive_msec := -1
 ## Whether the notice showed in the frame before.
 var _notice_was_visible := false
 ## The mouse mode that the scene gave Input last. The headless display server
-## keeps no mouse mode, so a test reads this value.
-var pointer_mode := Input.MOUSE_MODE_HIDDEN
+## keeps no mouse mode, so a test reads this value. It starts at the mode of
+## the engine at the start, and _ready applies the rule.
+var pointer_mode := Input.MOUSE_MODE_VISIBLE
 ## The engine tick in milliseconds of the last mouse motion, or
 ## Pointer.NO_MOTION_MSEC before any mouse motion.
 var _last_motion_msec := Pointer.NO_MOTION_MSEC
 
 
 func _ready() -> void:
-	Input.mouse_mode = pointer_mode
+	_apply_pointer(Time.get_ticks_msec())
 	_timer.timeout.connect(_tick)
 	_tick()
 	_retry_timer.timeout.connect(_connect)
@@ -92,11 +93,18 @@ func _process(_delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion:
-		# The scene shows the mouse cursor at once, not in the next frame. The
-		# event goes on to the other nodes.
-		_last_motion_msec = Time.get_ticks_msec()
-		_apply_pointer(_last_motion_msec)
+	var motion := event as InputEventMouseMotion
+	if motion == null:
+		return
+	# The engine and the OS can send a motion event with no move, for example
+	# when the cursor shape changes. Such an event has no relative motion, and
+	# it does not count.
+	if motion.relative == Vector2.ZERO:
+		return
+	# The scene shows the mouse cursor at once, not in the next frame. The
+	# event goes on to the other nodes.
+	_last_motion_msec = Time.get_ticks_msec()
+	_apply_pointer(_last_motion_msec)
 
 
 ## Gives Input the mouse mode of Pointer.pointer_visible, only when the mode

@@ -90,6 +90,7 @@ The backend pings Healthchecks.io only while a screen sends `alive`; see `docs/j
 
 The app starts with the mouse cursor hidden, because the home server draws the pointer also with no pointing device connected.
 A mouse motion (`InputEventMouseMotion` in `_input`) shows the mouse cursor at once.
+A motion event with no relative motion does not count, for example the event that the engine sends when the cursor shape changes.
 3 seconds after the last mouse motion (`IDLE_SECONDS` of `pointer.gd`, not configuration), the app hides the mouse cursor again.
 The app sets `Input.mouse_mode` to `MOUSE_MODE_HIDDEN` or `MOUSE_MODE_VISIBLE`, only when the mode changes.
 It measures the time in each frame with `Time.get_ticks_msec()`, so it hides the mouse cursor within one frame after 3 seconds.
