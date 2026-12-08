@@ -23,7 +23,6 @@ name: deploy
 # and GID that the image does not know, as home-infra does, waits for /readyz
 # on the loopback port, and checks that the port is published on loopback only.
 on:
-  pull_request:
   push:
     branches: [main]
     tags: ["v*"]
