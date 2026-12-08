@@ -3,6 +3,7 @@
 This Godot project is candidate B (native Godot app) of the screen trial.
 It shows the date and the time in `Asia/Tokyo` on a portrait WQHD screen (1440×2560).
 It connects to the backend with a WebSocket and shows a notice while the connection is not open or the backend is silent.
+It sends `alive` to the backend at the interval that the backend names in `hello`.
 It needs Godot 4.7.2 as the command `godot`. It uses no add-on.
 
 Run every command from the root of the repository.
@@ -39,6 +40,13 @@ An empty `--backend=` keeps the default.
 An invalid address, for example one that does not start with `ws://` or `wss://`, logs one error, and the app keeps the notice with no retry.
 A small line at the bottom shows the backend time of the last `time` message, for example `backend 18:20:15`.
 The clock counts with the clock of the system in every state.
+
+The backend sends `{"type":"hello","alive_interval_ms":<n>}` first on each connection.
+The app then sends `{"type":"alive"}` as a text message every `n` milliseconds on that connection.
+The first `alive` goes one interval after `hello`, and a second `hello` replaces the interval.
+A `hello` whose `alive_interval_ms` is not a positive whole number starts nothing.
+The app stops sending when the connection closes, and a new connection waits for its own `hello`.
+The backend pings Healthchecks.io only while a screen sends `alive`; see `docs/ja/designs/screen-heartbeat/index.md`.
 
 ## Run the tests
 
@@ -87,8 +95,8 @@ The frames are `/tmp/airship-godot/clock00000000.png` and the next ones, each 14
 | File | Purpose |
 |---|---|
 | `project.godot` | Godot 4.7.2, the Forward+ renderer, a viewport of 1440×2560 |
-| `main.tscn`, `main.gd` | The main scene. It renders the clock again just after each second starts, and keeps the connection to the backend |
+| `main.tscn`, `main.gd` | The main scene. It renders the clock again just after each second starts, keeps the connection to the backend, and sends `alive` |
 | `clock.gd` | Functions that format Unix seconds as the date and the time in `Asia/Tokyo` |
-| `connection.gd` | Functions with no node: the address from `--backend`, the rule of the notice with the tick of the last packet, and the handling of a message |
-| `tests/run_tests.gd` | The tests, a `SceneTree` script |
+| `connection.gd` | Functions with no node: the address from `--backend`, the rule of the notice with the tick of the last packet, the handling of a message, and the interval of `alive` from `hello` |
+| `tests/run_tests.gd` | The tests, a `SceneTree` script. A fake backend inside the test run checks the `alive` messages |
 | `fonts/NotoSansJP-Regular.otf` | Noto Sans JP Regular, under the SIL Open Font License 1.1 (`fonts/OFL.txt`) |
