@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="300" viewBox="0 0 760 300" font-family="sans-serif" font-size="14">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c62828"/></marker>
+  </defs>
+  <rect width="760" height="300" fill="#fff"/>
+  <text x="130" y="30" font-size="16" font-weight="600" text-anchor="middle">Before</text>
+  <text x="510" y="30" font-size="16" font-weight="600" text-anchor="middle">After</text>
+  <line x1="270" y1="15" x2="270" y2="285" stroke="#bbb" stroke-dasharray="4 4"/>
+  <circle cx="30" cy="80" r="7" fill="#333"/>
+  <line x1="30" y1="87" x2="30" y2="120" stroke="#333" marker-end="url(#a)"/>
+  <text x="40" y="108" font-size="12">page loads</text>
+  <rect x="20" y="125" width="220" height="60" rx="10" fill="#eee" stroke="#333"/>
+  <text x="130" y="152" text-anchor="middle">Pointer shown</text>
+  <text x="130" y="170" text-anchor="middle" font-size="12">all the time, also when idle</text>
+  <circle cx="330" cy="80" r="7" fill="#c62828"/>
+  <line x1="330" y1="87" x2="330" y2="120" stroke="#c62828" marker-end="url(#r)"/>
+  <text x="340" y="108" font-size="12" fill="#c62828">page loads (class on html)</text>
+  <rect x="300" y="125" width="180" height="60" rx="10" fill="#ffebee" stroke="#c62828" stroke-width="2"/>
+  <text x="390" y="150" text-anchor="middle" fill="#c62828">Pointer hidden</text>
+  <text x="390" y="168" text-anchor="middle" font-size="12" fill="#c62828">class pointer-hidden</text>
+  <text x="390" y="182" text-anchor="middle" font-size="12" fill="#c62828">cursor: none</text>
+  <rect x="560" y="125" width="180" height="60" rx="10" fill="#ffebee" stroke="#c62828" stroke-width="2"/>
+  <text x="650" y="152" text-anchor="middle" fill="#c62828">Pointer shown</text>
+  <text x="650" y="170" text-anchor="middle" font-size="12" fill="#c62828">no class</text>
+  <path d="M480,140 L558,140" stroke="#c62828" stroke-width="2" fill="none" marker-end="url(#r)"/>
+  <text x="520" y="132" text-anchor="middle" font-size="12" fill="#c62828">pointermove</text>
+  <path d="M560,172 L482,172" stroke="#c62828" stroke-width="2" fill="none" marker-end="url(#r)"/>
+  <text x="520" y="205" text-anchor="middle" font-size="12" fill="#c62828">3000 ms with</text>
+  <text x="520" y="220" text-anchor="middle" font-size="12" fill="#c62828">no pointermove</text>
+  <path d="M700,185 C720,250 600,250 620,187" stroke="#c62828" stroke-width="2" fill="none" marker-end="url(#r)"/>
+  <text x="660" y="265" text-anchor="middle" font-size="12" fill="#c62828">pointermove: start 3000 ms again</text>
+</svg>
