@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="360" viewBox="0 0 900 360" font-family="sans-serif" font-size="14">
+  <defs>
+    <marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+    <marker id="r" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c62828"/></marker>
+  </defs>
+  <rect width="900" height="360" fill="#fff"/>
+  <text x="200" y="30" text-anchor="middle" font-size="18" font-weight="600">Before</text>
+  <text x="650" y="30" text-anchor="middle" font-size="18" font-weight="600">After</text>
+  <line x1="420" y1="15" x2="420" y2="345" stroke="#bbb" stroke-dasharray="6,4"/>
+  <!-- Before -->
+  <rect x="100" y="60" width="200" height="50" rx="6" fill="#f2f2f2" stroke="#333"/>
+  <text x="200" y="90" text-anchor="middle">godot/ (the project)</text>
+  <line x1="200" y1="110" x2="200" y2="170" stroke="#999" stroke-dasharray="5,4"/>
+  <rect x="80" y="170" width="240" height="60" rx="6" fill="#fff" stroke="#999" stroke-dasharray="5,4"/>
+  <text x="200" y="196" text-anchor="middle" fill="#666">no export preset,</text>
+  <text x="200" y="216" text-anchor="middle" fill="#666">no command builds a binary</text>
+  <!-- After -->
+  <rect x="460" y="60" width="160" height="50" rx="6" fill="#f2f2f2" stroke="#333"/>
+  <text x="540" y="90" text-anchor="middle">godot/ (the project)</text>
+  <rect x="660" y="60" width="200" height="50" rx="6" fill="#ffebee" stroke="#c62828" stroke-width="2"/>
+  <text x="760" y="82" text-anchor="middle" fill="#c62828">godot/export_presets.cfg</text>
+  <text x="760" y="100" text-anchor="middle" fill="#c62828" font-size="12">Linux x86_64, embed_pck=true</text>
+  <rect x="490" y="160" width="330" height="80" rx="6" fill="#ffebee" stroke="#c62828" stroke-width="2"/>
+  <text x="655" y="185" text-anchor="middle" fill="#c62828">scripts/export-godot.sh &lt;output path&gt;</text>
+  <text x="655" y="206" text-anchor="middle" fill="#c62828" font-size="12">download Godot 4.7.2 editor + templates</text>
+  <text x="655" y="224" text-anchor="middle" fill="#c62828" font-size="12">check SHA-256, import, --export-release</text>
+  <line x1="540" y1="110" x2="580" y2="158" stroke="#333" marker-end="url(#a)"/>
+  <line x1="760" y1="110" x2="730" y2="158" stroke="#333" marker-end="url(#a)"/>
+  <rect x="520" y="290" width="270" height="50" rx="6" fill="#ffebee" stroke="#c62828" stroke-width="2"/>
+  <text x="655" y="312" text-anchor="middle" fill="#c62828">one ELF x86-64 executable</text>
+  <text x="655" y="330" text-anchor="middle" fill="#c62828" font-size="12">no .pck file</text>
+  <line x1="655" y1="240" x2="655" y2="288" stroke="#c62828" stroke-width="2" marker-end="url(#r)"/>
+  <text x="440" y="270" fill="#666" font-size="12">AIRSHIP_GODOT_DIR</text>
+  <text x="440" y="286" fill="#666" font-size="12">keeps the downloads</text>
+</svg>
