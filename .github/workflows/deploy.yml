@@ -14,6 +14,7 @@ name: deploy
 # deploy.sh reads the first three and unpacks every file into the release
 # directory, so the Godot app and the backend always come in the same
 # version. home-infra starts airship-screen from there; keep the name.
+# An Actions artifact keeps no file mode, so home-infra sets the execute bit.
 #
 # Unlike most products, airship joins no external network: it publishes its
 # port on the host's loopback only, and the kiosk on the home server opens it
@@ -23,7 +24,6 @@ name: deploy
 # and GID that the image does not know, as home-infra does, waits for /readyz
 # on the loopback port, and checks that the port is published on loopback only.
 on:
-  pull_request:
   push:
     branches: [main]
     tags: ["v*"]
