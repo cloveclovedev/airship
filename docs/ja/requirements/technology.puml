@@ -18,7 +18,7 @@ node "Home server (UM790 Pro)" {
   [Products] as products
 }
 
-rectangle "Mobile display\n(WQHD, portrait)" as display
+rectangle "Mobile display\n(1600x2560, portrait)" as display
 
 user --> display : looks at
 user --> browser : clicks

@@ -2,7 +2,7 @@
 
 airship is a dashboard for checking and operating the state of each of the
 owner's products. It runs on the home server and is shown all the time on a
-portrait WQHD mobile display connected to it, operated with a trackball or
+portrait 1600×2560 mobile display connected to it, operated with a trackball or
 mouse. Each product builds its own features; airship shows their state and
 notifications and calls their operations through APIs.
 
