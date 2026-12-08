@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -62,6 +64,44 @@ func freePort(t *testing.T) int {
 	return ln.Addr().(*net.TCPAddr).Port
 }
 
+// maxPortAttempts is the number of ports that retryPortInUse tries.
+const maxPortAttempts = 5
+
+// retryPortInUse calls try with a port that pick returns. While try fails
+// because the port is in use, it calls try again with a new port from pick, up
+// to maxPortAttempts calls in all. It returns the error of the last call.
+// A port from freePort is free only when freePort returns, so another process
+// can take it before try binds it.
+func retryPortInUse(t *testing.T, pick func(*testing.T) int, try func(port int) error) error {
+	t.Helper()
+	var err error
+	for range maxPortAttempts {
+		if err = try(pick(t)); !errors.Is(err, syscall.EADDRINUSE) {
+			return err
+		}
+	}
+	return err
+}
+
+// listenWithSettings writes the settings that settings returns for a free
+// port, and calls listen with them and lookupEnv. It tries a new port while
+// the port is in use, and fails t on any other error.
+func listenWithSettings(t *testing.T, settings func(port int) string, lookupEnv func(string) (string, bool)) (backend, net.Listener) {
+	t.Helper()
+	var b backend
+	var ln net.Listener
+	err := retryPortInUse(t, freePort, func(port int) error {
+		path := writeSettings(t, settings(port))
+		var err error
+		b, ln, err = listen([]string{"-config", path}, lookupEnv)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	return b, ln
+}
+
 // writeSettings writes content to a settings file and returns its path.
 func writeSettings(t *testing.T, content string) string {
 	t.Helper()
@@ -81,11 +121,75 @@ func listenPort(t *testing.T, ln net.Listener) int {
 	return ln.Addr().(*net.TCPAddr).Port
 }
 
-func TestListenUsesPortOfSettingsFile(t *testing.T) {
-	port := freePort(t)
-	path := writeSettings(t, "port = "+strconv.Itoa(port)+"\n")
+func TestRetryPortInUseTriesNewPortAfterTakenPort(t *testing.T) {
+	taken, err := net.Listen("tcp", ":0")
+	if err != nil {
+		t.Fatalf("listen on a free port: %v", err)
+	}
+	defer taken.Close()
+	var picked []int
+	pick := func(t *testing.T) int {
+		port := listenPort(t, taken)
+		if len(picked) > 0 {
+			port = freePort(t)
+		}
+		picked = append(picked, port)
+		return port
+	}
 
-	_, ln, err := listen([]string{"-config", path}, noEnv)
+	var ln net.Listener
+	err = retryPortInUse(t, pick, func(port int) error {
+		path := writeSettings(t, "port = "+strconv.Itoa(port)+"\n")
+		var err error
+		_, ln, err = listen([]string{"-config", path}, noEnv)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("retryPortInUse: %v", err)
+	}
+	defer ln.Close()
+
+	if len(picked) != 2 {
+		t.Fatalf("picked ports %v, want the taken port and one more", picked)
+	}
+	if got := listenPort(t, ln); got != picked[1] {
+		t.Fatalf("listening on port %d, want the second port %d", got, picked[1])
+	}
+}
+
+func TestRetryPortInUseStopsOnOtherError(t *testing.T) {
+	want := errors.New("bad settings")
+	calls := 0
+	err := retryPortInUse(t, freePort, func(int) error {
+		calls++
+		return want
+	})
+	if !errors.Is(err, want) || calls != 1 {
+		t.Fatalf("retryPortInUse = %v after %d calls, want %v after 1 call", err, calls, want)
+	}
+}
+
+func TestRetryPortInUseStopsAfterMaxAttempts(t *testing.T) {
+	calls := 0
+	err := retryPortInUse(t, freePort, func(int) error {
+		calls++
+		return fmt.Errorf("listen: %w", syscall.EADDRINUSE)
+	})
+	if !errors.Is(err, syscall.EADDRINUSE) || calls != maxPortAttempts {
+		t.Fatalf("retryPortInUse = %v after %d calls, want address in use after %d calls", err, calls, maxPortAttempts)
+	}
+}
+
+func TestListenUsesPortOfSettingsFile(t *testing.T) {
+	var port int
+	var ln net.Listener
+	err := retryPortInUse(t, freePort, func(p int) error {
+		port = p
+		path := writeSettings(t, "port = "+strconv.Itoa(port)+"\n")
+		var err error
+		_, ln, err = listen([]string{"-config", path}, noEnv)
+		return err
+	})
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
@@ -97,7 +201,7 @@ func TestListenUsesPortOfSettingsFile(t *testing.T) {
 }
 
 func TestListenUsesPortOfEnvironment(t *testing.T) {
-	port := freePort(t)
+	var port int
 	path := writeSettings(t, "port = 1\n")
 	lookupEnv := func(key string) (string, bool) {
 		if key == "AIRSHIP_PORT" {
@@ -106,7 +210,13 @@ func TestListenUsesPortOfEnvironment(t *testing.T) {
 		return "", false
 	}
 
-	_, ln, err := listen([]string{"-config", path}, lookupEnv)
+	var ln net.Listener
+	err := retryPortInUse(t, freePort, func(p int) error {
+		port = p
+		var err error
+		_, ln, err = listen([]string{"-config", path}, lookupEnv)
+		return err
+	})
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
@@ -296,6 +406,18 @@ func TestServeSendsBackendTimeToScreen(t *testing.T) {
 // stopped delivers the end of the backend, or after a timeout.
 func waitReady(t *testing.T, addr string, stopped <-chan error) {
 	t.Helper()
+	if err := pollReady(addr, stopped); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// errBackendStopped marks the error of pollReady when the backend stopped
+// before it was ready.
+var errBackendStopped = errors.New("the backend stopped")
+
+// pollReady polls /readyz at addr until it returns 200. It returns an error
+// when stopped delivers the end of the backend, or after a timeout.
+func pollReady(addr string, stopped <-chan error) error {
 	client := &http.Client{Timeout: time.Second}
 	deadline := time.Now().Add(5 * time.Second)
 	last := "no response"
@@ -306,28 +428,26 @@ func waitReady(t *testing.T, addr string, stopped <-chan error) {
 		} else {
 			resp.Body.Close()
 			if resp.StatusCode == http.StatusOK {
-				return
+				return nil
 			}
 			last = "status " + strconv.Itoa(resp.StatusCode)
 		}
 		select {
 		case err := <-stopped:
-			t.Fatalf("the backend stopped with %v before GET /readyz returned %d; last %s", err, http.StatusOK, last)
+			return fmt.Errorf("%w with %v before GET /readyz returned %d; last %s", errBackendStopped, err, http.StatusOK, last)
 		default:
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("GET /readyz did not return %d before the timeout; last %s", http.StatusOK, last)
+			return fmt.Errorf("GET /readyz did not return %d before the timeout; last %s", http.StatusOK, last)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
 }
 
 func TestBackendAcceptsScreenConnectionOnceReady(t *testing.T) {
-	path := writeSettings(t, "port = "+strconv.Itoa(freePort(t))+"\n")
-	_, ln, err := listen([]string{"-config", path}, noEnv)
-	if err != nil {
-		t.Fatalf("listen: %v", err)
-	}
+	_, ln := listenWithSettings(t, func(port int) string {
+		return "port = " + strconv.Itoa(port) + "\n"
+	}, noEnv)
 	t.Cleanup(func() { ln.Close() })
 	serveDone := make(chan error, 1)
 	go func() { serveDone <- serve(context.Background(), ln, newBackend(defaultHeartbeat, nil), stopTimeout) }()
@@ -352,11 +472,9 @@ func TestBackendAcceptsScreenConnectionOnceReady(t *testing.T) {
 }
 
 func TestBackendSendsHelloWithAliveIntervalOfSettings(t *testing.T) {
-	path := writeSettings(t, "port = "+strconv.Itoa(freePort(t))+"\n[heartbeat]\nalive_interval = \"7s\"\nmax_alive_age = \"21s\"\n")
-	b, ln, err := listen([]string{"-config", path}, noEnv)
-	if err != nil {
-		t.Fatalf("listen: %v", err)
-	}
+	b, ln := listenWithSettings(t, func(port int) string {
+		return "port = " + strconv.Itoa(port) + "\n[heartbeat]\nalive_interval = \"7s\"\nmax_alive_age = \"21s\"\n"
+	}, noEnv)
 	t.Cleanup(func() { ln.Close() })
 	serveDone := make(chan error, 1)
 	go func() { serveDone <- serve(context.Background(), ln, b, stopTimeout) }()
@@ -431,22 +549,37 @@ func startBackend(t *testing.T, stopTimeout time.Duration) (string, *os.Process,
 // in settings.
 func startBackendWithSettings(t *testing.T, stopTimeout time.Duration, settings string) (string, *os.Process, <-chan error) {
 	t.Helper()
-	port := freePort(t)
-	path := writeSettings(t, "port = "+strconv.Itoa(port)+"\n"+settings)
+	var addr string
+	var process *os.Process
+	var exited chan error
+	err := retryPortInUse(t, freePort, func(port int) error {
+		path := writeSettings(t, "port = "+strconv.Itoa(port)+"\n"+settings)
 
-	cmd := exec.Command(os.Args[0], "-config", path)
-	cmd.Env = append(os.Environ(), backendEnv+"="+stopTimeout.String())
-	cmd.Stderr = os.Stderr
-	if err := cmd.Start(); err != nil {
-		t.Fatalf("start the backend: %v", err)
+		cmd := exec.Command(os.Args[0], "-config", path)
+		cmd.Env = append(os.Environ(), backendEnv+"="+stopTimeout.String())
+		// Keep a copy of the log, to see why the backend stopped. Wait
+		// copies all of the log before it returns.
+		var stderr bytes.Buffer
+		cmd.Stderr = io.MultiWriter(os.Stderr, &stderr)
+		if err := cmd.Start(); err != nil {
+			t.Fatalf("start the backend: %v", err)
+		}
+		exited = make(chan error, 1)
+		go func() { exited <- cmd.Wait() }()
+		t.Cleanup(func() { cmd.Process.Kill() })
+
+		addr = net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+		process = cmd.Process
+		err := pollReady(addr, exited)
+		if errors.Is(err, errBackendStopped) && strings.Contains(stderr.String(), syscall.EADDRINUSE.Error()) {
+			return fmt.Errorf("%v: %w", err, syscall.EADDRINUSE)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-	exited := make(chan error, 1)
-	go func() { exited <- cmd.Wait() }()
-	t.Cleanup(func() { cmd.Process.Kill() })
-
-	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
-	waitReady(t, addr, exited)
-	return addr, cmd.Process, exited
+	return addr, process, exited
 }
 
 // dialScreen opens a screen connection to the backend at addr.
@@ -848,7 +981,6 @@ type pingBackend struct {
 // key file when withKey is true, and runs serve until the test calls stop.
 func startPingBackend(t *testing.T, fake *fakeHealthchecks, withKey bool) *pingBackend {
 	t.Helper()
-	path := writeSettings(t, fmt.Sprintf("port = %d\n[healthchecks]\nping_url = %q\n", freePort(t), fake.srv.URL))
 	keyPath := writePingKey(t, testPingKey+"\n")
 	lookupEnv := func(key string) (string, bool) {
 		if withKey && key == config.PingKeyFileEnv {
@@ -856,10 +988,9 @@ func startPingBackend(t *testing.T, fake *fakeHealthchecks, withKey bool) *pingB
 		}
 		return "", false
 	}
-	b, ln, err := listen([]string{"-config", path}, lookupEnv)
-	if err != nil {
-		t.Fatalf("listen: %v", err)
-	}
+	b, ln := listenWithSettings(t, func(port int) string {
+		return fmt.Sprintf("port = %d\n[healthchecks]\nping_url = %q\n", port, fake.srv.URL)
+	}, lookupEnv)
 	t.Cleanup(func() { ln.Close() })
 
 	p := &pingBackend{
