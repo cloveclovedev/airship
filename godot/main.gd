@@ -1,7 +1,8 @@
 extends Control
 
 ## Shows the date and time in Asia/Tokyo, counted by the clock of the system.
-## Shows a notice while the connection to the backend is not open, and the
+## Shows a notice while the connection to the backend is not open, or while
+## the open connection brings no packet for Connection.STALE_SECONDS, and the
 ## backend time of the last "time" message.
 
 const Clock = preload("res://clock.gd")
@@ -19,6 +20,11 @@ var backend_url := Connection.backend_url(OS.get_cmdline_user_args())
 
 var _socket := WebSocketPeer.new()
 var _invalid_url := false
+## The engine ticks in milliseconds of the last packet, or of the open when no
+## packet came yet. Time.get_ticks_msec is monotonic, so a change of the
+## system clock does not move it.
+var _last_packet_msec := 0
+var _was_open := false
 
 
 func _ready() -> void:
@@ -31,10 +37,16 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	_socket.poll()
 	var state := _socket.get_ready_state()
-	_notice.visible = Connection.notice_visible(state)
+	var is_open := state == WebSocketPeer.STATE_OPEN
+	if is_open and not _was_open:
+		_last_packet_msec = Time.get_ticks_msec()
+	_was_open = is_open
 	while _socket.get_available_packet_count() > 0:
 		var packet := _socket.get_packet()
+		_last_packet_msec = Time.get_ticks_msec()
 		_backend_label.text = Connection.next_backend_line(_backend_label.text, packet, _socket.was_string_packet())
+	var silent_seconds := (Time.get_ticks_msec() - _last_packet_msec) / 1000.0
+	_notice.visible = Connection.notice_visible(state, silent_seconds)
 	if state == WebSocketPeer.STATE_CLOSED and not _invalid_url and _retry_timer.is_stopped():
 		_retry_timer.start(Connection.RETRY_SECONDS)
 
