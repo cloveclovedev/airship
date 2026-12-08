@@ -10,7 +10,7 @@ Each command takes no argument, needs no secret, and runs from any directory.
 
 | Command | Screen candidate | Needs |
 |---|---|---|
-| `scripts/test-kiosk.sh` | A, the kiosk browser: every `internal/kiosk/test/*.test.mjs` file with `node --test` | Node.js as the command `node` |
+| `scripts/test-kiosk.sh` | A, the kiosk browser: every `internal/kiosk/test/*.test.mjs` file with `node --test` | Node.js 18.15 or later as the command `node`, tested with 26.14 |
 | `scripts/test-godot.sh` | B, the native Godot app: the import of `godot/`, then `res://tests/run_tests.gd` | Godot 4.7.2 as the command that `GODOT` names, `godot` by default |
 
 Each command ends with status 0 when every test passes.
