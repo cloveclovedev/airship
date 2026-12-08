@@ -82,6 +82,10 @@ func TestEachFileThatThePageNamesReturnsOK(t *testing.T) {
 	}
 }
 
+// pointerRule matches a rule of a style sheet whose selectors name the class
+// pointer-hidden and whose block holds cursor: none, with any white space.
+var pointerRule = regexp.MustCompile(`\.pointer-hidden\b[^{}]*\{[^}]*cursor:\s*none;`)
+
 func TestPageStartsWithThePointerHidden(t *testing.T) {
 	mux := newMux()
 	page := get(mux, "/").Body.String()
@@ -93,7 +97,7 @@ func TestPageStartsWithThePointerHidden(t *testing.T) {
 		t.Error("GET / does not name /static/pointer.js")
 	}
 	css := get(mux, "/static/clock.css").Body.String()
-	if !strings.Contains(css, ".pointer-hidden,\n.pointer-hidden * {\n  cursor: none;\n}") {
+	if !pointerRule.MatchString(css) {
 		t.Error("clock.css has no rule cursor: none for the class pointer-hidden")
 	}
 }
