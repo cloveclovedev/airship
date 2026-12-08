@@ -23,6 +23,27 @@ godot --headless --path godot --import
 godot --path godot
 ```
 
+The app starts full screen with no window frame.
+The project setting `display/window/size/mode` is `3`, which is `Window.MODE_FULLSCREEN`, not exclusive full screen.
+The viewport stays 1440×2560, with the stretch mode `canvas_items` and the aspect `keep`, so nothing scrolls.
+
+### Run the app in a window
+
+The option `--windowed` of Godot has no effect on this project.
+It changes only the window of the editor.
+For a window, override the project setting in the file `godot/override.cfg`, which git ignores:
+
+```sh
+printf '[display]\nwindow/size/mode=0\n' > godot/override.cfg
+godot --path godot
+```
+
+Delete the file to start full screen again:
+
+```sh
+rm godot/override.cfg
+```
+
 The app connects to the backend at `ws://127.0.0.1:8080/ws`.
 Name another address with the argument `--backend` after `--`:
 
@@ -89,12 +110,13 @@ godot --path godot --write-movie /tmp/airship-godot/notice.png --quit-after 300 
 ```
 
 The frames are `/tmp/airship-godot/clock00000000.png` and the next ones, each 1440×2560.
+The frames keep this size in the full screen mode and in a window, with no extra option.
 
 ## Files
 
 | File | Purpose |
 |---|---|
-| `project.godot` | Godot 4.7.2, the Forward+ renderer, a viewport of 1440×2560 |
+| `project.godot` | Godot 4.7.2, the Forward+ renderer, a viewport of 1440×2560, the full screen window mode |
 | `main.tscn`, `main.gd` | The main scene. It renders the clock again just after each second starts, keeps the connection to the backend, and sends `alive` |
 | `clock.gd` | Functions that format Unix seconds as the date and the time in `Asia/Tokyo` |
 | `connection.gd` | Functions with no node: the address from `--backend`, the rule of the notice with the tick of the last packet, the handling of a message, and the interval of `alive` from `hello` |
