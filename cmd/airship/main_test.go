@@ -829,6 +829,8 @@ type pingBackend struct {
 	addr    string
 	clock   *fakeClock
 	tracker *heartbeat.Tracker
+	// recorded receives a value after the tracker records each alive report.
+	recorded chan struct{}
 	// pingTickers receives the ticker of the pings when serve creates it.
 	pingTickers chan fakeTicker
 	pingTicker  *fakeTicker
@@ -863,12 +865,14 @@ func startPingBackend(t *testing.T, fake *fakeHealthchecks, withKey bool) *pingB
 	p := &pingBackend{
 		addr:        net.JoinHostPort("127.0.0.1", strconv.Itoa(listenPort(t, ln))),
 		clock:       newFakeClock(),
+		recorded:    make(chan struct{}, 16),
 		pingTickers: make(chan fakeTicker, 1),
 		failed:      make(chan string, 100),
 		done:        make(chan error, 1),
 	}
 	p.tracker = heartbeat.NewTracker(p.clock.Now, b.heartbeat.MaxAliveAge)
 	b.tracker = p.tracker
+	b.recorder = signalingTracker{Tracker: p.tracker, recorded: p.recorded}
 	b.newTicker = func(d time.Duration) screen.Ticker {
 		ft := fakeTicker{c: make(chan time.Time)}
 		if d == b.heartbeat.PingInterval {
@@ -937,6 +941,20 @@ func (p *pingBackend) logLinesHold(t *testing.T, secrets ...string) {
 	}
 }
 
+// signalingTracker passes each alive report to a heartbeat.Tracker, then
+// sends a value on recorded.
+type signalingTracker struct {
+	*heartbeat.Tracker
+	recorded chan<- struct{}
+}
+
+// RecordAlive records the report in the Tracker, then sends a value on
+// recorded.
+func (s signalingTracker) RecordAlive() {
+	s.Tracker.RecordAlive()
+	s.recorded <- struct{}{}
+}
+
 // sendAlive sends the alive report on conn, and waits until the tracker has
 // recorded it. The clock stands still, so the tracker answers alive until
 // the test advances the clock.
@@ -947,12 +965,10 @@ func (p *pingBackend) sendAlive(t *testing.T, conn *websocket.Conn) {
 	if err := conn.Write(ctx, websocket.MessageText, []byte(`{"type":"alive"}`)); err != nil {
 		t.Fatalf("send alive: %v", err)
 	}
-	// Poll for the record of the handler. The clock does not move here.
-	for !p.tracker.Alive() {
-		if ctx.Err() != nil {
-			t.Fatal("the backend did not record the alive report")
-		}
-		time.Sleep(time.Millisecond)
+	select {
+	case <-p.recorded:
+	case <-ctx.Done():
+		t.Fatal("the backend did not record the alive report")
 	}
 }
 
