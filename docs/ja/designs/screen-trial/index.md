@@ -2,7 +2,7 @@
 
 Status: Draft
 
-v0.1の時計を、kioskブラウザ（候補A）とGodotのネイティブアプリ（候補B）の両方で作った。このページは、[技術要素](../../requirements/technology.md)の「比べる観点」のうち開発機で測れるものを、数字と使ったコマンドで並べる。このページは比べるだけで、選ばない。選ぶのはMaintainerで、結果は[技術要素](../../requirements/technology.md)に書く。
+v0.1の時計を、kioskブラウザ（候補A）とGodotのネイティブアプリ（候補B）の両方で作った。このページは、[技術要素](../../requirements/technology.md)の「比べる観点」のうち開発機で測れるものを、数字と使ったコマンドで並べる。ホームサーバで確かめることは、結果の空いた表で持つ。このページは比べるだけで、選ばない。選ぶのはMaintainerで、結果は[技術要素](../../requirements/technology.md)に書く。
 
 ## 要件
 
@@ -10,10 +10,13 @@ v0.1の時計を、kioskブラウザ（候補A）とGodotのネイティブア�
   - `AIR-DISPLAY-001` 縦置きのWQHDに合わせる
   - `AIR-DISPLAY-002` 時計を表示する
   - `AIR-DISPLAY-003` 表示が止まっていることが分かる
+  - `AIR-DISPLAY-004` 画面が止まったら利用者に知らせる
+- [デプロイ](../../requirements/deploy/index.md)
+  - `AIR-DEPLOY-001` イメージはCIで作る
 
 ## 全体像
 
-[ソースコード全体構成](../../architecture/overview.md)の`internal/kiosk`（候補A）と`godot/`（候補B）にあたる。どちらの候補も、`internal/screen`の`/ws`にWebSocketでつながる。
+[ソースコード全体構成](../../architecture/overview.md)の`internal/kiosk`（候補A）と`godot/`（候補B）にあたる。どちらの候補も、`internal/screen`の`/ws`にWebSocketでつながる。試験のコマンドは`scripts/test-kiosk.sh`（候補A）と`scripts/test-godot.sh`（候補B）で、Bの書き出しは`scripts/export-godot.sh`である。
 
 ## 測った環境
 
@@ -26,19 +29,27 @@ v0.1の時計を、kioskブラウザ（候補A）とGodotのネイティブア�
 
 時間は、Bのビルドの手順の4を除いて、1回だけ測った。Bの4は3回測った。Bの4は、このページを足したブランチで測った。`8c1d129`との違いは文書だけである。ビルドのキャッシュ（`GOCACHE`）は空の場所を指し、Goのモジュールのキャッシュは既にあった。ホームサーバでの時間は、これと違ってよい。
 
+上の表の日付とコミットは、ビルドの手順の時間のものである。[#60](https://github.com/cloveclovedev/airship/issues/60)の変更のあとの数字（行数と試験の数）は、次の環境で測った。開発機と道具は上と同じである。
+
+| 項目 | 値 |
+|---|---|
+| 日付 | 2026-12-08 |
+| コミット | `2c37c39` |
+| 測った数字 | 「作りやすさ」の行数、「CIで要る手順」の試験の数 |
+
 ## 比べた結果
 
-各セルは、測った数字か結果と、それを出したコマンドである。CIの行は動かしておらず、どのセルも「not run」である。
+各セルは、測った数字か結果と、それを出したコマンドである。CIの行はCIで動かしておらず、どのセルも「not run」である。CIの行には、開発機で動かした結果だけを書く。
 
 | 観点 | A: kioskブラウザ | B: Godotのネイティブアプリ |
 |---|---|---|
 | ビルドの手順 | 1. `gh repo clone cloveclovedev/airship`: 13.8秒（AとBで共通）<br>2. `go build -o airship ./cmd/airship`: 2.8秒。ページのファイルは`embed`でバイナリに入るので、ほかの手順は要らない<br>3. `AIRSHIP_PORT=18093 ./airship`: `/readyz`が200を返すまで0.73秒<br>4. `"Google Chrome" --headless --screenshot --window-size=1440,2560 http://127.0.0.1:18093/`: 0.6秒で1440×2560のPNGが出た<br>クローンのあと、画面が出るまで合わせて約4.1秒。画面を出すのに要る道具はGoとブラウザで、JavaScriptの試験にはNode.jsも要る | 1. クローンはAと同じ<br>2. バックエンドの`go build`と起動はAの2と3と同じ（2.8秒と0.73秒）。Bもバックエンドにつながるためである<br>3. `godot --headless --path godot --import`: 1.5秒。`godot/.godot/`に3.9 MBのキャッシュができる<br>4. `godot --path godot --write-movie <dir>/m.png --quit-after 10 -- --backend=ws://127.0.0.1:18093/ws`: 0.9秒で1440×2560のPNGが10枚出た（3回で0.88秒から0.90秒）。最後のフレームには、帯がなく、下端に`backend 22:32:31`が出た。3で起動したバックエンドにつながった<br>クローンのあと、画面が出るまで合わせて約5.9秒。要る道具はGoとGodot 4.7.2のエディタ。書き出したバイナリは作っていない（下のCIの行） |
-| CIで要る手順（not run） | 今の`.github/workflows/go.yml`は、`gofmt`、`go build ./...`、`go vet ./...`、`go test -race ./...`を動かす。ページは`embed`でバイナリに入るので（[embed](https://pkg.go.dev/embed)）、`go build`とイメージのビルドがページも含む。`Dockerfile`は`internal`をまるごとコピーする<br>足りない手順は、JavaScriptの試験の2つ。<br>1. `actions/setup-node`でNode.jsを入れる（[actions/setup-node](https://github.com/actions/setup-node)）<br>2. `node --test internal/kiosk/test/*.test.mjs`（[Node.js Test runner](https://nodejs.org/api/test.html)） | 足りない手順は6つ。<br>1. Godot 4.7.2のLinux版と、書き出しのテンプレート（TPZファイル）をダウンロードする。テンプレートがないと書き出せない（[Exporting projects、Export templates](https://docs.godotengine.org/en/stable/tutorials/export/exporting_projects.html#export-templates)）<br>2. `godot --headless --path godot --import`。`--import`は、リソースの取り込みを待って終わる（[Command line tutorial](https://docs.godotengine.org/en/stable/tutorials/editor/command_line_tutorial.html)）<br>3. `godot --headless --path godot --script res://tests/run_tests.gd`<br>4. Linux（x86_64）の書き出しのプリセットを`export_presets.cfg`に置く。このファイルはリポジトリにまだない。コミットしてよいファイルである（[Exporting projects、Configuration files](https://docs.godotengine.org/en/stable/tutorials/export/exporting_projects.html#configuration-files)、[Exporting for Linux](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_linux.html)）<br>5. `godot --headless --path godot --export-release "<プリセット名>" <出力のパス>`。GPUのないCIでは`--headless`が要る。プリセット名は`export_presets.cfg`の名前と同じにする（[Command line tutorial、Exporting](https://docs.godotengine.org/en/stable/tutorials/editor/command_line_tutorial.html#exporting)）<br>6. 書き出したバイナリと`data.pck`を成果物に置く（[Exporting for Linux](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_linux.html)）。`binary_format/embed_pck`をtrueにすれば、`data.pck`はバイナリに入る（[EditorExportPlatformLinuxBSD](https://docs.godotengine.org/en/stable/classes/class_editorexportplatformlinuxbsd.html#class-editorexportplatformlinuxbsd-property-binary-format-embed-pck)）<br>3の試験は、スクリプトを読み込めないときにも終了コード0で終わる（[#55](https://github.com/cloveclovedev/airship/pull/55)の「Follow-up」） |
-| 起動のしかた | バックエンド: `./airship`。ポートは`config/airship.toml`の8080で、環境変数`AIRSHIP_PORT`で替えられる<br>画面: ブラウザで`http://<バックエンド>/`を開く。ページは自分のホストの`/ws`につなぐので、引数は要らない<br>結果: 上の4のコマンドで、0.6秒で時計が出た。ホームサーバでのkioskの引数は、home-infraで決める | バックエンド: `AIRSHIP_PORT=18080 ./airship`<br>画面: `godot --path godot -- --backend=ws://127.0.0.1:18080/ws`。`--backend`を省くと、既定値の`ws://127.0.0.1:8080/ws`につなぐ。先に`--import`が要る<br>結果: 上の4のコマンドで、0.9秒で10フレームが出て、バックエンドにつながった。`project.godot`は全画面を指定しておらず、ふつうのウィンドウで開く（[#53](https://github.com/cloveclovedev/airship/pull/53)のレビュー）<br>その後: [#70](https://github.com/cloveclovedev/airship/issues/70)で`project.godot`に`display/window/size/mode=3`（全画面）を置いたので、今は引数なしで枠のない全画面で開く。開発でウィンドウで開くときは、gitが無視する`godot/override.cfg`で`window/size/mode=0`を上書きする |
+| CIで要る手順（not run） | 今の`.github/workflows/go.yml`は、`gofmt`、`go build ./...`、`go vet ./...`、`go test -race ./...`を動かす。ページは`embed`でバイナリに入るので（[embed](https://pkg.go.dev/embed)）、`go build`とイメージのビルドがページも含む。`Dockerfile`は`internal`をまるごとコピーする<br>足りない手順は、JavaScriptの試験の2つ。<br>1. `actions/setup-node`でNode.js 18.15以降を入れる（[actions/setup-node](https://github.com/actions/setup-node)）<br>2. `scripts/test-kiosk.sh`。`internal/kiosk/test/*.test.mjs`を`node --test`で動かす（[Node.js Test runner](https://nodejs.org/api/test.html)）。試験の失敗、読み込めないファイル、試験が1つもないとき、`node`がないときに終了コード1で終わる<br>開発機の結果: `scripts/test-kiosk.sh`は56の試験がすべて通り、終了コード0で終わった | 足りない手順は3つ。どれも[#60](https://github.com/cloveclovedev/airship/issues/60)が足したスクリプトを呼ぶ。<br>1. `scripts/export-godot.sh <出力のパス>`。Godot 4.7.2のLinux版のエディタと書き出しのテンプレートをダウンロードし、スクリプトに固定したSHA-256で確かめる。取り込みのあと、`godot/export_presets.cfg`のプリセット`Linux`で、`.pck`を入れた1つの実行ファイルを書き出す。Linux（x86_64）だけで動き、GPUも秘密の値も要らない（[Exporting for Linux](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_linux.html)、[Command line tutorial、Exporting](https://docs.godotengine.org/en/stable/tutorials/editor/command_line_tutorial.html#exporting)）<br>2. `scripts/test-godot.sh`。プロジェクトを取り込み、`res://tests/run_tests.gd`を動かす。Godot 4.7.2を環境変数`GODOT`で指す。Godotはスクリプトを読み込めなくても終了コード0で終わるので、スクリプトは出力の`SCRIPT ERROR:`と行`<n> checks, 0 failures`も見て、終了コード1で終わる<br>3. 1で書き出した1つのファイルを成果物に置く。ワークフローの変更はMaintainerのPull Requestで行う<br>開発機の結果: `scripts/test-godot.sh`は198の確認がすべて通り、終了コード0で終わった。`scripts/export-godot.sh`はmacOSでは止まるので、開発機では動かしていない |
+| 起動のしかた | バックエンド: `./airship`。ポートは`config/airship.toml`の8080で、環境変数`AIRSHIP_PORT`で替えられる<br>画面: ブラウザで`http://<バックエンド>/`を開く。ページは自分のホストの`/ws`につなぐので、引数は要らない<br>結果: 上の4のコマンドで、0.6秒で時計が出た。ホームサーバでのkioskの引数は、home-infraで決める | バックエンド: `AIRSHIP_PORT=18080 ./airship`<br>画面（開発機）: `godot --path godot -- --backend=ws://127.0.0.1:18080/ws`。`--backend`を省くと、既定値の`ws://127.0.0.1:8080/ws`につなぐ。先に`--import`が要る<br>画面（ホームサーバ）: `scripts/export-godot.sh`が書き出した1つの実行ファイルを動かす。接続先は同じ`--backend=ws://127.0.0.1:<ポート>/ws`で渡し、ポートはhome-infraが決める<br>ウィンドウ: `project.godot`の`display/window/size/mode=3`（`Window.MODE_FULLSCREEN`。排他的全画面ではない）なので、引数なしで枠のない全画面で開く（[#70](https://github.com/cloveclovedev/airship/issues/70)）。Godotの`--windowed`は、このプロジェクトのウィンドウを変えない。開発でウィンドウで開くときは、gitが無視する`godot/override.cfg`で`window/size/mode=0`を上書きする<br>ログ: 帯が出たときと消えたときに1行ずつ、途絶ごとに2行だけ書き、再接続のたびには書かない（[#71](https://github.com/cloveclovedev/airship/issues/71)）。行の形は`godot/README.md`にある<br>結果: 上の4のコマンドで、0.9秒で10フレームが出て、バックエンドにつながった。これは`8c1d129`で測った。そのころの`project.godot`は全画面を指定しておらず、ふつうのウィンドウで開いた（[#53](https://github.com/cloveclovedev/airship/pull/53)のレビュー） |
 | 日本語の表示 | 結果: 日付の曜日（`（月）`）と`接続が切れています`が、Noto Sans JPで出た（[画面の写真](#画面の写真)の上の2枚）<br>フォントに要った手順:<br>1. OTFファイルとライセンス文を`internal/kiosk/static/fonts/`に置く<br>2. `clock.css`の`@font-face`でフォントを指定する<br>コマンド: `"Google Chrome" --headless --screenshot --window-size=1440,2560 http://127.0.0.1:18093/` | 結果: 日付の曜日（`（月）`）と`接続が切れています`が、Noto Sans JPで出た（[画面の写真](#画面の写真)の下の2枚）<br>フォントに要った手順:<br>1. OTFファイルとライセンス文を`godot/fonts/`に置く<br>2. `main.tscn`のラベルにフォントを指定する<br>3. `godot --headless --path godot --import`を動かす。取り込まないと既定のフォントで出る（[#53](https://github.com/cloveclovedev/airship/pull/53)の「Effort notes」）<br>コマンド: 時計の写真は`godot --path godot --write-movie <dir>/clock.png --quit-after 10`、帯の写真は`godot --path godot --write-movie <dir>/notice.png --quit-after 300 -- --backend=ws://127.0.0.1:9/ws`。ほかに`godot --headless --path godot --script res://tests/run_tests.gd`が、ラベルのフォントのパスを確かめる |
-| 作りやすさ | 8ファイル、542行。コマンドは`wc -l $(git ls-files -- internal/kiosk ':!*.otf' ':!*/OFL.txt' ':!*.import' ':!*.uid')`<br>内訳: コード332行（`handler.go` 101、`clock.css` 70、`clock.js` 50、`connection.js` 91、`clock.html` 20）、試験210行（`handler_test.go` 135、`clock.test.mjs` 20、`connection.test.mjs` 55）。ほかに`cmd/airship/main.go`に2行<br>「Effort notes」（[#50](https://github.com/cloveclovedev/airship/pull/50)、[#52](https://github.com/cloveclovedev/airship/pull/52)）: 試験のパスを`ServeMux`が整えて、307を返した。フォントのファイルを自分でダウンロードした。DevToolsのポートが、ほかのプロセスと重なった。接続が切れたときの写真は、DevToolsで撮った | 8ファイル、624行。コマンドは`wc -l $(git ls-files -- godot ':!*.otf' ':!*/OFL.txt' ':!*.import' ':!*.uid')`<br>内訳: コード294行（`clock.gd` 28、`connection.gd` 75、`main.gd` 62、`main.tscn` 101、`project.godot` 28）、試験253行（`tests/run_tests.gd`）、`README.md` 76行、`.gitignore` 1行<br>「Effort notes」（[#53](https://github.com/cloveclovedev/airship/pull/53)、[#55](https://github.com/cloveclovedev/airship/pull/55)）: `_ready`が`_initialize`の中で動かず、試験が仮の文字を見た。取り込みなしで既定のフォントのまま試験が通った。浮動小数点と`String`の`==`で、headlessの実行がデバッガで止まった。読み込めない試験のスクリプトが終了コード0で終わった。接続に失敗するたびに、エンジンが警告を出す |
+| 作りやすさ | 8ファイル、841行。コマンドは`wc -l $(git ls-files -- internal/kiosk ':!*.otf' ':!*/OFL.txt' ':!*.import' ':!*.uid')`<br>内訳: コード400行（`handler.go` 101、`clock.css` 70、`clock.js` 50、`connection.js` 159、`clock.html` 20）、試験441行（`handler_test.go` 135、`clock.test.mjs` 22、`connection.test.mjs` 284）。ほかに`cmd/airship/main.go`に2行<br>試験のスクリプト: 50行。コマンドは`wc -l scripts/test-kiosk.sh`<br>「Effort notes」（[#50](https://github.com/cloveclovedev/airship/pull/50)、[#52](https://github.com/cloveclovedev/airship/pull/52)）: 試験のパスを`ServeMux`が整えて、307を返した。フォントのファイルを自分でダウンロードした。DevToolsのポートが、ほかのプロセスと重なった。接続が切れたときの写真は、DevToolsで撮った<br>#60のPull Request（[#77](https://github.com/cloveclovedev/airship/pull/77)、[#78](https://github.com/cloveclovedev/airship/pull/78)、[#80](https://github.com/cloveclovedev/airship/pull/80)）には「Effort notes」の節がない。その「Design」から、手間のかかった点を挙げる: 試験のないファイルを、Nodeは通った試験1つと数えた（#77）。Nodeの偽のタイマーは`performance.now()`を進めないので、偽物を`connect(env)`に渡した（#78）。`setInterval`の上限（2147483647ミリ秒）を超える間隔は、すぐに何度も動くので断った（#80） | 9ファイル、1336行。コマンドは`wc -l $(git ls-files -- godot ':!*.otf' ':!*/OFL.txt' ':!*.import' ':!*.uid')`<br>内訳: コード469行（`clock.gd` 28、`connection.gd` 157、`main.gd` 125、`main.tscn` 101、`project.godot` 29、`export_presets.cfg` 29）、試験691行（`tests/run_tests.gd`）、`README.md` 174行、`.gitignore` 2行<br>試験と書き出しのスクリプト: 176行（`test-godot.sh` 49、`export-godot.sh` 127）。コマンドは`wc -l scripts/test-godot.sh scripts/export-godot.sh`<br>「Effort notes」（[#53](https://github.com/cloveclovedev/airship/pull/53)、[#55](https://github.com/cloveclovedev/airship/pull/55)）: `_ready`が`_initialize`の中で動かず、試験が仮の文字を見た。取り込みなしで既定のフォントのまま試験が通った。浮動小数点と`String`の`==`で、headlessの実行がデバッガで止まった。読み込めない試験のスクリプトが終了コード0で終わった。接続に失敗するたびに、エンジンが警告を出す<br>#60のPull Request（[#77](https://github.com/cloveclovedev/airship/pull/77)、[#79](https://github.com/cloveclovedev/airship/pull/79)、[#81](https://github.com/cloveclovedev/airship/pull/81)、[#85](https://github.com/cloveclovedev/airship/pull/85)、[#86](https://github.com/cloveclovedev/airship/pull/86)、[#89](https://github.com/cloveclovedev/airship/pull/89)）には「Effort notes」の節がない。その「Design」から、手間のかかった点を挙げる: 読み込めない試験のスクリプトを、出力を読んで見つけた（#77）。沈黙を数え始める時を、接続が開いた時にした。開くのは`_connect`より遅いからである（#79）。`Timer`ノードが試験で早く動いた（300ミリ秒に289ミリ秒）ので、`Time.get_ticks_msec()`で数えた（#81）。手元の`override.cfg`で試験が変わらないよう、試験は`project.godot`を`ConfigFile`で読む（#85）。再接続のたびのエンジンの警告を、`Engine.print_error_messages`で止めた（#86）。書き出しでは、Godotのデータを自己完結モードで1つのディレクトリにまとめ、試験を書き出しから外した（#89） |
 
-コードと試験だけを足すと、Aは542行、Bは547行である。Bの合計の624行は、Aにない`README.md`（76行）と`.gitignore`（1行）を含む。
+コードと試験だけを足すと、Aは841行、Bは1160行である。Bの合計の1336行は、Aにない`README.md`（174行）と`.gitignore`（2行）を含む。Bのコードの469行は、書き出しのプリセット`export_presets.cfg`（29行）を含む。スクリプトは合計に含まない（Aは50行、Bは176行）。
 
 行数は、フォント、ライセンス文、`.import`ファイル、`.uid`ファイルを数えない。`.uid`ファイルはGodotが作るファイルである（[UID changes coming to Godot 4.4](https://godotengine.org/article/uid-changes-coming-to-godot-4-4/)）。Bの`main.tscn`と`project.godot`は、Godotのテキスト形式のファイルで、数に含む。
 
@@ -97,20 +108,28 @@ scripts/measure-idle.sh "godot --path godot" 600
 
 | 項目 | 内容 | 出どころ |
 |---|---|---|
-| メッセージ`time` | バックエンドは、接続ごとに`{"type":"time","unix_ms":<整数>}`を1秒ごとに送る。どちらの画面も、ほかのメッセージ（`hello`など）を無視する | `internal/screen/handler.go`の`timeInterval` |
+| メッセージ`time` | バックエンドは、接続ごとに`{"type":"time","unix_ms":<整数>}`を1秒ごとに送る。どちらの画面も、`time`と`hello`のほかのメッセージを無視する | `internal/screen/handler.go`の`timeInterval` |
+| メッセージ`hello`と`alive` | バックエンドは、接続が開いたら最初に`{"type":"hello","alive_interval_ms":<n>}`を送る。どちらの画面も、`hello`から1間隔あとから、そのWebSocketで`n`ミリ秒ごとに`{"type":"alive"}`をテキストメッセージで送る。2つ目の`hello`は間隔を置き換える。`alive_interval_ms`が正の整数でない`hello`は、何も始めない。WebSocketが閉じたら送るのをやめ、新しい接続は自分の`hello`を待つ。受ける間隔の上限だけが違う。Aは`setInterval`の上限の2147483647ミリ秒、Bは2^53ミリ秒である | [画面の生存確認の設計](../screen-heartbeat/index.md)、`internal/kiosk/static/connection.js`、`godot/connection.gd` |
 | 時刻と日付の形 | 時刻は24時間制の`18:20`、日付は`2026年12月7日（月）`で、どちらも日本時間（`Asia/Tokyo`）である。下端の小さな行に、最後に受けたバックエンドの時刻を`backend 18:20:15`の形で出す | `internal/kiosk/static/clock.js`、`godot/clock.gd` |
-| 接続が切れたときの表示 | WebSocketが開いていない間、上端の帯に`接続が切れています`を出す。時計は進み続ける。2秒ごとに接続し直す。開いたWebSocketで5秒メッセージが来ないときも帯を出し、次のメッセージで消す（Bはメッセージの代わりに種類を問わないパケットで数える）。ただしBは、`--backend`の値を`connect_to_url`がすぐ断るとき（`ws://`か`wss://`で始まらないなど）、エラーを1度出し、帯を出したまま接続し直さない（`godot/main.gd`） | `internal/kiosk/static/connection.js`、`godot/connection.gd` |
+| 接続が切れたときの表示 | WebSocketが開いていない間、上端の帯に`接続が切れています`を出す。時計は進み続ける。2秒ごとに接続し直す。開いたWebSocketで5秒メッセージが来ないときも帯を出し、次のメッセージで消す（Bはメッセージの代わりに種類を問わないパケットで数える）。黙っている間もWebSocketは開いたままで、接続し直さない。経過時間は単調な時計で測る。Aは`performance.now()`で1秒ごとに、Bは`Time.get_ticks_msec()`で毎フレーム測る。この規則は、`docker pause`のようにTCPの接続が残ったままバックエンドが止まったときにも帯を出すためである。ただしBは、`--backend`の値を`connect_to_url`がすぐ断るとき（`ws://`か`wss://`で始まらないなど）、エラーを1度出し、帯を出したまま接続し直さない（`godot/main.gd`） | `internal/kiosk/static/connection.js`、`godot/connection.gd` |
 | フォントとライセンス | Noto Sans JP Regular（4,533,028バイト）を、SIL Open Font License 1.1の文と一緒に置く。2つのファイルは同じ内容で、リポジトリに2つ入っている（`shasum`で同じ値） | [notofonts/noto-cjk](https://github.com/notofonts/noto-cjk)、[Sans/LICENSE](https://github.com/notofonts/noto-cjk/blob/main/Sans/LICENSE) |
 | 見た目 | 黒の背景に白の文字で、中央にそろえる。時刻は400 px、日付は96 px | `internal/kiosk/static/clock.css`、`godot/main.tscn` |
+| 試験のコマンド | 候補ごとに1つで、引数も秘密の値も要らない。Aは`scripts/test-kiosk.sh`、Bは`scripts/test-godot.sh`である。どちらも、試験の失敗、読み込めないスクリプト、試験が1つもないとき、道具がないときに終了コード1で終わる | `README.md`の「Run the tests of the screens」 |
 
 ## ホームサーバで確かめること
 
-次の観点は、開発機では測れない。このページは測っておらず、Maintainerがホームサーバで確かめる。
+次の観点は、開発機では確かめられない。最初のデプロイ（[#30](https://github.com/cloveclovedev/airship/issues/30)）のあと、Maintainerがホームサーバで確かめ、AとBの結果のセルに書く。結果のセルは、今は空である。前の4行は[技術要素](../../requirements/technology.md)の「比べる観点」、あとの4行は各要件の`demo`の検証である。
 
-- 配り方
-- 自動起動と再起動
-- GPUと画面
-- 長く動かしたとき
+| 確かめること | すること | A: kioskブラウザ | B: Godotのネイティブアプリ |
+|---|---|---|---|
+| 配り方 | Aは、バックエンドのイメージに入ったページをkioskで開く。Bは、`scripts/export-godot.sh`が書き出した1つの実行ファイルを入れる。新しい版に入れ替える手順を書く |  |  |
+| 自動起動と再起動 | ホームサーバを再起動し、手で何もせずに画面が出るかを見る。画面のプロセスを止め、起動し直すかを見る |  |  |
+| GPUと画面 | 画面のプロセスがGPUで描くかを確かめる。モバイルディスプレイで、ちらつきや描き残しがないかを見る |  |  |
+| 長く動かしたとき | 24時間以上動かし、`scripts/measure-idle.sh`でCPUとメモリを測る。メモリが増え続けないか、時計が遅れないかを見る |  |  |
+| `AIR-DISPLAY-001`（縦置きのWQHD）の`demo` | ホームサーバの起動のしかたで、モバイルディスプレイに出す。1440×2560の端が切れず、スクロールバーとウィンドウの枠が出ないかを見る |  |  |
+| `AIR-DISPLAY-002`（時計）の`demo` | モバイルディスプレイに出し、分が変わるのに合わせて表示が変わるかを見る |  |  |
+| `AIR-DISPLAY-003`（止まったと分かる）の`demo` | 2つのやり方で確かめる。1. バックエンドを止めると帯が出て、起動し直すと消えるか。2. `docker pause`でバックエンドを止めると5秒ほどで帯が出て、`docker unpause`で消えるか。Bは、途絶ごとにログが2行かも見る |  |  |
+| `AIR-DISPLAY-004`（止まったら知らせる）の`demo` | 画面を止め、Discordに知らせが届くかを見る。ping keyは、このページに書かない |  |  |
 
 ## 未決事項
 
