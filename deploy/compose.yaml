@@ -1,0 +1,38 @@
+# Production Compose file of the airship backend. home-infra's deploy steps
+# run it on the home server with the image that CI built from Dockerfile.
+# scripts/deploy-check.sh runs it locally with made-up values. The local
+# development file is compose.yaml at the repository root.
+#
+# The deploy steps set these variables:
+#   AIRSHIP_IMAGE      the image of the backend, already on the host
+#   APP_LOOPBACK_PORT  the host port on 127.0.0.1
+#   APP_UID, APP_GID   the user and the group that the backend runs as
+#   APP_SECRETS_DIR    the directory of the file healthchecks_ping_key
+#   WEB_CGROUP_PARENT  the cgroup parent, empty by default
+#
+# Keep fixed names out of this file: no top-level name, no network name, no
+# volume name. The backend joins no external network.
+services:
+  backend:
+    image: ${AIRSHIP_IMAGE}
+    pull_policy: never
+    cgroup_parent: ${WEB_CGROUP_PARENT:-}
+    user: "${APP_UID}:${APP_GID}"
+    ports:
+      # Loopback only: the kiosk on the home server opens the screen.
+      - "127.0.0.1:${APP_LOOPBACK_PORT:?set APP_LOOPBACK_PORT to the host port on 127.0.0.1}:8080"
+    environment:
+      AIRSHIP_HEALTHCHECKS_PING_KEY_FILE: /run/secrets/healthchecks_ping_key
+    secrets:
+      - healthchecks_ping_key
+    # The backend writes no file, so the root stays read-only with no tmpfs.
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+secrets:
+  healthchecks_ping_key:
+    file: ${APP_SECRETS_DIR}/healthchecks_ping_key
