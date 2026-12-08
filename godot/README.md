@@ -130,11 +130,43 @@ godot --path godot --write-movie /tmp/airship-godot/notice.png --quit-after 300 
 The frames are `/tmp/airship-godot/clock00000000.png` and the next ones, each 1440×2560.
 The frames keep this size in the full screen mode and in a window, with no extra option.
 
+## Export the Linux binary
+
+`scripts/export-godot.sh` writes the app as one executable file for Linux x86_64.
+The deploy workflow runs it on `ubuntu-latest`, with no GPU and no secret:
+
+```sh
+scripts/export-godot.sh /tmp/out/airship-screen
+```
+
+The script runs only on Linux x86_64, and it needs `curl`, `unzip`, and `sha256sum`.
+It takes these steps:
+
+1. It downloads the Godot 4.7.2 editor for Linux x86_64 and the export templates from the official release.
+2. It checks each file against the SHA-256 that the script pins. A file with another SHA-256 stops the script with status 1, before the script unpacks the file.
+3. It imports the project, then runs `godot --headless --path godot --export-release Linux <output path>`.
+4. It moves the one exported file to the output path. The preset `Linux` of `export_presets.cfg` embeds the `.pck` file in the binary.
+
+The environment variable `AIRSHIP_GODOT_DIR` names the directory for the downloads.
+The editor is `$AIRSHIP_GODOT_DIR/godot`.
+The data directory of Godot is `$AIRSHIP_GODOT_DIR/editor_data` (self-contained mode, from the file `_sc_`).
+A second run uses the downloads there again when their SHA-256 matches.
+Without `AIRSHIP_GODOT_DIR`, the script uses a temporary directory and removes it at the end.
+One `AIRSHIP_GODOT_DIR` serves only one run at a time, because the runs share the editor and the stage directory.
+The script changes only that directory, the output path, and `godot/.godot/`.
+
+Start the binary as the app, for example in headless mode for 10 frames:
+
+```sh
+/tmp/out/airship-screen --headless --quit-after 10
+```
+
 ## Files
 
 | File | Purpose |
 |---|---|
 | `project.godot` | Godot 4.7.2, the Forward+ renderer, a viewport of 1440×2560, the full screen window mode |
+| `export_presets.cfg` | The export preset `Linux`: Linux x86_64, with the `.pck` file embedded in the binary |
 | `main.tscn`, `main.gd` | The main scene. It renders the clock again just after each second starts, keeps the connection to the backend, and sends `alive` |
 | `clock.gd` | Functions that format Unix seconds as the date and the time in `Asia/Tokyo` |
 | `connection.gd` | Functions with no node: the address from `--backend`, the rule of the notice with the tick of the last packet, the line of an outage, the handling of a message, and the interval of `alive` from `hello` |
