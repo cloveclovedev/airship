@@ -11,6 +11,7 @@ v0.1の時計を、kioskブラウザ（候補A）とGodotのネイティブア�
   - `AIR-DISPLAY-002` 時計を表示する
   - `AIR-DISPLAY-003` 表示が止まっていることが分かる
   - `AIR-DISPLAY-004` 画面が止まったら利用者に知らせる
+  - `AIR-DISPLAY-005` 動かしていないポインタを隠す
 - [デプロイ](../../requirements/deploy/index.md)
   - `AIR-DEPLOY-001` イメージはCIで作る
 
@@ -36,6 +37,8 @@ v0.1の時計を、kioskブラウザ（候補A）とGodotのネイティブア�
 | 日付 | 2026-12-08 |
 | コミット | `df87857` |
 | 測った数字 | 「作りやすさ」の行数、「CIで要る手順」の試験の数 |
+
+`df87857`のあと、`internal/kiosk`、`godot/`、`scripts/`は変わった。たとえば[#102](https://github.com/cloveclovedev/airship/issues/102)は、Aにポインタを隠すファイルを足した。行数と試験の数は測り直しておらず、`df87857`の数字のままである。
 
 ## 比べた結果
 
@@ -115,11 +118,12 @@ scripts/measure-idle.sh "godot --path godot" 600
 | 接続が切れたときの表示 | WebSocketが開いていない間、上端の帯に`接続が切れています`を出す。時計は進み続ける。2秒ごとに接続し直す。開いたWebSocketで5秒メッセージが来ないときも帯を出し、次のメッセージで消す（Bはメッセージの代わりに種類を問わないパケットで数える）。黙っている間もWebSocketは開いたままで、接続し直さない。経過時間は単調な時計で測る。Aは`performance.now()`で1秒ごとに、Bは`Time.get_ticks_msec()`で毎フレーム測る。この規則は、`docker pause`のようにTCPの接続が残ったままバックエンドが止まったときにも帯を出すためである。ただしBは、`--backend`の値を`connect_to_url`がすぐ断るとき（`ws://`か`wss://`で始まらないなど）、エラーを1度出し、帯を出したまま接続し直さない（`godot/main.gd`） | `internal/kiosk/static/connection.js`、`godot/connection.gd` |
 | フォントとライセンス | Noto Sans JP Regular（4,533,028バイト）を、SIL Open Font License 1.1の文と一緒に置く。2つのファイルは同じ内容で、リポジトリに2つ入っている（`shasum`で同じ値） | [notofonts/noto-cjk](https://github.com/notofonts/noto-cjk)、[Sans/LICENSE](https://github.com/notofonts/noto-cjk/blob/main/Sans/LICENSE) |
 | 見た目 | 黒の背景に白の文字で、中央にそろえる。時刻は400 px、日付は96 px | `internal/kiosk/static/clock.css`、`godot/main.tscn` |
+| ポインタ | 画面はポインタを隠して始まる。ポインタが動くとすぐに出し、最後に動いてから3秒（定数で、設定ではない）で隠す。Aの規則: テンプレートが`<html>`にクラス`pointer-hidden`を付け、`clock.css`がこのクラスの要素に`cursor: none`を与える。`pointermove`でクラスを外し、最後の`pointermove`から3000ミリ秒でクラスを付け直す。Bの規則は、まだない | `internal/kiosk/static/pointer.js` |
 | 試験のコマンド | 候補ごとに1つで、引数も秘密の値も要らない。Aは`scripts/test-kiosk.sh`、Bは`scripts/test-godot.sh`である。どちらも、試験の失敗、読み込めないスクリプト、試験が1つもないとき、道具がないときに終了コード1で終わる | `README.md`の「Run the tests of the screens」 |
 
 ## ホームサーバで確かめること
 
-次の観点は、開発機では確かめられない。最初のデプロイ（[#30](https://github.com/cloveclovedev/airship/issues/30)）のあと、Maintainerがホームサーバで確かめ、AとBの結果のセルに書く。結果のセルは、今は空である。前の4行は[技術要素](../../requirements/technology.md)の「比べる観点」、あとの4行は各要件の`demo`の検証である。
+次の観点は、開発機では確かめられない。最初のデプロイ（[#30](https://github.com/cloveclovedev/airship/issues/30)）のあと、Maintainerがホームサーバで確かめ、AとBの結果のセルに書く。結果のセルは、今は空である。前の4行は[技術要素](../../requirements/technology.md)の「比べる観点」、あとの5行は各要件の`demo`の検証である。
 
 | 確かめること | すること | A: kioskブラウザ | B: Godotのネイティブアプリ |
 |---|---|---|---|
@@ -131,6 +135,7 @@ scripts/measure-idle.sh "godot --path godot" 600
 | `AIR-DISPLAY-002`（時計）の`demo` | モバイルディスプレイに出し、分が変わるのに合わせて表示が変わるかを見る |  |  |
 | `AIR-DISPLAY-003`（止まったと分かる）の`demo` | 2つのやり方で確かめる。1. バックエンドを止めると帯が出て、起動し直すと消えるか。2. `docker pause`でバックエンドを止めると5秒ほどで帯が出て、`docker unpause`で消えるか。Bは、途絶ごとにログが2行かも見る。起動のたびにも2行（`unreachable (closed)`と`reachable`）が出るので、途絶と数えない |  |  |
 | `AIR-DISPLAY-004`（止まったら知らせる）の`demo` | 画面を止め、Discordに知らせが届くかを見る。ping keyは、このページに書かない |  |  |
+| `AIR-DISPLAY-005`（動かしていないポインタを隠す）の`demo` | モバイルディスプレイに出し、数秒でポインタが消えるかを見る。トラックボールかマウスを動かすと、すぐにポインタが出るかを見る |  |  |
 
 ## 未決事項
 
