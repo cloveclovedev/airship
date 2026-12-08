@@ -4,7 +4,7 @@ skinparam shadowing false
 skinparam componentStyle rectangle
 left to right direction
 
-rectangle "Mobile display\n(1440x2560, portrait)" as display
+rectangle "Mobile display\n(1600x2560, portrait)" as display
 rectangle "Screen\n(clock in Asia/Tokyo,\nconnection status)" as screen
 rectangle "Backend (Go)" as backend
 rectangle "Healthchecks.io" as hc

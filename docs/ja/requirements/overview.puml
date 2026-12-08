@@ -5,7 +5,7 @@ skinparam componentStyle rectangle
 left to right direction
 
 actor "User" as user
-rectangle "Mobile display\n(WQHD, portrait)" as display
+rectangle "Mobile display\n(1600x2560, portrait)" as display
 rectangle "Trackball or mouse" as mouse
 
 package "tailnet" {
