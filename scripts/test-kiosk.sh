@@ -4,12 +4,13 @@
 #   scripts/test-kiosk.sh   run every internal/kiosk/test/*.test.mjs file, from any directory
 # The script ends with status 1 when a test fails, when a test file cannot be loaded,
 # when it finds no test, or when the command node is absent.
+# It needs Node.js 18.15 or later for --test-reporter-destination. It was tested with Node.js 26.14.
 set -eu
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 
 usage() {
-  sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
@@ -39,9 +40,11 @@ tests="$(sed -n 's/^# tests \([0-9][0-9]*\)$/\1/p' "$tap")"
 [ "${tests:-0}" -gt 0 ] || fail "node --test ran no test"
 # node --test reports a file with no test as one passing test with the name of
 # the file, so a top-level result with the name of a file means no test.
+# TAP writes "\\" for "\" and "\#" for "#" in a name, so the path is escaped the same way.
 results="$(sed -n 's/^ok [0-9][0-9]* - //p' "$tap")"
 for file; do
-  if printf '%s\n' "$results" | grep -qxF "$file"; then
+  name="$(printf '%s\n' "$file" | sed 's/\\/\\\\/g; s/#/\\#/g')"
+  if printf '%s\n' "$results" | grep -qxF "$name"; then
     fail "$file has no test"
   fi
 done
