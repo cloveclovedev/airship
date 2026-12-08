@@ -78,7 +78,9 @@ This also hides the other errors of a try, for example a TLS (Transport Layer Se
 To see the cause, try the address with another tool, for example `curl -i -N -H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" http://127.0.0.1:18080/ws`, which shows `101 Switching Protocols` for a working backend.
 An invalid address writes only its error, and no outage line.
 
-A small line at the bottom shows the backend time of the last `time` message, for example `backend 18:20:15`.
+A small line at the bottom shows the backend time of the last `time` message and the name of the candidate, for example `backend 18:20:15 Godot`.
+The line stays empty until the first `time` message.
+The name `Godot` goes when the screen technology is decided.
 The clock counts with the clock of the system in every state.
 
 The backend sends `{"type":"hello","alive_interval_ms":<n>}` first on each connection.
