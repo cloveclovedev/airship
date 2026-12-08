@@ -3,7 +3,8 @@ extends Control
 ## Shows the date and time in Asia/Tokyo, counted by the clock of the system.
 ## Shows a notice while the connection to the backend is not open, or while
 ## the open connection brings no packet for Connection.STALE_SECONDS, and the
-## backend time of the last "time" message.
+## backend time of the last "time" message. Sends an "alive" message at the
+## interval of the last "hello" message while the connection is open.
 
 const Clock = preload("res://clock.gd")
 const Connection = preload("res://connection.gd")
@@ -14,6 +15,7 @@ const Connection = preload("res://connection.gd")
 @onready var _notice: Control = %Notice
 @onready var _backend_label: Label = %BackendLabel
 @onready var _retry_timer: Timer = %RetryTimer
+@onready var _alive_timer: Timer = %AliveTimer
 
 ## The address of the backend. A test sets it before the scene enters the tree.
 var backend_url := Connection.backend_url(OS.get_cmdline_user_args())
@@ -31,6 +33,7 @@ func _ready() -> void:
 	_timer.timeout.connect(_tick)
 	_tick()
 	_retry_timer.timeout.connect(_connect)
+	_alive_timer.timeout.connect(_send_alive)
 	_connect()
 
 
@@ -43,7 +46,16 @@ func _process(_delta: float) -> void:
 	_was_open = is_open
 	while _socket.get_available_packet_count() > 0:
 		var packet := _socket.get_packet()
-		_backend_label.text = Connection.next_backend_line(_backend_label.text, packet, _socket.was_string_packet())
+		var is_string := _socket.was_string_packet()
+		_backend_label.text = Connection.next_backend_line(_backend_label.text, packet, is_string)
+		var interval_ms := Connection.alive_interval_ms(packet, is_string)
+		if interval_ms > 0:
+			# A second hello replaces the interval. The first alive goes one
+			# interval after the hello.
+			_alive_timer.start(interval_ms / 1000.0)
+	if not is_open:
+		# A new connection waits for its own hello.
+		_alive_timer.stop()
 	_notice.visible = Connection.notice_visible(state, Connection.seconds_since(_last_packet_msec, now_msec))
 	if state == WebSocketPeer.STATE_CLOSED and not _invalid_url and _retry_timer.is_stopped():
 		_retry_timer.start(Connection.RETRY_SECONDS)
@@ -53,6 +65,7 @@ func _connect() -> void:
 	# A new peer for each try, so that no state of the closed one remains.
 	# A try that fails later leaves the peer closed, and _process tries again.
 	_socket = WebSocketPeer.new()
+	_alive_timer.stop()
 	var err := _socket.connect_to_url(backend_url)
 	if err != OK:
 		# connect_to_url fails at once only for an invalid address, so a retry
@@ -70,3 +83,11 @@ func _tick() -> void:
 	var seconds := int(floor(now))
 	_time_label.text = Clock.format_time(seconds)
 	_date_label.text = Clock.format_date(seconds)
+
+
+func _send_alive() -> void:
+	if _socket.get_ready_state() != WebSocketPeer.STATE_OPEN:
+		return
+	var err := _socket.send_text(Connection.ALIVE_MESSAGE)
+	if err != OK:
+		push_warning("Failed to send alive to the backend (%s)." % error_string(err))

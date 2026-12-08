@@ -7,7 +7,9 @@ extends RefCounted
 ## 2 seconds while the WebSocket is closed. While the WebSocket is not open,
 ## the app shows a notice. The app also shows the notice while the open
 ## WebSocket brings no packet for STALE_SECONDS. The app shows the backend time of each "time"
-## message in Asia/Tokyo, and ignores every other message.
+## message in Asia/Tokyo. After a "hello" message, the app sends an "alive"
+## message at the interval that the "hello" names. The app ignores every
+## other message.
 
 const Clock = preload("res://clock.gd")
 
@@ -26,6 +28,14 @@ const STALE_SECONDS := 5.0
 ## The largest distance in milliseconds from the Unix epoch that a time
 ## message may carry. It is the same limit as the Date of the kiosk page.
 const MAX_UNIX_MS := 8640000000000000
+
+## The largest interval in milliseconds that a hello message may name. JSON
+## gives every number as a float, and a float holds each whole number up to
+## 2^53 exactly.
+const MAX_ALIVE_INTERVAL_MS := 9007199254740992
+
+## The message that the app sends at the interval of the hello message.
+const ALIVE_MESSAGE := '{"type":"alive"}'
 
 
 ## Returns the address of the backend from the user arguments, the arguments
@@ -77,25 +87,51 @@ static func format_backend_time(unix_ms: int) -> String:
 ## Any other message, a malformed message, or a binary message keeps the
 ## line as it is.
 static func next_backend_line(line: String, packet: PackedByteArray, is_string: bool) -> String:
-	if not is_string:
+	var message := _message(packet, is_string, "time")
+	if message.is_empty():
 		return line
+	var unix_ms: Variant = message.get("unix_ms")
+	if not _is_whole_number(unix_ms) or absf(unix_ms) > MAX_UNIX_MS:
+		return line
+	return format_backend_time(int(unix_ms))
+
+
+## Returns the interval in milliseconds of alive messages that the packet
+## names. is_string tells whether the packet came as a text message. A
+## "hello" message with a positive whole number in alive_interval_ms gives
+## that number. Any other message, a malformed message, or a binary message
+## gives 0, which starts nothing.
+static func alive_interval_ms(packet: PackedByteArray, is_string: bool) -> int:
+	var message := _message(packet, is_string, "hello")
+	if message.is_empty():
+		return 0
+	var interval: Variant = message.get("alive_interval_ms")
+	if not _is_whole_number(interval) or interval <= 0 or interval > MAX_ALIVE_INTERVAL_MS:
+		return 0
+	return int(interval)
+
+
+## Returns the JSON object of the packet when it is a text message whose
+## "type" is type, and an empty dictionary otherwise.
+static func _message(packet: PackedByteArray, is_string: bool, type: String) -> Dictionary:
+	if not is_string:
+		return {}
 	# JSON.parse returns an error code and prints nothing on a malformed text.
 	var json := JSON.new()
 	if json.parse(packet.get_string_from_utf8()) != OK:
-		return line
+		return {}
 	var message: Variant = json.data
 	if typeof(message) != TYPE_DICTIONARY:
-		return line
-	var type: Variant = message.get("type")
-	if typeof(type) != TYPE_STRING or type != "time":
-		return line
-	# JSON gives every number as a float, so accept a float with no fraction.
-	var unix_ms: Variant = message.get("unix_ms")
-	if typeof(unix_ms) == TYPE_FLOAT:
-		if not is_finite(unix_ms) or unix_ms != floorf(unix_ms):
-			return line
-	elif typeof(unix_ms) != TYPE_INT:
-		return line
-	if absf(unix_ms) > MAX_UNIX_MS:
-		return line
-	return format_backend_time(int(unix_ms))
+		return {}
+	var message_type: Variant = message.get("type")
+	if typeof(message_type) != TYPE_STRING or message_type != type:
+		return {}
+	return message
+
+
+## Reports whether value is a whole number. JSON gives every number as a
+## float, so a finite float with no fraction counts.
+static func _is_whole_number(value: Variant) -> bool:
+	if typeof(value) == TYPE_FLOAT:
+		return is_finite(value) and value == floorf(value)
+	return typeof(value) == TYPE_INT
