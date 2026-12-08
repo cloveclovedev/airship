@@ -1,4 +1,4 @@
-// Tests of the handling of a message, of the rule of the notice, and of the connection. Run them with all the kiosk tests:
+// Tests of the handling of a message, of the rule of the notice, of the alive messages, and of the connection. Run them with all the kiosk tests:
 //   scripts/test-kiosk.sh
 // or alone with:
 //   node --test internal/kiosk/test/connection.test.mjs
@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { connect, formatBackendTime, nextBackendLine, noticeVisible } from "../static/connection.js";
+import { aliveInterval, connect, formatBackendTime, nextBackendLine, noticeVisible } from "../static/connection.js";
 
 test("formatBackendTime shows the instant in Asia/Tokyo", () => {
   assert.equal(formatBackendTime(Date.parse("2026-12-07T09:20:15Z")), "backend 18:20:15");
@@ -42,6 +42,33 @@ for (const c of ignored) {
   });
 }
 
+test("a hello message gives its interval of alive messages", () => {
+  assert.equal(aliveInterval(JSON.stringify({ type: "hello", alive_interval_ms: 10000 })), 10000);
+  assert.equal(aliveInterval(JSON.stringify({ type: "hello", alive_interval_ms: 1 })), 1);
+  assert.equal(aliveInterval(JSON.stringify({ type: "hello", alive_interval_ms: 2147483647 })), 2147483647);
+});
+
+const noInterval = [
+  { name: "a hello message with no alive_interval_ms", data: JSON.stringify({ type: "hello" }) },
+  { name: "a hello message with a zero alive_interval_ms", data: JSON.stringify({ type: "hello", alive_interval_ms: 0 }) },
+  { name: "a hello message with a negative alive_interval_ms", data: JSON.stringify({ type: "hello", alive_interval_ms: -10000 }) },
+  { name: "a hello message with a fractional alive_interval_ms", data: JSON.stringify({ type: "hello", alive_interval_ms: 1.5 }) },
+  { name: "a hello message with a string alive_interval_ms", data: JSON.stringify({ type: "hello", alive_interval_ms: "10000" }) },
+  { name: "a hello message with a null alive_interval_ms", data: JSON.stringify({ type: "hello", alive_interval_ms: null }) },
+  { name: "a hello message with an alive_interval_ms above the greatest delay of setInterval", data: JSON.stringify({ type: "hello", alive_interval_ms: 2147483648 }) },
+  { name: "a hello message with an alive_interval_ms above the safe integers", data: JSON.stringify({ type: "hello", alive_interval_ms: 2 ** 53 }) },
+  { name: "a time message", data: JSON.stringify({ type: "time", unix_ms: 10000, alive_interval_ms: 10000 }) },
+  { name: "malformed JSON", data: "{not json" },
+  { name: "JSON null", data: "null" },
+  { name: "a binary message", data: new TextEncoder().encode('{"type":"hello","alive_interval_ms":10000}').buffer },
+];
+
+for (const c of noInterval) {
+  test(`${c.name} gives no interval of alive messages`, () => {
+    assert.equal(aliveInterval(c.data), undefined);
+  });
+}
+
 const states = [
   { name: "no WebSocket yet", readyState: undefined, visible: true },
   { name: "CONNECTING", readyState: 0, visible: true },
@@ -70,11 +97,16 @@ class FakeSocket {
     this.url = url;
     this.readyState = 0;
     this.listeners = {};
+    this.sent = [];
     sockets.push(this);
   }
 
   addEventListener(type, listener) {
     (this.listeners[type] ??= []).push(listener);
+  }
+
+  send(data) {
+    this.sent.push(data);
   }
 
   fire(type, event = {}) {
@@ -176,4 +208,77 @@ test("a close shows the notice and connects again 2 seconds later", (t) => {
   assert.equal(env.notice.hidden, true);
   t.mock.timers.tick(1000);
   assert.equal(env.notice.hidden, true);
+});
+
+const aliveText = JSON.stringify({ type: "alive" });
+
+test("after a hello message, the page sends one alive message at each interval until the close", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: 0 });
+  const env = fakeEnv();
+  connect(env);
+  sockets[0].open();
+  t.mock.timers.tick(250);
+  sockets[0].message(JSON.stringify({ type: "hello", alive_interval_ms: 700 }));
+  sockets[0].message(timeMessage);
+
+  t.mock.timers.tick(699);
+  assert.deepEqual(sockets[0].sent, []);
+  t.mock.timers.tick(1);
+  assert.deepEqual(sockets[0].sent, [aliveText]);
+  t.mock.timers.tick(699);
+  assert.deepEqual(sockets[0].sent, [aliveText]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(sockets[0].sent, [aliveText, aliveText]);
+  t.mock.timers.tick(700);
+  assert.deepEqual(sockets[0].sent, [aliveText, aliveText, aliveText]);
+  assert.equal(typeof sockets[0].sent[0], "string");
+
+  sockets[0].close();
+  t.mock.timers.tick(10000);
+  assert.equal(sockets[0].sent.length, 3);
+  // The new connection sends nothing before its own hello message.
+  assert.equal(sockets.length, 2);
+  sockets[1].open();
+  t.mock.timers.tick(10000);
+  assert.deepEqual(sockets[1].sent, []);
+});
+
+test("hello messages with no valid interval start no alive message", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: 0 });
+  const env = fakeEnv();
+  connect(env);
+  sockets[0].open();
+  sockets[0].message(JSON.stringify({ type: "hello", alive_interval_ms: 0 }));
+  sockets[0].message(JSON.stringify({ type: "hello", alive_interval_ms: "700" }));
+  for (let i = 0; i < 10; i++) {
+    sockets[0].message(timeMessage);
+    t.mock.timers.tick(1000);
+  }
+  assert.deepEqual(sockets[0].sent, []);
+});
+
+test("a second hello message replaces the interval, and a hello message with no interval keeps it", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: 0 });
+  const env = fakeEnv();
+  connect(env);
+  sockets[0].open();
+  sockets[0].message(JSON.stringify({ type: "hello", alive_interval_ms: 1000 }));
+  t.mock.timers.tick(1500);
+  assert.equal(sockets[0].sent.length, 1);
+
+  sockets[0].message(JSON.stringify({ type: "hello", alive_interval_ms: 300 }));
+  t.mock.timers.tick(299);
+  assert.equal(sockets[0].sent.length, 1);
+  t.mock.timers.tick(1);
+  assert.equal(sockets[0].sent.length, 2);
+  // The old interval would send at 2000 ms.
+  t.mock.timers.tick(200);
+  assert.equal(sockets[0].sent.length, 2);
+  t.mock.timers.tick(100);
+  assert.equal(sockets[0].sent.length, 3);
+
+  sockets[0].message(JSON.stringify({ type: "hello", alive_interval_ms: -1 }));
+  t.mock.timers.tick(300);
+  assert.equal(sockets[0].sent.length, 4);
+  assert.ok(sockets[0].sent.every((data) => data === aliveText));
 });
