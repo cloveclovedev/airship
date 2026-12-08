@@ -47,6 +47,16 @@ home-infraのデプロイの手順は、次の変数とファイルの名前で`
 | `WEB_CGROUP_PARENT` | cgroupの親。なければ空 |
 | `healthchecks_ping_key` | `APP_SECRETS_DIR`の中の、ping keyのファイルの名前 |
 
+home-infraは、次の3つにも頼っている（[home-infra#263](https://github.com/mkuri/home-infra/issues/263)）。変えると机のディスプレイに画面が出なくなるので、変えるときはMaintainerと決め、home-infraに知らせる。
+
+| 取り決め | 値 |
+|---|---|
+| Godotのアプリの場所と名前 | 成果物`deploy`の一番上の`airship-screen`。home-infraはデプロイのたびにこれを写し、動いている古いものを止める |
+| Godotのアプリの起動の形 | `airship-screen --display-driver wayland -- --backend=ws://127.0.0.1:<port>/ws`。引数`--backend=`とWebSocketのパス`/ws`を変えると、つながらなくなる |
+| デプロイが通ったかの判断 | `/readyz`がHTTP 200を返すこと |
+
+成果物はファイルのモードを残さないので、`airship-screen`の実行の権限はhome-infraが付ける。
+
 ### `deploy/compose.yaml`の設定と理由
 
 サービスは`backend`の1つだけである。トップレベルの`name`、ネットワークの名前、ボリュームの名前は書かない。名前はhome-infraのデプロイの手順が決めるからである。
