@@ -1,4 +1,6 @@
-// Tests of the handling of a message and of the rule of the notice. Run them with:
+// Tests of the handling of a message and of the rule of the notice. Run them with all the kiosk tests:
+//   scripts/test-kiosk.sh
+// or alone with:
 //   node --test internal/kiosk/test/connection.test.mjs
 // The result is the same for every TZ, for example TZ=America/New_York.
 import assert from "node:assert/strict";

@@ -1,8 +1,10 @@
 extends SceneTree
 
 ## Runs the tests of the clock and the connection. Run it with:
-##   godot --headless --path godot --script res://tests/run_tests.gd
+##   scripts/test-godot.sh
 ## The run ends with status 0 when every test passes, and 1 otherwise.
+## Godot itself ends with status 0 when this script cannot be loaded, so
+## scripts/test-godot.sh also needs a line "<n> checks, 0 failures".
 
 const Clock = preload("res://clock.gd")
 const Connection = preload("res://connection.gd")

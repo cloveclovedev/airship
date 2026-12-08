@@ -1,4 +1,6 @@
-// Tests of the clock formatting. Run them with:
+// Tests of the clock formatting. Run them with all the kiosk tests:
+//   scripts/test-kiosk.sh
+// or alone with:
 //   node --test internal/kiosk/test/clock.test.mjs
 // The result is the same for every TZ, for example TZ=America/New_York.
 import assert from "node:assert/strict";
