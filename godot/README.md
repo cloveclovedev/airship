@@ -59,6 +59,24 @@ The connection stays open while the backend is silent, and the next packet hides
 The app connects again every 2 seconds.
 An empty `--backend=` keeps the default.
 An invalid address, for example one that does not start with `ws://` or `wss://`, logs one error, and the app keeps the notice with no retry.
+
+The app writes two lines for each outage of the connection, one when it starts and one when it ends, and no line for each retry.
+An outage starts when the band appears, also at the start before the first connection opens, and ends when the band disappears.
+
+| When | Line |
+|---|---|
+| The band appears, the connection is not open | `The backend ws://127.0.0.1:18080/ws is unreachable (closed). Trying again until it opens.` |
+| The band appears, the open connection brings no packet for 5 seconds | `The backend ws://127.0.0.1:18080/ws is unreachable (silent). Waiting for the next packet.` |
+| The band disappears | `The backend ws://127.0.0.1:18080/ws is reachable.` |
+
+The band shows at the start until the first connection opens, so every start writes the first two lines.
+
+Between these two lines, a retry writes nothing.
+A failed try makes the engine warn `Unable to set TCP no delay option.`, so the app sets `Engine.print_error_messages` to `false` only while it polls a try.
+This also hides the other errors of a try, for example a TLS (Transport Layer Security) error of a `wss://` address or a handshake error of a wrong path.
+To see the cause, try the address with another tool, for example `curl -i -N -H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" http://127.0.0.1:18080/ws`, which shows `101 Switching Protocols` for a working backend.
+An invalid address writes only its error, and no outage line.
+
 A small line at the bottom shows the backend time of the last `time` message, for example `backend 18:20:15`.
 The clock counts with the clock of the system in every state.
 
@@ -119,6 +137,6 @@ The frames keep this size in the full screen mode and in a window, with no extra
 | `project.godot` | Godot 4.7.2, the Forward+ renderer, a viewport of 1440×2560, the full screen window mode |
 | `main.tscn`, `main.gd` | The main scene. It renders the clock again just after each second starts, keeps the connection to the backend, and sends `alive` |
 | `clock.gd` | Functions that format Unix seconds as the date and the time in `Asia/Tokyo` |
-| `connection.gd` | Functions with no node: the address from `--backend`, the rule of the notice with the tick of the last packet, the handling of a message, and the interval of `alive` from `hello` |
-| `tests/run_tests.gd` | The tests, a `SceneTree` script. A fake backend inside the test run checks the `alive` messages |
+| `connection.gd` | Functions with no node: the address from `--backend`, the rule of the notice with the tick of the last packet, the line of an outage, the handling of a message, and the interval of `alive` from `hello` |
+| `tests/run_tests.gd` | The tests, a `SceneTree` script. A fake backend inside the test run checks the `alive` messages and the lines of an outage |
 | `fonts/NotoSansJP-Regular.otf` | Noto Sans JP Regular, under the SIL Open Font License 1.1 (`fonts/OFL.txt`) |

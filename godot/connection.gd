@@ -10,6 +10,9 @@ extends RefCounted
 ## message in Asia/Tokyo. After a "hello" message, the app sends an "alive"
 ## message at the interval that the "hello" names. The app ignores every
 ## other message.
+##
+## The app writes one line when the notice appears, also at the start, and
+## one line when the notice disappears. A retry between them writes nothing.
 
 const Clock = preload("res://clock.gd")
 
@@ -55,6 +58,23 @@ static func backend_url(user_args: PackedStringArray) -> String:
 ## than open, and in the state open after STALE_SECONDS with no packet.
 static func notice_visible(state: WebSocketPeer.State, seconds_since_last_packet: float) -> bool:
 	return state != WebSocketPeer.STATE_OPEN or seconds_since_last_packet >= STALE_SECONDS
+
+
+## Returns the line that the app writes when the notice changes, or an empty
+## string when the app writes nothing. was_visible and visible tell whether
+## the notice showed in the frame before and shows now. is_open tells whether
+## the WebSocket is open, and url names the backend. The notice starts hidden,
+## so the notice at the start also writes the line of a lost connection.
+static func outage_line(was_visible: bool, visible: bool, is_open: bool, url: String) -> String:
+	if visible == was_visible:
+		return ""
+	if not visible:
+		return "The backend %s is reachable." % url
+	# An open connection that is silent stays open, so the app waits for a
+	# packet and does not connect again.
+	if is_open:
+		return "The backend %s is unreachable (silent). Waiting for the next packet." % url
+	return "The backend %s is unreachable (closed). Trying again until it opens." % url
 
 
 ## Returns the engine tick in milliseconds of the last packet, or of the open
