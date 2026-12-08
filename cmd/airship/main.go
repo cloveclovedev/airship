@@ -63,7 +63,7 @@ type backend struct {
 	// newTicker returns a ticker that ticks at each interval d.
 	newTicker func(d time.Duration) screen.Ticker
 	// pinger pings Healthchecks.io. It is nil when the settings name no
-	// ping key file, and then serve sends no ping.
+	// ping key file or the file holds no key, and then serve sends no ping.
 	pinger heartbeat.Pinger
 	// logf logs each failed ping.
 	logf func(format string, args ...any)
@@ -114,9 +114,9 @@ func run(args []string, lookupEnv func(string) (string, bool), stopTimeout time.
 }
 
 // listen reads the settings that the flags in args name, builds the client of
-// Healthchecks.io when the settings name a ping key file, then listens on the
-// port of the settings. It returns the dependencies of serve and the
-// listener.
+// Healthchecks.io when the settings name a ping key file with a key, then
+// listens on the port of the settings. It returns the dependencies of serve
+// and the listener.
 func listen(args []string, lookupEnv func(string) (string, bool)) (backend, net.Listener, error) {
 	fs := flag.NewFlagSet("airship", flag.ContinueOnError)
 	configPath := fs.String("config", "config/airship.toml", "path of the settings file")
@@ -153,14 +153,19 @@ func listen(args []string, lookupEnv func(string) (string, bool)) (backend, net.
 }
 
 // newPinger returns the client of Healthchecks.io for the settings hc, or nil
-// when hc names no ping key file. It logs with logf whether pings are on,
-// with the slug only. The error never holds the ping key.
+// when hc names no ping key file or the file holds no key. It logs with logf
+// whether pings are on, with the slug only, or why they are off. Neither the
+// log nor the error ever holds the ping key.
 func newPinger(hc config.Healthchecks, logf func(format string, args ...any)) (*healthchecks.Client, error) {
 	if hc.PingKeyFile == "" {
 		logf("healthchecks pings are off: no ping key file")
 		return nil, nil
 	}
 	key, err := healthchecks.ReadPingKey(hc.PingKeyFile)
+	if errors.Is(err, healthchecks.ErrNoPingKey) {
+		logf("healthchecks pings are off: %v", err)
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}

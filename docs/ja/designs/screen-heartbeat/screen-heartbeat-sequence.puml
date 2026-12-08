@@ -32,12 +32,12 @@ note right of ws : dropped, the connection stays open
 
 loop every ping_interval (60 s)
   hb -> hb : newest report of any screen\nwithin max_alive_age (30 s)?
-  alt yes, and a ping key file is set
+  alt yes, and the ping key file holds a key
     hb -> client : ping
     client -> hc : GET <ping_url>/<ping key>/<slug>
     hc --> client : 200 OK
     note right of client : a failure is logged without the ping key\nor the full URL; the loop continues
-  else no report within max_alive_age, or no ping key file
+  else no report within max_alive_age, or no key\n(no ping key file, or an empty file)
     note over hb : send nothing
   end
 end

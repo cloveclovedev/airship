@@ -105,11 +105,16 @@ func failureKind(err error) error {
 // MaxPingKeyFileSize is the greatest size of a ping key file, in bytes.
 const MaxPingKeyFileSize = 1 << 10
 
+// ErrNoPingKey reports a ping key file that is empty or holds only white
+// space.
+var ErrNoPingKey = errors.New("the file holds no key")
+
 // ReadPingKey returns the ping key in the file at path: the content of the
 // file, without the white space around it. A file above MaxPingKeyFileSize
-// is an error. So is a key that is empty, holds white space, holds a
-// character outside A-Z, a-z, 0-9, and "-._~", or is "." or "..": such a key
-// would change the path of the ping URL. The error names path, never the key.
+// is an error. A key that is empty is an error that wraps ErrNoPingKey. A
+// key that holds white space, holds a character outside A-Z, a-z, 0-9, and
+// "-._~", or is "." or ".." is an error too: such a key would change the
+// path of the ping URL. The error names path, never the key.
 func ReadPingKey(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -126,7 +131,7 @@ func ReadPingKey(path string) (string, error) {
 	key := strings.TrimSpace(string(data))
 	switch {
 	case key == "":
-		return "", fmt.Errorf("ping key file %s: the file holds no key", path)
+		return "", fmt.Errorf("ping key file %s: %w", path, ErrNoPingKey)
 	case strings.IndexFunc(key, unicode.IsSpace) >= 0:
 		return "", fmt.Errorf("ping key file %s: the key holds white space", path)
 	case strings.IndexFunc(key, notUnreserved) >= 0 || key == "." || key == "..":

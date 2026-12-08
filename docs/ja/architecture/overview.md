@@ -16,7 +16,7 @@
 
 - バックエンドは1つのバイナリ`cmd/airship`である。`main.go`が依存を組み立て、`net/http`の`ServeMux`でHTTPを受ける
 - `main.go`は、HTTPを受ける前に`internal/core/config`で設定ファイル（TOML、既定は`config/airship.toml`）を読む。読めなければ、0以外の終了コードで止まる。`-h`では使い方を出して終了コード0で、フラグの誤りでは終了コード2で止まる
-- `main.go`は、設定を読んだあと、ポートを開く前に、設定の`ping_key_file`があれば、そのファイルからping keyを読み、`internal/platform/healthchecks`のクライアントを作る。ファイルがない、読めない、1 KiBより大きい、空白を除くと空、ping keyの中に空白か、`A-Z`、`a-z`、`0-9`、`-._~`の外の文字がある、またはping keyが`.`か`..`であるときは、ファイルのパスを名指しして0以外の終了コードで止まる。エラーにping keyは出さない。`main.go`は、Healthchecks.ioにpingを送るかを1行のログに出す。ログに出すのはslugだけである。クライアントがあるときだけ、`main.go`は`internal/heartbeat`のpingのループを始める。ping keyのファイルが設定になければ、ループを始めず、Healthchecks.ioには何も送らない
+- `main.go`は、設定を読んだあと、ポートを開く前に、設定の`ping_key_file`があれば、そのファイルからping keyを読み、`internal/platform/healthchecks`のクライアントを作る。ファイルがない、読めない、1 KiBより大きい、ping keyの中に空白か、`A-Z`、`a-z`、`0-9`、`-._~`の外の文字がある、またはping keyが`.`か`..`であるときは、ファイルのパスを名指しして0以外の終了コードで止まる。エラーにping keyは出さない。`main.go`は、Healthchecks.ioにpingを送るかを1行のログに出す。ログに出すのはslugだけである。ファイルが1 KiBまでで、空か空白だけを持つときは、止まらずに、pingを送らないこととその理由（ファイルのパスと、キーがないこと）をログに出す。クライアントがあるときだけ、`main.go`は`internal/heartbeat`のpingのループを始める。ping keyのファイルが設定にないか、ファイルにキーがなければ、ループを始めず、Healthchecks.ioには何も送らない
 - 各機能のパッケージは、`main.go`から受け取った`ServeMux`に自分のエンドポイントを登録する
 - `main.go`は、設定を読み、ポートを開き、すべてのエンドポイントを登録したあと、HTTPを受け始める直前の1か所で`internal/health`に準備完了の印をつける。そのため、`/readyz`が成功すれば、`/ws`も接続を受けられる
 - 画面は、HTTPと同じポートの`/ws`にWebSocketでつながる
@@ -33,7 +33,7 @@
 
 | パッケージ | 役割 | 設計 |
 |---|---|---|
-| `cmd/airship` | バックエンドのバイナリ。フラグ`-config`の設定ファイルを読み、依存を組み立て、設定のポートでHTTPを受ける。ping keyのファイルが設定にあれば、Healthchecks.ioへのpingのループを動かす。終了シグナル（`SIGTERM`か`SIGINT`）では、pingのループを止める、HTTPサーバーを止める、画面との接続をすべて閉じる、終了コード0で終わる、の順に止まる。止める処理は5秒までで終わる | なし |
+| `cmd/airship` | バックエンドのバイナリ。フラグ`-config`の設定ファイルを読み、依存を組み立て、設定のポートでHTTPを受ける。キーを持つping keyのファイルが設定にあれば、Healthchecks.ioへのpingのループを動かす。終了シグナル（`SIGTERM`か`SIGINT`）では、pingのループを止める、HTTPサーバーを止める、画面との接続をすべて閉じる、終了コード0で終わる、の順に止まる。止める処理は5秒までで終わる | なし |
 | `internal/core/config` | 設定。TOMLファイルからポート（`port`）と、表`[heartbeat]`の`alive_interval`（既定値`"10s"`）と`max_alive_age`（既定値`"30s"`）と`ping_interval`（既定値`"60s"`）と、表`[healthchecks]`の`ping_url`（既定値`"https://hc-ping.com"`）と`slug`（既定値`"airship"`）と`ping_key_file`（既定値なし）を読む。環境変数`AIRSHIP_PORT`があれば、ポートを上書きする。環境変数`AIRSHIP_HEALTHCHECKS_PING_KEY_FILE`があれば、`ping_key_file`を上書きする。`ping_url`がホストを持つhttpかhttpsのURLでない（ユーザー、クエリ、フラグメントを持つものも含む）とき、`slug`が`a-z`、`0-9`、`-`、`_`の外の文字を持つとき、または`ping_key_file`があるのに`slug`が空のときは、ファイルとキーを名指しして失敗する。ポートが1から65535の外なら、ファイルか環境変数を名指しして失敗する。ファイルに知らないキーがあれば、ファイルを名指しして失敗する。時間の長さが文字列でない、0以下、`alive_interval`がミリ秒の整数でない、`max_alive_age`が`alive_interval`以下のときは、ファイルとキーを名指しして失敗する | [画面の生存確認の設計](../designs/screen-heartbeat/index.md) |
 | `internal/health` | ヘルスチェック。`GET /livez`は、プロセスが動いている間、成功を返す。`GET /readyz`は、準備完了の印がつくまで503を返し、ついてから200を返す | なし |
 | `internal/heartbeat` | 画面の生存確認の規則。どれかの画面から受けた最も新しい`alive`の時刻を持ち、その時刻から`max_alive_age`以内かを答える。時計は外から渡す。WebSocketの型を使わない。pingのループは、ティックを受けるごとに、画面が生きていれば、自分で定める小さなインターフェース（`Ping`）を通して1回pingを送る。失敗はping keyもURLも出さずにログに出して続ける。コンテキストが終わると、ループも送っている途中のpingも止まる | [画面の生存確認の設計](../designs/screen-heartbeat/index.md) |

@@ -208,8 +208,6 @@ func TestReadPingKeyRemovesWhiteSpaceAround(t *testing.T) {
 
 func TestReadPingKeyRejectsBadFile(t *testing.T) {
 	for name, content := range map[string]string{
-		"empty":              "",
-		"only white space":   " \n\t\n",
 		"space inside":       "made-up-alpha made-up-beta\n",
 		"tab inside":         "made-up-alpha\tmade-up-beta",
 		"newline inside":     "made-up-alpha\nmade-up-beta\n",
@@ -227,6 +225,9 @@ func TestReadPingKeyRejectsBadFile(t *testing.T) {
 			if err == nil {
 				t.Fatal("ReadPingKey returned no error")
 			}
+			if errors.Is(err, ErrNoPingKey) {
+				t.Fatalf("error %q is ErrNoPingKey, want an error that stops the start", err)
+			}
 			if !strings.Contains(err.Error(), path) {
 				t.Fatalf("error %q does not name the path %s", err, path)
 			}
@@ -242,12 +243,37 @@ func TestReadPingKeyRejectsBadFile(t *testing.T) {
 	}
 }
 
+func TestReadPingKeyReportsNoKeyForEmptyFile(t *testing.T) {
+	for name, content := range map[string]string{
+		"empty":            "",
+		"only white space": " \n\t\r\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := writeKeyFile(t, content)
+
+			key, err := ReadPingKey(path)
+			if !errors.Is(err, ErrNoPingKey) {
+				t.Fatalf("ReadPingKey error = %v, want ErrNoPingKey", err)
+			}
+			if key != "" {
+				t.Fatalf("key = %q, want empty", key)
+			}
+			if !strings.Contains(err.Error(), path) {
+				t.Fatalf("error %q does not name the path %s", err, path)
+			}
+		})
+	}
+}
+
 func TestReadPingKeyRejectsMissingFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "missing")
 
 	_, err := ReadPingKey(path)
 	if err == nil {
 		t.Fatal("ReadPingKey returned no error")
+	}
+	if errors.Is(err, ErrNoPingKey) {
+		t.Fatalf("error %q is ErrNoPingKey, want an error that stops the start", err)
 	}
 	if !strings.Contains(err.Error(), path) {
 		t.Fatalf("error %q does not name the path %s", err, path)
