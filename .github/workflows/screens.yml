@@ -1,0 +1,50 @@
+name: screens
+
+# Runs the tests of the two screen candidates: the JavaScript tests of the
+# kiosk browser page (A) and the Godot tests of the native Godot app (B).
+# No path filter on pull_request, for the same reason as go.yml: a skipped
+# workflow leaves a required check pending.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  kiosk:
+    name: kiosk tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # The steps need no git credentials. Keep the token out of .git/config.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The version that scripts/test-kiosk.sh was tested with.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.14.0
+      - name: Run the kiosk tests
+        run: scripts/test-kiosk.sh
+
+  godot:
+    name: godot tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # The steps need no git credentials. Keep the token out of .git/config.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # scripts/export-godot.sh is the one place that downloads Godot 4.7.2
+      # and checks its SHA-256. It leaves the editor in AIRSHIP_GODOT_DIR, and
+      # the export also proves that the project still exports.
+      - name: Download Godot and export the app
+        shell: bash
+        run: |
+          set -euo pipefail
+          export AIRSHIP_GODOT_DIR="$RUNNER_TEMP/godot"
+          scripts/export-godot.sh "$RUNNER_TEMP/airship-screen"
+          echo "GODOT=$AIRSHIP_GODOT_DIR/godot" >>"$GITHUB_ENV"
+      - name: Run the Godot tests
+        run: scripts/test-godot.sh
