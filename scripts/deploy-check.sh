@@ -19,14 +19,18 @@ usage() {
 # Made-up values. The image does not know the UID and the GID. The names hold
 # the process ID, so that two runs do not share a project or an image. The
 # project name starts with "airship_", and the names of scripts/local.sh start
-# with "airship-", so the two scripts never share a project.
+# with "airship-", so the two scripts never share a project. Two runs share the
+# host port: run one check at a time, or set APP_LOOPBACK_PORT to another port
+# for each run.
 project="airship_deploy_check_$$"
 image="airship-deploy-check:$$"
 port="${APP_LOOPBACK_PORT:-18080}"
 uid=54321
 gid=54321
 
-tmp="$(mktemp -d)"
+# The temporary directory is under the repository, because some Docker
+# runtimes on macOS share only the home directory, not $TMPDIR.
+tmp="$(mktemp -d "$root/.deploy-check.XXXXXX")"
 
 compose() {
   AIRSHIP_IMAGE="$image" APP_LOOPBACK_PORT="$port" APP_UID="$uid" APP_GID="$gid" APP_SECRETS_DIR="$tmp" \
@@ -68,4 +72,9 @@ until curl -fsS --max-time 2 -o /dev/null "$address/readyz" 2>/dev/null; do
   fi
   sleep 1
 done
+# The script is the check that the backend runs as a UID and GID that the
+# image does not know, so check the user of the container too.
+container="$(compose ps --quiet backend)"
+user="$(docker inspect --format '{{.Config.User}}' "$container")"
+[ "$user" = "$uid:$gid" ] || fail "the backend runs as user \"$user\", want \"$uid:$gid\""
 echo "ok: $address/readyz succeeded as UID $uid and GID $gid" >&2

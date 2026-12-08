@@ -74,13 +74,16 @@ The script runs these steps:
 1. Build the image from `Dockerfile`.
 2. Start `deploy/compose.yaml` with made-up values: UID and GID `54321`, which the image does not know, a made-up ping key file, and the host port `18080` on `127.0.0.1`.
 3. Wait until `http://127.0.0.1:18080/readyz` succeeds.
-4. Remove the Compose project, the image, and the temporary files.
+4. Check that the container runs as `54321:54321`.
+5. Remove the Compose project, the image, and the temporary files.
 
 Set `APP_LOOPBACK_PORT` to use another host port, for example `APP_LOOPBACK_PORT=28080 scripts/deploy-check.sh`.
 The script ends with status 0 when `/readyz` succeeds.
 It ends with status 1 when `/readyz` does not succeed within 60 seconds, after it prints the last logs of the backend.
 The script opens no WebSocket, so no screen reports alive and the backend sends no ping.
 Its project name starts with `airship_deploy_check_`, so it runs beside the project of `scripts/local.sh`.
+Run one check at a time, or set `APP_LOOPBACK_PORT` to another port for each run: two runs use the same host port.
+The script keeps its temporary files in `.deploy-check.*` under the repository, because some Docker runtimes on macOS share only the home directory.
 
 `deploy/compose.yaml` needs these variables. `docker compose config` fails with a message when `APP_LOOPBACK_PORT` is missing.
 
