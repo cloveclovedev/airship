@@ -20,6 +20,10 @@ node "Home server" {
 }
 
 node "Other machines\n(tailnet, home LAN)" as others
+note right of others
+  No route to the backend:
+  no Caddy, no edge network
+end note
 
 ci --> artifact : upload
 artifact --> deploy : fetched
@@ -27,5 +31,4 @@ deploy --> backend : docker load, compose up,\nwait for /readyz
 secret --> backend : /run/secrets/\nhealthchecks_ping_key
 port --> backend : published port
 kiosk --> port : HTTP, WebSocket
-others ..> port : no route\n(no Caddy, no edge)
 @enduml

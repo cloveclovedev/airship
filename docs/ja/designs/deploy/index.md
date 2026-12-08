@@ -34,6 +34,19 @@ Status: Draft
 
 ワークフローは`Dockerfile`からイメージを作り、`docker save`したイメージと`deploy/compose.yaml`を成果物に置く。リポジトリの直下の`compose.yaml`は、ローカルで動かすためのもの（`AIR-DEPLOY-004`）として残す。
 
+### home-infraのデプロイの手順との取り決め
+
+home-infraのデプロイの手順は、次の変数とファイルの名前で`deploy/compose.yaml`を動かす。名前を変えると次のデプロイが失敗するので、変えるときはMaintainerと決める。
+
+| 名前 | 意味 |
+|---|---|
+| `AIRSHIP_IMAGE` | バックエンドのイメージ。ホームサーバに読み込み済みのもの |
+| `APP_LOOPBACK_PORT` | `127.0.0.1`の上のホスト側のポート |
+| `APP_UID`、`APP_GID` | バックエンドを動かすUIDとGID |
+| `APP_SECRETS_DIR` | ファイル`healthchecks_ping_key`を置くディレクトリ |
+| `WEB_CGROUP_PARENT` | cgroupの親。なければ空 |
+| `healthchecks_ping_key` | `APP_SECRETS_DIR`の中の、ping keyのファイルの名前 |
+
 ### `deploy/compose.yaml`の設定と理由
 
 サービスは`backend`の1つだけである。トップレベルの`name`、ネットワークの名前、ボリュームの名前は書かない。名前はhome-infraのデプロイの手順が決めるからである。
@@ -55,7 +68,7 @@ Status: Draft
 
 ### ping keyのファイルが空なら、pingを送らない
 
-ping keyのファイルが空か、空白だけを持つときは、バックエンドは止まらずに起動し、Healthchecks.ioにpingを送らない。送らないことと、その理由をログに出す。そのため、home-infraはキーができるまで空のファイルを置けばよい。ファイルを置かないと、バックエンドは起動しない。
+ping keyのファイルが空か、空白だけを持つときは、バックエンドは止まらずに起動し、Healthchecks.ioにpingを送らない。送らないことと、その理由をログに出す。そのため、home-infraはキーができるまで空のファイルを置けばよい。ファイルを置かないと、Composeはシークレットをマウントできず、コンテナを作る前に`docker compose up`が失敗する。バックエンドは動かないので、エラーは`docker compose logs`ではなく`docker compose up`の出力に出る。
 
 バックエンドはファイルの持ち主でないUIDで動くことがある。そのため、ファイルは`APP_UID`と`APP_GID`で読めるようにする。
 
