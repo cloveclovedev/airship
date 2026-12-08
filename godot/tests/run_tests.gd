@@ -249,9 +249,13 @@ func _test_project_viewport_is_portrait_wqhd() -> void:
 func _test_project_window_is_fullscreen() -> void:
 	# Full screen, not exclusive full screen, so that the app fills the display
 	# with no window frame and no command line argument.
-	_expect_equal(ProjectSettings.get_setting("display/window/size/mode"), Window.MODE_FULLSCREEN, "window mode")
-	_expect_equal(ProjectSettings.get_setting("display/window/stretch/mode"), "canvas_items", "stretch mode")
-	_expect_equal(ProjectSettings.get_setting("display/window/stretch/aspect"), "keep", "stretch aspect")
+	# The test reads the committed project.godot, not ProjectSettings, so that a
+	# local override.cfg for a windowed start does not fail the test.
+	var project := ConfigFile.new()
+	_expect_equal(project.load("res://project.godot"), OK, "load project.godot")
+	_expect_equal(project.get_value("display", "window/size/mode"), Window.MODE_FULLSCREEN, "window mode")
+	_expect_equal(project.get_value("display", "window/stretch/mode"), "canvas_items", "stretch mode")
+	_expect_equal(project.get_value("display", "window/stretch/aspect"), "keep", "stretch aspect")
 
 
 func _test_main_scene_shows_current_time() -> void:
