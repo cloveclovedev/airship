@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="420" viewBox="0 0 560 420" font-family="sans-serif" font-size="14">
+  <rect width="560" height="420" fill="#ffffff"/>
+  <text x="140" y="28" text-anchor="middle" font-size="16" font-weight="600">Before</text>
+  <text x="420" y="28" text-anchor="middle" font-size="16" font-weight="600">After</text>
+  <!-- before: display 1600x2560 scaled to 200x320 -->
+  <rect x="40" y="45" width="200" height="320" fill="#222222" stroke="#555555" stroke-width="2"/>
+  <rect x="50" y="45" width="180" height="320" fill="#dddddd" stroke="#555555"/>
+  <text x="140" y="190" text-anchor="middle">Godot viewport</text>
+  <text x="140" y="210" text-anchor="middle">1440×2560</text>
+  <text x="140" y="230" text-anchor="middle">aspect keep</text>
+  <text x="140" y="390" text-anchor="middle">80 px black bar on each side</text>
+  <!-- after -->
+  <rect x="320" y="45" width="200" height="320" fill="#222222" stroke="#555555" stroke-width="2"/>
+  <rect x="320" y="45" width="200" height="320" fill="#fde2e2" stroke="#d32f2f" stroke-width="3"/>
+  <text x="420" y="190" text-anchor="middle" fill="#b71c1c">Godot viewport</text>
+  <text x="420" y="210" text-anchor="middle" fill="#b71c1c">1600×2560</text>
+  <text x="420" y="230" text-anchor="middle">aspect keep</text>
+  <text x="420" y="390" text-anchor="middle">fills the 1600×2560 display</text>
+</svg>
