@@ -29,11 +29,16 @@ command -v "$godot" >/dev/null 2>&1 || fail "GODOT names \"$godot\", which is no
 # Godot ends with status 0 even when the test script cannot be loaded. So the
 # script also reads the output: it needs the summary line of run_tests.gd and
 # no SCRIPT ERROR, the mark of a parse error or a runtime error of a script.
+# tee shows the output while Godot runs. A POSIX pipeline keeps only the status
+# of tee, so the status of Godot goes through a file.
 log="$(mktemp "${TMPDIR:-/tmp}/airship-test-godot.XXXXXX")"
-trap 'rm -f "$log"' EXIT
-status=0
-"$godot" --headless --path "$root/godot" --script res://tests/run_tests.gd >"$log" 2>&1 || status=$?
-cat "$log"
+status_file="$(mktemp "${TMPDIR:-/tmp}/airship-test-godot-status.XXXXXX")"
+trap 'rm -f "$log" "$status_file"' EXIT
+{
+  "$godot" --headless --path "$root/godot" --script res://tests/run_tests.gd 2>&1 && code=0 || code=$?
+  echo "$code" >"$status_file"
+} | tee "$log"
+status="$(cat "$status_file")"
 
 [ "$status" -eq 0 ] || fail "the tests ended with status $status"
 if grep -q '^SCRIPT ERROR:' "$log"; then
