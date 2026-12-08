@@ -17,6 +17,7 @@
 - バックエンドは1つのバイナリ`cmd/airship`である。`main.go`が依存を組み立て、`net/http`の`ServeMux`でHTTPを受ける
 - `main.go`は、HTTPを受ける前に`internal/core/config`で設定ファイル（TOML、既定は`config/airship.toml`）を読む。読めなければ、0以外の終了コードで止まる。`-h`では使い方を出して終了コード0で、フラグの誤りでは終了コード2で止まる
 - `main.go`は、設定を読んだあと、ポートを開く前に、設定の`ping_key_file`があれば、そのファイルからping keyを読み、`internal/platform/healthchecks`のクライアントを作る。ファイルがない、読めない、1 KiBより大きい、ping keyの中に空白か、`A-Z`、`a-z`、`0-9`、`-._~`の外の文字がある、またはping keyが`.`か`..`であるときは、ファイルのパスを名指しして0以外の終了コードで止まる。エラーにping keyは出さない。`main.go`は、Healthchecks.ioにpingを送るかを1行のログに出す。ログに出すのはslugだけである。ファイルが1 KiBまでで、空か空白だけを持つときは、止まらずに、pingを送らないこととその理由（ファイルのパスと、キーがないこと）をログに出す。クライアントがあるときだけ、`main.go`は`internal/heartbeat`のpingのループを始める。ping keyのファイルが設定にないか、ファイルにキーがなければ、ループを始めず、Healthchecks.ioには何も送らない
+- バックエンドのイメージは、リポジトリの直下の`Dockerfile`で作る。ローカルではリポジトリの直下の`compose.yaml`で動かす。ホームサーバでは、home-infraのデプロイの手順が、ホームサーバ用のComposeの定義`deploy/compose.yaml`で動かす。`scripts/deploy-check.sh`は、`deploy/compose.yaml`を作った値でローカルで動かし、`/readyz`の成功を確かめる。設定と理由は[本番のデプロイの設計](../designs/deploy/index.md)に書く
 - 各機能のパッケージは、`main.go`から受け取った`ServeMux`に自分のエンドポイントを登録する
 - `main.go`は、設定を読み、ポートを開き、すべてのエンドポイントを登録したあと、HTTPを受け始める直前の1か所で`internal/health`に準備完了の印をつける。そのため、`/readyz`が成功すれば、`/ws`も接続を受けられる
 - 画面は、HTTPと同じポートの`/ws`にWebSocketでつながる
