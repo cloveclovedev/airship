@@ -1,6 +1,8 @@
 # Image of the airship backend. The image holds the binary and the settings
 # file, and the backend listens on 8080. scripts/local.sh builds and runs the
-# image with compose.yaml.
+# image with compose.yaml, for local development. home-infra's deploy steps
+# run the image that CI built with deploy/compose.yaml, the production Compose
+# file. scripts/deploy-check.sh runs deploy/compose.yaml locally.
 FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
 
 WORKDIR /src
