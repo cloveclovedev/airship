@@ -4,6 +4,8 @@ Status: Draft
 
 v0.1の時計を、kioskブラウザ（候補A）とGodotのネイティブアプリ（候補B）の両方で作った。このページは、[技術要素](../../requirements/technology.md)の「比べる観点」のうち開発機で測れるものを、数字と使ったコマンドで並べる。ホームサーバで確かめることは、結果の空いた表で持つ。このページは比べるだけで、選ばない。選ぶのはMaintainerで、結果は[技術要素](../../requirements/technology.md)に書く。
 
+時計のほかに、光とぼかしの表現を比べる試作（[#63](https://github.com/cloveclovedev/airship/issues/63)）も両方で作る。描く間取りは[表現の試作に描く間取り](floor-plan.md)に書く。
+
 ## 要件
 
 - [常時表示の画面](../../requirements/display/index.md)
