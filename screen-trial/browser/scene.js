@@ -113,7 +113,7 @@ export function things(scene) {
     list.push({ kind: "door", name: o.name, box: lineBox(o), height: openingTop(scene, o), layer: layerOpening, item: o });
   }
   for (const o of scene.windows) {
-    list.push({ kind: "window", name: o.name, box: lineBox(o), height: o.top, layer: layerOpening, item: o });
+    list.push({ kind: "window", name: o.name, box: lineBox(o), height: openingTop(scene, o), layer: layerOpening, item: o });
   }
   for (const p of scene.furniture) {
     list.push({ kind: "furniture", name: p.name, box: pieceBox(p), height: p.h, layer: layerWall, item: p });
@@ -122,7 +122,17 @@ export function things(scene) {
   return list;
 }
 
+// spriteRect returns the square in pixels { x, y, size } of the sprite of the
+// piece p: a picture that faces the camera, as wide as the longer side of the
+// footprint of p, with its lower part at the center of that footprint.
+export function spriteRect(c, p) {
+  const size = c.scale * Math.max(p.w, p.d);
+  const foot = project(c, { x: p.x + p.w / 2, y: p.y + p.d / 2, z: 0 });
+  return { x: foot.x - size / 2, y: foot.y - size * 0.85, size };
+}
+
 // screenBox returns the box in pixels that the thing t covers on the screen.
+// The box of the dog also holds its sprite.
 export function screenBox(c, t) {
   const b = t.box;
   let minX = Infinity;
@@ -139,6 +149,13 @@ export function screenBox(c, t) {
         maxY = Math.max(maxY, p.y);
       }
     }
+  }
+  if (t.kind === "dog") {
+    const r = spriteRect(c, t.item);
+    minX = Math.min(minX, r.x);
+    maxX = Math.max(maxX, r.x + r.size);
+    minY = Math.min(minY, r.y);
+    maxY = Math.max(maxY, r.y + r.size);
   }
   return { minX, maxX, minY, maxY };
 }

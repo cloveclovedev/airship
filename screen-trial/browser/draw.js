@@ -3,7 +3,7 @@
 // the plane with no distortion. drawScene paints the floors first, then each
 // thing in the order of drawOrder.
 
-import { drawOrder, faceMatrix, openingTop, project } from "./scene.js";
+import { drawOrder, faceMatrix, openingTop, project, spriteRect } from "./scene.js";
 
 // tileCM is the length in cm of one 64-pixel tile of a surface texture.
 const tileCM = 60;
@@ -98,16 +98,20 @@ function drawDoor(ctx, c, scene, o, img) {
 }
 
 // drawWindow paints the window o: the glass texture from its bottom to its
-// top, in a white frame.
-function drawWindow(ctx, c, o, img) {
+// top, in a white frame, cut at the height of its wall as a door.
+function drawWindow(ctx, c, scene, o, img) {
   const height = o.top - o.bottom;
+  const visible = openingTop(scene, o) - o.bottom;
+  if (visible <= 0) {
+    return;
+  }
   const { len } = lineFrame(ctx, c, o, o.top);
   ctx.beginPath();
-  ctx.rect(0, 0, len, height);
+  ctx.rect(0, height - visible, len, visible);
   fillTiles(ctx, img);
   ctx.strokeStyle = "#f4efe6";
   ctx.lineWidth = 4;
-  ctx.strokeRect(0, 0, len, height);
+  ctx.strokeRect(0, height - visible, len, visible);
 }
 
 // drawBox paints the box p: the top, then the side along x, then the side
@@ -163,14 +167,12 @@ function drawCylinder(ctx, c, p, img) {
   ctx.restore();
 }
 
-// drawSprite paints the sprite img of p upright, as a picture that faces the
-// camera, with its bottom at the center of the footprint of p. The sprite is
-// as wide as the longer side of the footprint.
+// drawSprite paints the sprite img of p upright, in the square of
+// spriteRect.
 function drawSprite(ctx, c, p, img) {
-  const size = c.scale * Math.max(p.w, p.d);
-  const foot = project(c, { x: p.x + p.w / 2, y: p.y + p.d / 2, z: 0 });
+  const r = spriteRect(c, p);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.drawImage(img, foot.x - size / 2, foot.y - size * 0.85, size, size);
+  ctx.drawImage(img, r.x, r.y, r.size, r.size);
 }
 
 // drawScene paints the whole scene on ctx, a 2D context of a canvas of the
@@ -195,7 +197,7 @@ export function drawScene(ctx, scene, images) {
         drawDoor(ctx, c, scene, t.item, img);
         break;
       case "window":
-        drawWindow(ctx, c, t.item, img);
+        drawWindow(ctx, c, scene, t.item, img);
         break;
       case "furniture":
         if (t.item.shape === "cylinder") {

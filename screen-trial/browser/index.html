@@ -6,15 +6,17 @@
 <style>
   html, body {
     margin: 0;
-    width: 1600px;
-    height: 2560px;
+    width: 100%;
+    height: 100%;
     overflow: hidden;
     background: #2a2320;
   }
+  /* The buffer stays 1600×2560. The element fits the viewport, so any window shows the whole scene. */
   canvas {
     display: block;
-    width: 1600px;
-    height: 2560px;
+    width: 100vw;
+    height: 100vh;
+    object-fit: contain;
     image-rendering: pixelated;
   }
   #error {
