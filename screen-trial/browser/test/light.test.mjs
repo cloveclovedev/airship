@@ -1,0 +1,242 @@
+// Tests of the light items of the room scene: the fade, the hit test of a click, and the options in the URL. Run them with all the kiosk tests:
+//   scripts/test-kiosk.sh
+// or alone with:
+//   node --test screen-trial/browser/test/light.test.mjs
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+import {
+  brightness,
+  canvasPixel,
+  clickLight,
+  createLights,
+  falloff,
+  lightAt,
+  lightState,
+  parseOptions,
+  pieceInRoom,
+  planeFoot,
+  startToggling,
+  toFloor,
+  toggled,
+  wallSpans,
+} from "../light.js";
+import { project } from "../scene.js";
+
+const scene = JSON.parse(readFileSync(new URL("../../art/scene.json", import.meta.url), "utf8"));
+const fadeMs = scene.fade_ms;
+const byName = (list, name) => list.find((x) => x.name === name);
+const off = { lightsOn: false, toggleEvery: null };
+
+// levels returns the brightness of each light of states at the time now.
+function levels(states, now) {
+  return Object.fromEntries([...states].map(([name, s]) => [name, brightness(s, now, fadeMs)]));
+}
+
+test("scene.json names the two light items and a fade", () => {
+  assert.deepEqual(scene.lights.map((l) => l.name), ["toilet_light", "powder_room_light"]);
+  assert.ok(fadeMs > 0);
+});
+
+test("toFloor is the inverse of project on the plane of an item", () => {
+  for (const l of scene.lights) {
+    const p = toFloor(scene.camera, project(scene.camera, l), l.z);
+    assert.ok(Math.abs(p.x - l.x) < 1e-9 && Math.abs(p.y - l.y) < 1e-9, JSON.stringify(p));
+  }
+});
+
+for (const l of scene.lights) {
+  test(`a click inside the area of ${l.name} changes only that light`, () => {
+    const states = createLights(scene, off, 0);
+    // The center, and a point just inside the edge of the disc.
+    for (const point of [{ x: l.x, y: l.y, z: l.z }, { x: l.x + l.r * 0.95, y: l.y, z: l.z }]) {
+      assert.equal(lightAt(scene, project(scene.camera, point)), l.name);
+    }
+    assert.equal(clickLight(scene, states, project(scene.camera, l), 0), l.name);
+    for (const other of scene.lights) {
+      assert.equal(states.get(other.name).on, other.name === l.name, other.name);
+    }
+  });
+}
+
+test("a click outside both areas changes nothing", () => {
+  const states = createLights(scene, off, 0);
+  const before = structuredClone([...states]);
+  const outside = [
+    { x: 0, y: 0 },
+    { x: 800, y: 1280 },
+    project(scene.camera, { x: 174.8 + 6.5, y: 153.8, z: 240 }),
+    project(scene.camera, { x: 183.8, y: 232.5, z: 0 }),
+    { x: -1, y: -1 },
+  ];
+  for (const p of outside) {
+    assert.equal(lightAt(scene, p), null, JSON.stringify(p));
+    assert.equal(clickLight(scene, states, p, 100), null);
+  }
+  assert.deepEqual([...states], before);
+});
+
+test("with a fake time, the brightness goes from 0 to 1 over fade_ms and never decreases on the way", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 0 });
+  let s = lightState(false, Date.now());
+  assert.equal(brightness(s, Date.now(), fadeMs), 0);
+  s = toggled(s, Date.now(), fadeMs);
+  let last = 0;
+  for (let i = 1; i < fadeMs; i++) {
+    t.mock.timers.tick(1);
+    const b = brightness(s, Date.now(), fadeMs);
+    assert.ok(b >= last && b < 1, `${b} at ${i} ms after ${last}`);
+    last = b;
+  }
+  t.mock.timers.tick(1);
+  assert.equal(brightness(s, Date.now(), fadeMs), 1);
+  t.mock.timers.tick(10 * fadeMs);
+  assert.equal(brightness(s, Date.now(), fadeMs), 1);
+});
+
+test("a click during a fade turns the fade around from the current brightness, with no jump", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 0 });
+  const l = byName(scene.lights, "toilet_light");
+  const pixel = project(scene.camera, l);
+  const states = createLights(scene, off, Date.now());
+  clickLight(scene, states, pixel, Date.now());
+  t.mock.timers.tick(fadeMs / 4);
+  const before = brightness(states.get(l.name), Date.now(), fadeMs);
+  assert.equal(before, 0.25);
+  clickLight(scene, states, pixel, Date.now());
+  assert.equal(brightness(states.get(l.name), Date.now(), fadeMs), before);
+  let last = before;
+  for (let i = 0; i < fadeMs / 4; i++) {
+    t.mock.timers.tick(1);
+    const b = brightness(states.get(l.name), Date.now(), fadeMs);
+    assert.ok(b <= last && last - b <= 1 / fadeMs + 1e-12, `${b} after ${last}`);
+    last = b;
+  }
+  assert.equal(last, 0);
+});
+
+test("lights=on starts with both lights on, with no fade", () => {
+  const options = parseOptions("?lights=on");
+  assert.deepEqual(options, { lightsOn: true, toggleEvery: null });
+  assert.deepEqual(levels(createLights(scene, options, 50), 50), { toilet_light: 1, powder_room_light: 1 });
+  assert.deepEqual(levels(createLights(scene, parseOptions(""), 50), 50), { toilet_light: 0, powder_room_light: 0 });
+});
+
+test("toggle-every=2000 turns both lights on and off every 2000 ms", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "Date"], now: 0 });
+  const options = parseOptions("?toggle-every=2000");
+  assert.deepEqual(options, { lightsOn: false, toggleEvery: 2000 });
+  const states = createLights(scene, options, Date.now());
+  let changes = 0;
+  const id = startToggling(scene, states, options.toggleEvery, () => Date.now(), () => changes++);
+  t.mock.timers.tick(1999);
+  assert.deepEqual(levels(states, Date.now()), { toilet_light: 0, powder_room_light: 0 });
+  t.mock.timers.tick(1);
+  t.mock.timers.tick(fadeMs);
+  assert.deepEqual(levels(states, Date.now()), { toilet_light: 1, powder_room_light: 1 });
+  t.mock.timers.tick(2000 - fadeMs);
+  assert.equal(changes, 2);
+  t.mock.timers.tick(fadeMs);
+  assert.deepEqual(levels(states, Date.now()), { toilet_light: 0, powder_room_light: 0 });
+  clearInterval(id);
+});
+
+test("toggle-every turns both lights to the same state after a click between two turns", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "Date"], now: 0 });
+  const states = createLights(scene, off, Date.now());
+  const id = startToggling(scene, states, 2000, () => Date.now(), () => {});
+  t.mock.timers.tick(2000);
+  t.mock.timers.tick(fadeMs);
+  assert.deepEqual(levels(states, Date.now()), { toilet_light: 1, powder_room_light: 1 });
+  // A click turns only the toilet light off.
+  clickLight(scene, states, project(scene.camera, byName(scene.lights, "toilet_light")), Date.now());
+  t.mock.timers.tick(2000 - fadeMs);
+  t.mock.timers.tick(fadeMs);
+  assert.deepEqual(levels(states, Date.now()), { toilet_light: 0, powder_room_light: 0 });
+  t.mock.timers.tick(2000 - fadeMs);
+  t.mock.timers.tick(fadeMs);
+  assert.deepEqual(levels(states, Date.now()), { toilet_light: 1, powder_room_light: 1 });
+  clearInterval(id);
+});
+
+test("toggle-every with lights=on turns both lights off first", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "Date"], now: 0 });
+  const states = createLights(scene, parseOptions("?lights=on&toggle-every=2000"), Date.now());
+  const id = startToggling(scene, states, 2000, () => Date.now(), () => {});
+  t.mock.timers.tick(2000);
+  t.mock.timers.tick(fadeMs);
+  assert.deepEqual(levels(states, Date.now()), { toilet_light: 0, powder_room_light: 0 });
+  clearInterval(id);
+});
+
+const invalid = [
+  "?lights=ON",
+  "?lights=1",
+  "?lights=",
+  "?lights",
+  "?toggle-every=0",
+  "?toggle-every=-2000",
+  "?toggle-every=2000.5",
+  "?toggle-every=02000",
+  "?toggle-every=2e3",
+  "?toggle-every=abc",
+  "?toggle-every=",
+  "?toggle-every=2147483648",
+  "?other=on",
+];
+
+for (const search of invalid) {
+  test(`${search} changes nothing`, () => {
+    assert.deepEqual(parseOptions(search), off);
+  });
+}
+
+test("both options work together", () => {
+  assert.deepEqual(parseOptions("?toggle-every=1&lights=on"), { lightsOn: true, toggleEvery: 1 });
+  assert.deepEqual(parseOptions("?toggle-every=2147483647"), { lightsOn: false, toggleEvery: 2147483647 });
+});
+
+test("canvasPixel maps a client point to the buffer of a canvas that fits its box", () => {
+  // A box twice as wide as the scene ratio: the buffer is centered with bars on both sides.
+  const rect = { left: 10, top: 20, width: 1600, height: 1280 };
+  assert.deepEqual(canvasPixel(rect, 1600, 2560, 10 + 400, 20), { x: 0, y: 0 });
+  assert.deepEqual(canvasPixel(rect, 1600, 2560, 10 + 800, 20 + 640), { x: 800, y: 1280 });
+  assert.deepEqual(canvasPixel({ left: 0, top: 0, width: 1600, height: 2560 }, 1600, 2560, 5, 7), { x: 5, y: 7 });
+});
+
+test("the light of a room covers its furniture and the faces of its walls that face it", () => {
+  const room = byName(scene.rooms, "powder_room");
+  assert.ok(pieceInRoom(room, byName(scene.furniture, "washing_machine")));
+  assert.ok(pieceInRoom(room, byName(scene.furniture, "washbasin")));
+  assert.ok(!pieceInRoom(room, byName(scene.furniture, "sofa")));
+  // The wall beside the hall faces the powder room up to the bathroom, about y = 354.
+  const [[from, to], ...rest] = wallSpans(scene.camera, room, byName(scene.walls, "inner_powder_room_hall"));
+  assert.equal(rest.length, 0);
+  assert.equal(from, 0);
+  assert.ok(Math.abs(192.8 + to - 354.0) < 10, String(to));
+  // The far wall of the powder room faces it; the wall to the bathroom faces the bathroom.
+  assert.ok(wallSpans(scene.camera, room, byName(scene.walls, "inner_toilet_powder_room")).length > 0);
+  assert.deepEqual(wallSpans(scene.camera, room, byName(scene.walls, "inner_powder_room_bathroom")), []);
+  assert.deepEqual(wallSpans(scene.camera, room, byName(scene.walls, "outer_left")), []);
+  // The far wall of the toilet goes on 7.6 cm past the toilet, to the missing right wall.
+  const far = byName(scene.walls, "outer_far_toilet");
+  assert.deepEqual(wallSpans(scene.camera, byName(scene.rooms, "toilet"), far), [[0, far.x2 - far.x1]]);
+});
+
+test("the light on a surface never increases with the distance to the item", () => {
+  let last = Infinity;
+  for (let d = 0; d <= 1000; d += 5) {
+    assert.ok(falloff(d) <= last && falloff(d) > 0 && falloff(d) <= 1, `${falloff(d)} at ${d} cm`);
+    last = falloff(d);
+  }
+  assert.ok(falloff(240) < falloff(40));
+});
+
+test("planeFoot gives the foot and the distance of an item over a plane", () => {
+  const l = { x: 183.8, y: 232.5, z: 240 };
+  assert.deepEqual(planeFoot(l, { x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }), { x: 183.8, y: 232.5, h: 240 });
+  // The far wall of the powder room, from its top down.
+  const p = planeFoot(l, { x: 150, y: 192.8, z: 60 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: -1 });
+  assert.ok(Math.abs(p.x - 33.8) < 1e-9 && Math.abs(p.y + 180) < 1e-9 && Math.abs(p.h - 39.7) < 1e-9, JSON.stringify(p));
+});
