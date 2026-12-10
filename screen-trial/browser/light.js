@@ -292,13 +292,50 @@ export function lightDistance(l, p) {
   return Math.hypot(p.x - l.x, p.y - l.y, p.z - l.z);
 }
 
-// fixedStrength returns the strength of the light of the fixed light f of
-// scene.json at the point p in cm. A fixed light never fades: it is 0 when
-// f is off, and the full strength of its brightness at the distance to p
-// when f is on. A point at or above lightTop of f gets 0.
-export function fixedStrength(f, p) {
-  if (!f.on || p.z >= lightTop(f)) {
+// fixedLevel returns the brightness level of the fixed light f of
+// scene.json: 1 when f is on, and 0 when f is off. A fixed light never
+// fades.
+export function fixedLevel(f) {
+  return f.on ? 1 : 0;
+}
+
+// litFixedLights returns the fixed lights of scene that are on, the ones
+// that light their rooms.
+export function litFixedLights(scene) {
+  return (scene.fixed_lights ?? []).filter((f) => fixedLevel(f) > 0);
+}
+
+// reaches reports whether the light l reaches the height z in cm: every
+// height below lightTop of l.
+export function reaches(l, z) {
+  return z < lightTop(l);
+}
+
+// faceCut returns the length in cm from the top of a vertical face, at the
+// height top, down to where the light l starts on the face. The part of the
+// face above that gets no light of l. It is 0 when l reaches the whole
+// face.
+export function faceCut(l, top) {
+  return Math.max(0, top - lightTop(l));
+}
+
+// pointStrength returns the strength of the light l at the brightness
+// level, from 0 (off) to 1 (on), at the point p in cm: lightStrength at the
+// distance from l to p, and 0 at a height that l does not reach.
+export function pointStrength(l, level, p) {
+  if (!reaches(l, p.z)) {
     return 0;
   }
-  return lightStrength(1, f.brightness, lightDistance(f, p));
+  return lightStrength(level, l.brightness, lightDistance(l, p));
+}
+
+// roomShare returns the factor of the alpha of the lit layer of the light
+// l among lights, so that the lit layers of the lights in one room add up
+// to the light of brightness 1 at most. Canvas 2D stops each color at full
+// intensity, so the sum of two or three full lights paints the walls flat
+// white. lights holds every light that can be on at the same time: the
+// light items and the fixed lights that are on.
+export function roomShare(lights, l) {
+  const total = lights.filter((x) => x.room === l.room).reduce((sum, x) => sum + x.brightness, 0);
+  return Math.min(1, 1 / total);
 }

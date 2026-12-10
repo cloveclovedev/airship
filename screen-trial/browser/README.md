@@ -69,10 +69,10 @@ The fixed lights are the other lights of the home: `fixed_lights` of `scene.json
 - A round light (`ceiling` or `sink`) is drawn as a lamp at its place, as a light item is. The bar (`bar`) is a box of 3 cm from its height `z` up, over the desk.
 - A fixed light with `on` true glows, and lightens the dark layer on its own room, as a light item does at full brightness. A glow and a light have the tint of `color`, so the kitchen light is whiter than the hall lights.
 - A fixed light with `on` false is grey, and adds no light and no glow. Today, only the washbasin light is off.
-- The bar faces down. Its light reaches only the faces below its height: the desk top and the things under the bar. The walls above its height, and a top at its height or higher, get none of its light.
-- The light of the bar comes from the nearest point of the bar. The light of a round light comes from its center.
+- The bar faces down. Its tinted light ("lit") reaches only the faces below its height: the desk top and the things under the bar. The walls above its height, and a top at its height or higher, get none of its tint. Its "dim" layer still lightens the whole main room, as the layer of every light does. The two ceiling lights of the main room lighten that room anyway.
+- On a flat face (the floor, a wall, a side of a box), the light of the bar takes the distance from the middle of the bar, because a radial gradient is round. On a cylinder and on the dog, it takes the distance from the nearest point of the bar. The light of a round light comes from its center.
 - A fixed light is not a light item. A click on it changes nothing, the pointer stays an arrow over it, and the options `lights` and `toggle-every` leave it as it is.
-- The hall and the main room hold more than one light. Canvas 2D stops each color at full intensity, so two or three full lights paint a wall flat white. When the sum of `brightness` of the lights in one room is above 1, the page divides the light of each one by that sum.
+- The hall and the main room hold more than one light. Canvas 2D stops each color at full intensity, so two or three full lights paint a wall flat white. When the sum of `brightness` in one room is above 1, the page divides the light of each light by that sum. The sum counts the light items, as if they are on, and the fixed lights that are on. So a light item keeps its strength when the fixed lights do not change.
 
 ## The blur
 
@@ -105,7 +105,8 @@ The radius is the standard deviation of the canvas filter `blur()`.
 
 The page draws with Canvas 2D. After it loads every texture, it paints the scene once on a canvas in memory with the blur, and builds two layers for each light item.
 Then it paints the dark layer and the light of the fixed lights once over the scene, on a second canvas in memory, because the fixed lights never change.
-Each frame copies the second canvas, paints the layers of the light items over it, and paints every lamp. The page paints a frame only after a click or a toggle, and while a light fades.
+It also paints the lamps of the fixed lights once: on the second canvas, or on a lamp layer when the box of a layer of a light item covers the lamp.
+Each frame copies the second canvas, paints the layers of the light items over it, copies the lamp layer, and paints the two light items. The page paints a frame only after a click or a toggle, and while a light fades.
 
 | File | Content |
 |---|---|
@@ -113,7 +114,7 @@ Each frame copies the second canvas, paints the layers of the light items over i
 | `main.js` | Reads `scene.json` and the textures, paints the scene, and handles the clicks, the options, and the frames. |
 | `draw.js` | Paints the floors first, then each thing in the draw order, each blurred by its distance. Builds the layers of each light, paints the dark layer and the light of the fixed lights once, and paints the light of the light items and the lamps. |
 | `scene.js` | The projection, the matrix of each plane, and the draw order, with no canvas. |
-| `light.js` | The fade, the hit test of a click, the options in the URL, the parts of the scene in each room, the strength and the tint of a light, the alpha of its layers at a fade level, and the strength of a fixed light and the direction of the bar, with no canvas. |
+| `light.js` | The fade, the hit test of a click, the options in the URL, the parts of the scene in each room, the strength and the tint of a light, the alpha of its layers at a fade level, the level of a fixed light, the heights that a light reaches, and the share of a light in its room, with no canvas. |
 | `blur.js` | The distance to the focus plane, the blur radius, and its constants, with no canvas. |
 
 - The projection is the formula of [`../art/README.md`](../art/README.md).
@@ -121,9 +122,10 @@ Each frame copies the second canvas, paints the layers of the light items over i
 - The draw order puts each thing after every thing behind it that it overlaps on the screen. The camera looks from the larger x and the larger y. So a thing is behind another when its whole footprint has a smaller x or a smaller y. A door or a window comes after its wall.
 - The mask of a room paints the scene again in the draw order: white for the parts of the room, black for the rest. So a thing in front of the room hides the room in the mask too.
 - The layers of a light are "dim", the scene on the mask under the night color with less alpha, and "lit", the scene on the mask, multiplied by the tinted light. Each face of the room gets a radial gradient on its own plane, from its distance to the item. Each layer covers only the box around its room, about 1 MB (megabyte) each.
-- The second canvas holds the scene under the night color as the dark layer. For each light that is on, the page paints "dim" with the alpha of `layerAlpha` for the brightness, so the dark layer on the room moves toward the alpha of "dim". Then it adds "lit" with the composite operation `lighter` and the same alpha. It paints every "dim" first and every "lit" after, so a "dim" never covers the "lit" of another light in the same room. The second canvas gets the layers of the fixed lights once, at full brightness. Each frame gets the layers of the light items.
+- The second canvas holds the scene under the night color as the dark layer. For each light that is on, the page paints "dim" with the alpha of `layerAlpha` for the brightness, so the dark layer on the room moves toward the alpha of "dim". Then it adds "lit" with the composite operation `lighter` and the same alpha. In each group, it paints every "dim" first and every "lit" after, so a "dim" never covers the "lit" of another light of the group in the same room. The second canvas gets the group of the fixed lights once, at full brightness. Each frame gets the group of the light items. So the blurred edge of the "dim" of a light item covers a little of the "lit" of a fixed light next to its room. Today, 639 of the 4,096,000 pixels get darker when the light items turn on, by 14 of 765 at most (the sum of red, green, and blue).
 - Two lights in one room share the mask of the room.
-- On the bar, the light on a vertical face stops at the height of the bar, and the rest of its "lit" is black.
+- On the bar, the light on a vertical face stops at the height of the bar (`faceCut`), and the rest of its "lit" is black.
+- The lamp layer holds two canvases over the box around its lamps: the lamps, copied as they are, and their glows, added with `lighter`, as a glow is light.
 - The hit test maps the pixel back to the plane of the ceiling. A click hits an item when the point is within the radius `r` of the item.
 
 ## Test
