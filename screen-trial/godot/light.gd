@@ -8,9 +8,10 @@ extends RefCounted
 ## click sets the other state as the new goal from the current brightness, so
 ## a click during a fade turns the fade around with no jump.
 ##
-## While a light is off, its room is darker than the rooms that have no light
-## item. While it is on, the item glows and a 3D light at the item lights the
-## floor, the walls, and the furniture of its room.
+## The two light items are the only light of the scene. While a light is on,
+## the item glows and a 3D light at the item lights its room and casts
+## shadows. The walls and the doors keep the light in its room. While both
+## lights are off, only the dim ambient light of room.gd shows the scene.
 
 const LIGHTS_ARGUMENT := "--lights="
 const TOGGLE_ARGUMENT := "--toggle-every="
@@ -24,21 +25,23 @@ const LAMP_CM := 4.0
 const LIGHT_DROP_CM := 20.0
 ## The reach of the 3D light in cm. The light fades to 0 at this distance.
 const LIGHT_RANGE_CM := 260.0
-## The energy of the 3D light and of the emission of the lamp at brightness 1.
+## The energy of the 3D light and of the emission of the lamp at brightness 1,
+## for a light of the brightness 1 of scene.json.
 const LIGHT_ENERGY := 2.2
 const EMISSION_ENERGY := 8.0
-const LIGHT_COLOR := Color(1.0, 0.82, 0.6)
-## The color that multiplies the albedo of the room of a light that is off.
-const DARK_TINT := Color(0.28, 0.28, 0.36)
-## A wall belongs to a room when a point this far from its line is in the room.
-const WALL_SIDE_CM := 6.0
-## The distance between the points along a wall that the test of a room uses.
-const WALL_STEP_CM := 10.0
-## The patch of base floor around a room reaches this far past the room floor.
-const PATCH_CM := 12.0
-## The first render layer of a room light. The light of item i lights only the
-## nodes on the layer FIRST_ROOM_LAYER + i, so that it stays in its room.
-const FIRST_ROOM_LAYER := 2
+## The color of the light for each color of scene.json.
+const COLORS := {
+	"warm_white": Color(1.0, 0.82, 0.6),
+	"white": Color(0.95, 0.97, 1.0),
+}
+## The shadow bias of the 3D light, in cm. See "Light and shadow" of README.md.
+const SHADOW_BIAS := 0.2
+const SHADOW_NORMAL_BIAS := 1.0
+## The side of the box around a room reaches to the center line of a wall
+## within this distance from the room floor, and to this distance otherwise.
+const SEAL_REACH_CM := 12.0
+## A gap in the walls around a room that is shorter than this, in cm, stays open.
+const SEAL_MIN_CM := 0.5
 
 
 ## Returns the options of the lights from the user arguments, the arguments
@@ -91,16 +94,25 @@ static func turns(start_msec: int, now_msec: int, every_ms: int) -> int:
 	return (now_msec - start_msec) / every_ms
 
 
-static func light_energy(b: float) -> float:
-	return LIGHT_ENERGY * b
+## Returns the energy of the 3D light of a light of the brightness of
+## scene.json at the brightness b of its fade.
+static func light_energy(brightness_of_scene: float, b: float) -> float:
+	return LIGHT_ENERGY * brightness_of_scene * b
 
 
+## Returns the emission energy of a lamp at the brightness b of its fade. It
+## does not follow the brightness of scene.json, so that every lit lamp stays
+## above the glow threshold of room.gd.
 static func emission_energy(b: float) -> float:
 	return EMISSION_ENERGY * b
 
 
-static func tint(b: float) -> Color:
-	return DARK_TINT.lerp(Color.WHITE, b)
+## Returns the color of the light for a color of scene.json. An unknown name
+## logs an error and gives warm_white, so that the other lights still work.
+static func color(name: String) -> Color:
+	if not COLORS.has(name):
+		push_error("The light color %s is unknown; warm_white is used." % name)
+	return COLORS.get(name, COLORS.warm_white)
 
 
 ## Returns the index of the light item whose lamp the ray meets, or -1. The
@@ -121,49 +133,51 @@ static func hit(lights: Array, ray_origin: Vector3, ray_normal: Vector3) -> int:
 
 ## Builds the light items under parent, which holds the scene of room.gd.
 ## For each item: a lamp (a MeshInstance3D named as in scene.json, with an
-## emissive material) and an OmniLight3D "<name>_glow" under the node
-## "Lights". It puts the nodes of the room of each item on the render layer
-## of its light. Returns one dictionary for each item: the lamp material, the
-## 3D light, and the materials that darken while the light is off.
+## emissive material) and an OmniLight3D "<name>_glow" with shadows under the
+## node "Lights". It closes each gap in the walls around the room of an item
+## with a node "<room>_seal_<k>" that casts only a shadow. Returns one dictionary for each item: the lamp material, the
+## 3D light, and the brightness of scene.json.
 static func build(parent: Node3D, scene: Dictionary, dir: String) -> Array:
 	var Room := preload("res://room.gd")
 	var group := Node3D.new()
 	group.name = "Lights"
 	parent.add_child(group)
 	var items := []
-	for i in scene.lights.size():
-		var l: Dictionary = scene.lights[i]
-		var layer: int = FIRST_ROOM_LAYER + i
+	for l in scene.lights:
 		var top := float(l.z)
+		var light_color := color(String(l.color))
 		var lamp := MeshInstance3D.new()
 		lamp.name = l.name
 		lamp.mesh = _lamp_mesh(float(l.x), float(l.y), float(l.r), LAMP_CM)
 		lamp.position = Room.point(0.0, 0.0, top - LAMP_CM)
+		# The lamp hangs above its light, so its shadow would fall only on the
+		# ceiling, which the scene does not have.
+		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var material := Room._material(l.texture, dir, {})
 		# The round lamp picture has transparent corners.
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		material.emission_enabled = true
-		material.emission = LIGHT_COLOR
+		material.emission = light_color
 		material.emission_texture = material.albedo_texture
 		lamp.material_override = material
 		group.add_child(lamp)
 		var glow := OmniLight3D.new()
 		glow.name = "%s_glow" % l.name
 		glow.position = Room.point(float(l.x), float(l.y), top - LAMP_CM - LIGHT_DROP_CM)
-		glow.light_color = LIGHT_COLOR
+		glow.light_color = light_color
 		glow.omni_range = LIGHT_RANGE_CM
 		# An attenuation of 0 leaves only the fade to the range, so that the
 		# light does not depend on the unit, 1 cm.
 		glow.omni_attenuation = 0.0
-		glow.light_cull_mask = 1 << (layer - 1)
+		glow.shadow_enabled = true
+		glow.shadow_bias = SHADOW_BIAS
+		glow.shadow_normal_bias = SHADOW_NORMAL_BIAS
 		group.add_child(glow)
-		var dark := _room_nodes(parent, scene, String(l.room), layer)
-		var patch := _floor_patch(scene, String(l.room), dir)
-		if patch != null:
-			group.add_child(patch)
-			_add_layer(patch, layer)
-			dark.append(patch.material_override)
-		items.append({"lamp": material, "light": glow, "dark": dark})
+		items.append({"lamp": material, "light": glow, "brightness": float(l.brightness)})
+		var k := 0
+		for mesh in seal_meshes(scene, String(l.room)):
+			group.add_child(Room._shadow_node(mesh, "%s_seal_%d" % [l.room, k]))
+			k += 1
 	return items
 
 
@@ -190,64 +204,75 @@ static func _lamp_mesh(cx: float, cy: float, r: float, h: float) -> ArrayMesh:
 	return st.commit()
 
 
-## Makes the patch of base floor around the room room_name: the room polygon
-## grown by PATCH_CM, cut to the base floor under the room and to the box
-## between the center lines of the walls around the room, less every room.
-## It covers the strip of base floor between the room floor and its walls, so
-## that the strip darkens and lights with the room. Returns null when no
-## strip is left. The patch lies between the base floor and the room floors.
-static func _floor_patch(scene: Dictionary, room_name: String, dir: String) -> MeshInstance3D:
+## Shows the brightness b of one item of build.
+static func show(item: Dictionary, b: float) -> void:
+	item.light.light_energy = light_energy(item.brightness, b)
+	item.light.visible = b > 0.0
+	item.lamp.emission_energy_multiplier = emission_energy(b)
+
+
+## Returns the boxes that close the gaps in the walls around the room
+## room_name, from the floor to wall_height. The sides of the box of _wall_box
+## lie on the center lines of the walls around the room. Each part of a side
+## that no wall or door covers gets a box. A gap such as an edge of the room
+## toward another room would otherwise let the light out of the room.
+static func seal_meshes(scene: Dictionary, room_name: String) -> Array:
 	var Room := preload("res://room.gd")
 	var own := PackedVector2Array()
-	var rooms := []
 	for r in scene.rooms:
-		rooms.append(_polygon(r.polygon))
 		if r.name == room_name:
-			own = rooms.back()
-	var base: Dictionary = {}
-	for f in scene.base_floors:
-		if Geometry2D.is_point_in_polygon(_centroid(own), _polygon(f.polygon)):
-			base = f
-	if base.is_empty():
-		return null
-	var cell := _wall_box(scene.walls, own)
-	var pieces := []
-	for grown in Geometry2D.offset_polygon(own, PATCH_CM, Geometry2D.JOIN_MITER):
-		for piece in Geometry2D.intersect_polygons(grown, _polygon(base.polygon)):
-			pieces.append_array(Geometry2D.intersect_polygons(piece, cell))
-	for room in rooms:
-		var rest := []
-		for piece in pieces:
-			rest.append_array(Geometry2D.clip_polygons(piece, room))
-		pieces = rest
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for piece: PackedVector2Array in pieces:
-		if Geometry2D.is_polygon_clockwise(piece):
+			own = _polygon(r.polygon)
+	if own.is_empty():
+		return []
+	var box := _wall_box(scene.walls, own)
+	var lo := box[0]
+	var hi := box[2]
+	var meshes := []
+	# axis 0: a side along y, at a fixed x. axis 1: a side along x.
+	for axis in 2:
+		var across := 1 - axis
+		for line in [lo[axis], hi[axis]]:
+			var gaps := [Vector2(lo[across], hi[across])]
+			for group in ["walls", "doors"]:
+				for w in scene[group]:
+					var a := Vector2(float(w.x1), float(w.y1))
+					var b := Vector2(float(w.x2), float(w.y2))
+					if not (is_equal_approx(a[axis], line) and is_equal_approx(b[axis], line)):
+						continue
+					var extend := Room.WALL_CM / 2.0 if group == "walls" else 0.0
+					gaps = _cut(gaps, minf(a[across], b[across]) - extend, maxf(a[across], b[across]) + extend)
+			for g: Vector2 in gaps:
+				if g.y - g.x < SEAL_MIN_CM:
+					continue
+				var item := {"x1": line, "y1": g.x, "x2": line, "y2": g.y} if axis == 0 else {"x1": g.x, "y1": line, "x2": g.y, "y2": line}
+				meshes.append(Room._line_box(item, Room.SHADOW_CM, 0.0, float(scene.wall_height), Room.UV.SURFACE, 0.0, 0.0))
+	return meshes
+
+
+## Returns the intervals of gaps less the interval from a to b.
+static func _cut(gaps: Array, a: float, b: float) -> Array:
+	var result := []
+	for g: Vector2 in gaps:
+		if b <= g.x or a >= g.y:
+			result.append(g)
 			continue
-		for i in Geometry2D.triangulate_polygon(piece):
-			st.set_normal(Vector3.UP)
-			st.set_uv(piece[i] / Room.TILE_CM)
-			st.add_vertex(Room.point(piece[i].x, piece[i].y, Room.ROOM_FLOOR_CM / 2.0))
-	var mesh := st.commit()
-	if mesh.get_surface_count() == 0:
-		return null
-	var node := MeshInstance3D.new()
-	node.name = "%s_floor_patch" % room_name
-	node.mesh = mesh
-	node.material_override = Room._material(base.texture, dir, {})
-	return node
+		if a > g.x:
+			result.append(Vector2(g.x, a))
+		if b < g.y:
+			result.append(Vector2(b, g.y))
+	return result
 
 
 ## Returns the box around the polygon own, grown on each side to the center
-## line of the nearest wall along that side, within PATCH_CM. A side with no
-## wall within PATCH_CM grows by PATCH_CM. So a patch never crosses a wall.
+## line of the nearest wall along that side, within SEAL_REACH_CM. A side with
+## no wall within SEAL_REACH_CM grows by SEAL_REACH_CM. Returns the four
+## corners, the lowest first.
 static func _wall_box(walls: Array, own: PackedVector2Array) -> PackedVector2Array:
 	var bounds := Rect2(own[0], Vector2.ZERO)
 	for p in own:
 		bounds = bounds.expand(p)
-	var lo := bounds.position - Vector2(PATCH_CM, PATCH_CM)
-	var hi := bounds.end + Vector2(PATCH_CM, PATCH_CM)
+	var lo := bounds.position - Vector2(SEAL_REACH_CM, SEAL_REACH_CM)
+	var hi := bounds.end + Vector2(SEAL_REACH_CM, SEAL_REACH_CM)
 	for w in walls:
 		var a := Vector2(float(w.x1), float(w.y1))
 		var b := Vector2(float(w.x2), float(w.y2))
@@ -267,84 +292,8 @@ static func _wall_box(walls: Array, own: PackedVector2Array) -> PackedVector2Arr
 	return PackedVector2Array([lo, Vector2(hi.x, lo.y), hi, Vector2(lo.x, hi.y)])
 
 
-static func _centroid(points: PackedVector2Array) -> Vector2:
-	var sum := Vector2.ZERO
-	for p in points:
-		sum += p
-	return sum / maxi(points.size(), 1)
-
-
-## Shows the brightness b of one item of build.
-static func show(item: Dictionary, b: float) -> void:
-	item.light.light_energy = light_energy(b)
-	item.light.visible = b > 0.0
-	item.lamp.emission_energy_multiplier = emission_energy(b)
-	for material in item.dark:
-		material.albedo_color = tint(b)
-
-
-## Puts the nodes of the room room_name on the render layer layer: the floor,
-## each piece of furniture whose center is in the room, and each wall and door
-## with a side in the room. Returns the materials that darken while the light
-## is off: those of the floor, of the furniture, and of the walls whose other
-## side is in no room.
-static func _room_nodes(parent: Node3D, scene: Dictionary, room_name: String, layer: int) -> Array:
-	var polygons := {}
-	for r in scene.rooms:
-		polygons[r.name] = _polygon(r.polygon)
-	var own: PackedVector2Array = polygons[room_name]
-	var dark := []
-	var floor_node := parent.get_node_or_null("Rooms/%s" % room_name) as MeshInstance3D
-	if floor_node != null:
-		_add_layer(floor_node, layer)
-		dark.append(floor_node.material_override)
-	for f in scene.furniture:
-		var center := Vector2(float(f.cx), float(f.cy)) if f.shape == "cylinder" else Vector2(float(f.x) + float(f.w) / 2.0, float(f.y) + float(f.d) / 2.0)
-		var node := parent.get_node_or_null("Furniture/%s" % f.name) as MeshInstance3D
-		if node != null and Geometry2D.is_point_in_polygon(center, own):
-			_add_layer(node, layer)
-			dark.append(node.material_override)
-	for group in ["Walls", "Doors"]:
-		for w in scene[group.to_lower()]:
-			var node := parent.get_node_or_null("%s/%s" % [group, w.name]) as MeshInstance3D
-			if node == null or not w.has("x1"):
-				continue
-			var sides := _sides_in(w, own, polygons.values())
-			if sides.x:
-				_add_layer(node, layer)
-				if group == "Walls" and not sides.y:
-					dark.append(node.material_override)
-	return dark
-
-
-## Reports for a line item, in x, whether a point beside its line is in the
-## polygon own, and, in y, whether a point on the other side is in any room.
-static func _sides_in(item: Dictionary, own: PackedVector2Array, rooms: Array) -> Vector2i:
-	var a := Vector2(float(item.x1), float(item.y1))
-	var b := Vector2(float(item.x2), float(item.y2))
-	var across := (b - a).normalized().orthogonal() * WALL_SIDE_CM
-	# The points leave out the two ends, where the line touches the rooms
-	# that meet it at a corner.
-	var steps := maxi(2, int(a.distance_to(b) / WALL_STEP_CM))
-	var inside := false
-	var other := false
-	for k in range(1, steps):
-		var p := a.lerp(b, float(k) / steps)
-		for side in [across, -across]:
-			if Geometry2D.is_point_in_polygon(p + side, own):
-				inside = true
-				for poly in rooms:
-					if Geometry2D.is_point_in_polygon(p - side, poly):
-						other = true
-	return Vector2i(int(inside), int(other))
-
-
 static func _polygon(points: Array) -> PackedVector2Array:
 	var result := PackedVector2Array()
 	for p in points:
 		result.append(Vector2(float(p[0]), float(p[1])))
 	return result
-
-
-static func _add_layer(node: VisualInstance3D, layer: int) -> void:
-	node.set_layer_mask_value(layer, true)

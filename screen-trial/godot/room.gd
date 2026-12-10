@@ -30,6 +30,13 @@ const DOF_NEAR_TRANSITION_CM := 60.0
 const DOF_FAR_TRANSITION_CM := 60.0
 ## The size of the full blur, the dof_blur_amount of CameraAttributesPractical.
 const DOF_BLUR_AMOUNT := 0.1
+## The energy of the ambient light: a room with no light is dark, and not black.
+const AMBIENT_ENERGY := 0.15
+## The name of the child of each wall and door that casts only a shadow.
+const SHADOW_NODE := "Shadow"
+## The thickness of a shadow node, in cm. A thin box on the center line leaves
+## the half of the top face of a cut wall on the side of a lamp in the light.
+const SHADOW_CM := 1.0
 
 enum UV { SURFACE, FURNITURE, DOOR }
 
@@ -123,9 +130,10 @@ static func make_depth_of_field(focus_cm: float) -> CameraAttributesPractical:
 	return attributes
 
 
-## Builds the whole scene under parent: the camera, the light of the world,
-## and one node for each floor, room, wall, door, window, railing, and piece
-## of furniture, and the dog.
+## Builds the whole scene under parent: the camera, the environment, and one
+## node for each floor, room, wall, door, window, railing, and piece of
+## furniture, and the dog. Each wall and door holds a child that casts only
+## the shadow of a wall of the full wall_height.
 static func build(parent: Node3D, scene: Dictionary, dir: String) -> void:
 	var textures := {}
 	parent.add_child(make_camera(scene.camera, scene.screen))
@@ -140,7 +148,11 @@ static func build(parent: Node3D, scene: Dictionary, dir: String) -> void:
 	for w in scene.walls:
 		# A wall box reaches half its thickness past each end of its line, so
 		# that two walls meet with no notch at a corner.
-		walls.add_child(_mesh_node(w.name, _line_box(w, WALL_CM, 0.0, float(w.height), UV.SURFACE, 0.0, WALL_CM / 2.0), _material(w.texture, dir, textures)))
+		var wall := _mesh_node(w.name, _line_box(w, WALL_CM, 0.0, float(w.height), UV.SURFACE, 0.0, WALL_CM / 2.0), _material(w.texture, dir, textures))
+		# The shadow node casts the shadow of the wall.
+		wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		wall.add_child(_shadow_node(_line_box(w, SHADOW_CM, 0.0, float(scene.wall_height), UV.SURFACE, 0.0, WALL_CM / 2.0)))
+		walls.add_child(wall)
 	var doors := _group(parent, "Doors")
 	for d in scene.doors:
 		var top := _opening_top(scene.walls, d)
@@ -150,7 +162,10 @@ static func build(parent: Node3D, scene: Dictionary, dir: String) -> void:
 		# The door texture runs from the top of the door to the floor, so a
 		# door cut by its wall shows only the lower part of the texture.
 		var v_top := (float(d.top) - top) / (float(d.top) - float(d.bottom))
-		doors.add_child(_mesh_node(d.name, _line_box(d, DOOR_CM, float(d.bottom), top, UV.DOOR, v_top, 0.0), _material(d.texture, dir, textures)))
+		var door := _mesh_node(d.name, _line_box(d, DOOR_CM, float(d.bottom), top, UV.DOOR, v_top, 0.0), _material(d.texture, dir, textures))
+		door.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		door.add_child(_shadow_node(_line_box(d, SHADOW_CM, 0.0, float(scene.wall_height), UV.SURFACE, 0.0, 0.0)))
+		doors.add_child(door)
 	var windows := _group(parent, "Windows")
 	for w in scene.windows:
 		var top := _opening_top(scene.walls, w)
@@ -180,6 +195,8 @@ static func _group(parent: Node3D, group_name: String) -> Node3D:
 	return node
 
 
+## Makes the environment: a dim ambient light and the glow. The scene has no
+## other light than the light items of light.gd.
 static func _make_environment() -> Node3D:
 	var node := Node3D.new()
 	node.name = "WorldLight"
@@ -188,7 +205,7 @@ static func _make_environment() -> Node3D:
 	env.background_color = Color.BLACK
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color.WHITE
-	env.ambient_light_energy = 0.7
+	env.ambient_light_energy = AMBIENT_ENERGY
 	# Only bright parts, such as a glowing lamp, glow.
 	env.glow_enabled = true
 	# A lit room surface reaches about 2.4, so the threshold stays above it.
@@ -198,11 +215,16 @@ static func _make_environment() -> Node3D:
 	var world := WorldEnvironment.new()
 	world.environment = env
 	node.add_child(world)
-	# A soft light from the upper left, so that the faces of a box differ.
-	var sun := DirectionalLight3D.new()
-	sun.light_energy = 0.5
-	sun.rotation_degrees = Vector3(-60.0, -30.0, 0.0)
-	node.add_child(sun)
+	return node
+
+
+## Makes a node that casts the shadow of mesh and draws nothing. A cut wall is
+## lower than the light items, so its shadow node keeps the light in its room.
+static func _shadow_node(mesh: ArrayMesh, node_name: String = SHADOW_NODE) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.name = node_name
+	node.mesh = mesh
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	return node
 
 
