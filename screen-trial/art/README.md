@@ -55,7 +55,7 @@ The fields of a light:
 | `brightness` | Above 0. A ceiling light has 1, and the other kinds are smaller. `go test ./internal/screentrial/` checks this rule, and that each `z` is above 0 and at most `wall_height`. |
 | `on` | Only on a fixed light, and required there: the usual state. Only `washbasin_light` is usually off. |
 
-No screen reads `fixed_lights`, `kind`, or `on` yet. Both screens read `color` and `brightness` of the two light items. Candidate B (Godot app) uses them for the color and the energy of each light.
+Only candidate B (Godot app) reads `fixed_lights`, `kind`, and `on`: it builds a 3D light for each fixed light, by its kind, in its usual state. Both screens read `color` and `brightness` of the two light items. Candidate B uses `color` and `brightness` for the color and the energy of each light, also of each fixed light.
 
 ## What the scene leaves out
 

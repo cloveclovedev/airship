@@ -6,7 +6,8 @@ extends Node3D
 ##
 ## A click on a light item turns that light on or off. "--lights=on" after
 ## "--" starts with both lights on. "--toggle-every=<ms>" turns both lights on
-## and off at that interval.
+## and off at that interval. The fixed lights of scene.json stay at their
+## usual state.
 
 const Room = preload("res://room.gd")
 const Light = preload("res://light.gd")
@@ -35,6 +36,7 @@ func _ready() -> void:
 	lights = scene.lights
 	fade_ms = int(scene.fade_ms)
 	_items = Light.build(self, scene, art_dir)
+	Light.build_fixed(self, scene, art_dir)
 	start(options, now_msec())
 
 
