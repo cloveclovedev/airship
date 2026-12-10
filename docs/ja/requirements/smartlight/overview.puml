@@ -1,0 +1,16 @@
+@startuml overview
+title SMARTLIGHT: what the user can set on a light
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+actor "User" as user
+rectangle "Light: plug\n(on, off)" as plug
+rectangle "Light: bulb\n(on, off, brightness,\ncolor temperature, on fade)" as bulb
+rectangle "Backend (Go)" as backend
+
+user --> backend : turn on / off,\nbrightness 1-100 %,\ncolor temperature in range,\non fade 0-10 s
+backend --> plug : only what it can do
+backend --> bulb : only what it can do
+bulb ..> backend : power back:\nwrite the on fade again
+@enduml

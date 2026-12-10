@@ -2,4 +2,4 @@
 prefix = "AIR"
 
 # The allowed areas. Add an area here before you write its first requirement.
-areas = ["DISPLAY", "DEPLOY", "SECURITY", "DOCS"]
+areas = ["DISPLAY", "DEPLOY", "SECURITY", "DOCS", "SMARTHOME", "SMARTLIGHT", "SMARTSENSOR"]

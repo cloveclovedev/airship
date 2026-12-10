@@ -24,3 +24,6 @@ IDの接頭辞は `AIR` である。カテゴリごとにディレクトリを�
 | `DEPLOY` | [デプロイ](deploy/index.md) | イメージの作成、動かすユーザー、プロセスの止め方、ヘルスチェック、ローカルの環境 |
 | `SECURITY` | [セキュリティ](security/index.md) | 画面を開ける範囲 |
 | `DOCS` | [ドキュメントサイト](docs/index.md) | ドキュメントサイトの配信 |
+| `SMARTHOME` | [スマートホーム（共通）](smarthome/index.md) | 機器の一覧と状態の取り込み、状態の届け方、操作の結果、届かない機器、Matterのサーバにつながらないとき、使う命令 |
+| `SMARTLIGHT` | [スマート照明](smartlight/index.md) | 点灯と消灯、明るさ、色温度、点灯のフェード |
+| `SMARTSENSOR` | [スマートセンサ](smartsensor/index.md) | ドアが開いているか、人がいるか |
