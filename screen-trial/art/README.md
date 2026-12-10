@@ -8,6 +8,7 @@ No screen reads them yet.
 |---|---|
 | `scene.json` | The layout of the home, the camera, and the light items. |
 | `projection-cases.json` | Points of the scene with their pixels, for the tests of both candidates. |
+| `textures/<name>.png` | One placeholder texture for each texture name of `scene.json`. |
 
 The layout follows [`docs/ja/designs/screen-trial/floor-plan.md`](../../docs/ja/designs/screen-trial/floor-plan.md) and its `floor-plan.svg`.
 The Go types, `Load`, and `Project` are in `internal/screentrial/domain.go`.
@@ -41,7 +42,7 @@ The Go types, `Load`, and `Project` are in `internal/screentrial/domain.go`.
 | `railings` | The glass railing of the balcony: `name`, the line `x1`, `y1`, `x2`, `y2`, `height`, and `texture`. |
 | `lights` | Each light item on the ceiling: `name`, `room` (the name of its room), the center `x`, `y`, `z`, the radius `r`, and `texture`. |
 
-Each `texture` is the name of a texture file that a later issue draws.
+Each `texture` is the name of a texture file in `textures/`: `textures/<texture>.png`.
 
 ## What the scene leaves out
 
@@ -73,3 +74,43 @@ pixel y = oy + s v
 - A larger w is nearer to the camera.
 
 `projection-cases.json` lists points with their pixels. A candidate passes a case when both coordinates are within `tolerance_px` of the pixel.
+
+## Textures
+
+The art is original. The command `go run ./cmd/screen-trial-art` draws every pixel in Go code and writes `textures/<name>.png` for each texture name of `scene.json`.
+No file comes from a game, an asset store, or another source.
+The command writes the same bytes on every run, and `go test ./cmd/screen-trial-art/` compares its output with the committed files.
+After a change to the drawing or to the texture names, run the command again and commit the files.
+The command removes each PNG file in `textures/` that names no texture of `scene.json`.
+
+Each texture is 64 pixels wide. A screen lays it on a shape as follows:
+
+| Kind | Size | Names | Use |
+|---|---|---|---|
+| Surface | 64×64 | `floor_*`, `wall_*`, `window_glass`, `glass_railing` | One tile that repeats in both directions. The glass is partly transparent. |
+| Furniture | 64×128 | `wood_*`, `metal_*`, `fabric_*`, `plastic_*`, `ceramic_white`, `kitchen_counter` | The upper half is the top of the piece. The lower half is its side. A screen stretches the top over the whole top face, and the side over each side face. |
+| Door | 64×128 | `door_*` | One door leaf, from the top of the door down to the floor. A screen stretches it over the door. |
+| Sprite | 64×64 | `dog_apricot`, `ceiling_light` | One picture on a transparent background: the dog seen from the side, and the lamp seen from below. |
+
+The pillar uses `wall_inner`, a surface. A screen repeats that tile on the top and on the sides of the pillar.
+
+The colors are warm and light, and each surface has a pattern or shading, so that the light and the blur have detail to act on:
+
+| Texture | Color and material |
+|---|---|
+| `floor_wood` | Oak boards with grain. |
+| `floor_tile` | Terracotta tiles, 32 pixels, in the entrance. |
+| `floor_vinyl` | Sand cushion floor with a tile pattern. |
+| `floor_bath` | Small cream tiles. |
+| `floor_concrete` | Warm grey concrete with dots. |
+| `wall_outer` | Light plaster with dots. |
+| `wall_inner` | Cream wallpaper with faint vertical stripes. |
+| `door_entrance`, `door_inner`, `door_bath` | Walnut, beech, and white doors. The bath door has frosted glass. |
+| `wood_light`, `wood_white`, `wood_dark` | Beech, white wood, and walnut. |
+| `kitchen_counter` | A stone top with a sink and two burners, and white doors. |
+| `metal_white`, `metal_black` | Brushed light steel and dark metal. |
+| `ceramic_white` | A white top with an oval bowl. |
+| `plastic_white`, `plastic_blue` | Smooth cream and light blue. |
+| `fabric_beige`, `fabric_grey`, `fabric_blue` | Woven cloth. |
+| `dog_apricot` | The apricot toy poodle, with curls. |
+| `ceiling_light` | A warm white round cover with a rim. |
