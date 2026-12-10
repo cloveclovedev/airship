@@ -11,12 +11,13 @@ Each command takes no argument, needs no secret, and runs from any directory.
 | Command | Screen candidate | Needs |
 |---|---|---|
 | `scripts/test-kiosk.sh` | A, the kiosk browser: every `internal/kiosk/test/*.test.mjs` and `screen-trial/browser/test/*.test.mjs` file with `node --test` | Node.js 18.15 or later as the command `node`, tested with 26.14 |
-| `scripts/test-godot.sh` | B, the native Godot app: the import of `godot/`, then `res://tests/run_tests.gd` | Godot 4.7.2 as the command that `GODOT` names, `godot` by default |
+| `scripts/test-godot.sh` | B, the native Godot app: for `godot/` and then `screen-trial/godot/`, the import, then `res://tests/run_tests.gd` | Godot 4.7.2 as the command that `GODOT` names, `godot` by default |
 
 Each command ends with status 0 when every test passes.
 It ends with status 1 when a test fails, when a script cannot be loaded, when it finds no test, or when its tool is absent.
 See [`godot/README.md`](godot/README.md) for the Godot project.
 See [`screen-trial/browser/README.md`](screen-trial/browser/README.md) to open the room scene of candidate A.
+See [`screen-trial/godot/README.md`](screen-trial/godot/README.md) to open the room scene of candidate B.
 
 ## Build the Linux binary of the Godot app
 
