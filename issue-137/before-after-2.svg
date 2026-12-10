@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="470" viewBox="0 0 900 470" font-family="Helvetica, Arial, sans-serif" font-size="15">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d22"/></marker>
+  </defs>
+  <rect width="900" height="470" fill="#fff"/>
+  <text x="200" y="30" text-anchor="middle" font-size="18" font-weight="bold">Before</text>
+  <text x="660" y="30" text-anchor="middle" font-size="18" font-weight="bold">After</text>
+  <line x1="430" y1="15" x2="430" y2="455" stroke="#bbb" stroke-dasharray="5,4"/>
+
+  <g fill="#f3f3f3" stroke="#444">
+    <rect x="60" y="50" width="280" height="44" rx="6"/>
+    <rect x="60" y="150" width="280" height="64" rx="6"/>
+    <rect x="60" y="270" width="280" height="64" rx="6"/>
+    <rect x="60" y="390" width="280" height="44" rx="6"/>
+  </g>
+  <text x="200" y="77" text-anchor="middle">Scene, painted once (blur)</text>
+  <text x="200" y="176" text-anchor="middle">Each frame: copy the scene,</text>
+  <text x="200" y="198" text-anchor="middle">fill the dark layer</text>
+  <text x="200" y="296" text-anchor="middle">Add the light of the</text>
+  <text x="200" y="318" text-anchor="middle">2 light items (click, fade)</text>
+  <text x="200" y="417" text-anchor="middle">Lamps of the 2 light items</text>
+  <g stroke="#444" stroke-width="2" marker-end="url(#a)">
+    <line x1="200" y1="94" x2="200" y2="146"/>
+    <line x1="200" y1="214" x2="200" y2="266"/>
+    <line x1="200" y1="334" x2="200" y2="386"/>
+  </g>
+  <text x="210" y="128" font-size="13" fill="#666">9 other lights: not drawn</text>
+
+  <g fill="#f3f3f3" stroke="#444">
+    <rect x="520" y="50" width="280" height="44" rx="6"/>
+    <rect x="520" y="270" width="280" height="64" rx="6"/>
+  </g>
+  <rect x="520" y="130" width="280" height="64" rx="6" fill="#fde8e8" stroke="#d22" stroke-width="2.5"/>
+  <rect x="520" y="200" width="280" height="44" rx="6" fill="#f3f3f3" stroke="#444"/>
+  <rect x="520" y="370" width="280" height="64" rx="6" fill="#fde8e8" stroke="#d22" stroke-width="2.5"/>
+  <text x="660" y="77" text-anchor="middle">Scene, painted once (blur)</text>
+  <text x="660" y="156" text-anchor="middle" fill="#b00">Once: dark layer, fixed lights</text>
+  <text x="660" y="178" text-anchor="middle" fill="#b00">that are on, all fixed lamps</text>
+  <text x="660" y="227" text-anchor="middle">Each frame: copy that canvas</text>
+  <text x="660" y="296" text-anchor="middle">Add the light of the</text>
+  <text x="660" y="318" text-anchor="middle">2 light items (click, fade)</text>
+  <text x="660" y="396" text-anchor="middle" fill="#b00">Copy the lamp layer (fixed lamps</text>
+  <text x="660" y="418" text-anchor="middle" fill="#b00">under items), 2 item lamps</text>
+  <g stroke-width="2">
+    <line x1="660" y1="94" x2="660" y2="126" stroke="#d22" marker-end="url(#r)"/>
+    <line x1="660" y1="194" x2="660" y2="198" stroke="#444"/>
+    <line x1="660" y1="244" x2="660" y2="266" stroke="#444" marker-end="url(#a)"/>
+    <line x1="660" y1="334" x2="660" y2="366" stroke="#d22" marker-end="url(#r)"/>
+  </g>
+  <text x="810" y="158" font-size="12" fill="#b00">color, room,</text>
+  <text x="810" y="174" font-size="12" fill="#b00">bar faces down</text>
+</svg>
