@@ -52,6 +52,10 @@ func _process(_delta: float) -> bool:
 		_test_camera_blurs_in_front_of_and_behind_the_focus()
 		_test_click_changes_only_that_light()
 		_test_light_and_emission_follow_the_brightness()
+		_test_light_items_are_the_only_light()
+		_test_lights_cast_shadows_on_every_layer()
+		_test_each_wall_and_door_casts_a_full_wall_shadow()
+		_test_albedo_stays_at_each_brightness()
 		_test_toggle_every_turns_both_lights()
 	print("%d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -274,6 +278,15 @@ func _test_click_changes_only_that_light() -> void:
 	var l0: Dictionary = lights[0]
 	var side := camera.unproject_position(Room.point(float(l0.x) + float(l0.r) * 0.5, float(l0.y) + float(l0.r) * 0.8, float(l0.z) - Light.LAMP_CM + 0.5))
 	_expect_equal(_scene.click_at(side, 3000), 0, "a click on the side of %s hits it" % l0.name)
+	# A click fades the shadowed light of the item in over fade_ms.
+	var fade_ms := int(_data.fade_ms)
+	var glow := _scene.get_node_or_null("Lights/%s_glow" % l0.name) as OmniLight3D
+	_scene.start(Light.options(PackedStringArray()), 0)
+	var pixel := camera.unproject_position(Room.point(float(l0.x), float(l0.y), float(l0.z)))
+	_scene.click_at(pixel, 1000)
+	_scene.show_at(1000 + fade_ms / 2)
+	var want := Light.light_energy(float(l0.brightness), 0.5)
+	_expect_true(glow != null and absf(glow.light_energy - want) < 0.01 and glow.visible and glow.shadow_enabled, "halfway through the fade after a click, %s has the energy %s" % [l0.name, want])
 
 
 func _test_light_and_emission_follow_the_brightness() -> void:
@@ -291,27 +304,90 @@ func _test_light_and_emission_follow_the_brightness() -> void:
 		_scene.start({"lights_on": true, "toggle_every_ms": Light.NO_TOGGLE}, 0)
 		_expect_true(glow.light_energy > 0.0, "light energy of %s at brightness 1" % l.name)
 		_expect_true(material.emission_energy_multiplier > 0.0, "emission of %s at brightness 1" % l.name)
-	var floor_node := _scene.get_node_or_null("Rooms/toilet") as MeshInstance3D
-	var patch := _scene.get_node_or_null("Lights/toilet_floor_patch") as MeshInstance3D
-	var hall := _scene.get_node_or_null("Rooms/hall") as MeshInstance3D
-	_expect_true(floor_node != null and patch != null and hall != null, "nodes Rooms/toilet, Lights/toilet_floor_patch, and Rooms/hall exist")
-	if floor_node == null or patch == null or hall == null:
-		return
+	# The energy and the color follow brightness and color of scene.json.
+	var fake := {"lamp": StandardMaterial3D.new(), "light": OmniLight3D.new(), "brightness": 0.4}
+	Light.show(fake, 1.0)
+	_expect_true(is_equal_approx(fake.light.light_energy, Light.LIGHT_ENERGY * 0.4), "light energy of a light of brightness 0.4: %s" % fake.light.light_energy)
+	_expect_true(is_equal_approx(fake.lamp.emission_energy_multiplier, Light.EMISSION_ENERGY * 0.4), "emission of a light of brightness 0.4: %s" % fake.lamp.emission_energy_multiplier)
+	Light.show(fake, 0.5)
+	_expect_true(is_equal_approx(fake.light.light_energy, Light.LIGHT_ENERGY * 0.2), "light energy of a light of brightness 0.4 at half the fade: %s" % fake.light.light_energy)
+	fake.light.free()
+	_expect_true(Light.color("white") != Light.color("warm_white"), "white and warm_white differ")
+	for l in _data.lights:
+		var glow := _scene.get_node_or_null("Lights/%s_glow" % l.name) as OmniLight3D
+		var lamp := _scene.get_node_or_null("Lights/%s" % l.name) as MeshInstance3D
+		if glow == null or lamp == null:
+			continue
+		_expect_equal(glow.light_color, Light.color(l.color), "light color of %s" % l.name)
+		_expect_equal((lamp.material_override as StandardMaterial3D).emission, Light.color(l.color), "emission color of %s" % l.name)
+		_scene.start({"lights_on": true, "toggle_every_ms": Light.NO_TOGGLE}, 0)
+		_expect_true(is_equal_approx(glow.light_energy, Light.LIGHT_ENERGY * float(l.brightness)), "light energy of %s at brightness 1: %s" % [l.name, glow.light_energy])
+
+
+func _test_light_items_are_the_only_light() -> void:
+	var suns := _scene.find_children("*", "DirectionalLight3D", true, false)
+	_expect_equal(suns.size(), 0, "the scene holds no DirectionalLight3D")
+	var worlds := _scene.find_children("*", "WorldEnvironment", true, false)
+	_expect_equal(worlds.size(), 1, "the scene holds one WorldEnvironment")
+	for w: WorldEnvironment in worlds:
+		_expect_true(w.environment.ambient_light_energy < 0.7, "ambient energy %s is below 0.7" % w.environment.ambient_light_energy)
+		_expect_true(w.environment.ambient_light_energy > 0.0, "ambient energy %s is above 0, so a dark room is not black" % w.environment.ambient_light_energy)
+	var lights := _scene.find_children("*", "Light3D", true, false)
+	_expect_equal(lights.size(), _data.lights.size(), "the scene holds one Light3D for each light item")
+
+
+func _test_lights_cast_shadows_on_every_layer() -> void:
+	for l in _data.lights:
+		var glow := _scene.get_node_or_null("Lights/%s_glow" % l.name) as OmniLight3D
+		_expect_true(glow != null, "%s has an OmniLight3D" % l.name)
+		if glow == null:
+			continue
+		_expect_true(glow.shadow_enabled, "the light of %s casts shadows" % l.name)
+		_expect_equal(glow.light_cull_mask, 0xFFFFFFFF, "the light of %s lights every render layer" % l.name)
+	var furniture := _scene.get_node_or_null("Furniture")
+	if furniture != null:
+		for node: MeshInstance3D in furniture.get_children():
+			_expect_equal(node.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_ON, "%s casts a shadow" % node.name)
+
+
+func _test_each_wall_and_door_casts_a_full_wall_shadow() -> void:
+	var wall_height := float(_data.wall_height)
+	for group in ["Walls", "Doors"]:
+		for item in _data[group.to_lower()]:
+			var node := _scene.get_node_or_null("%s/%s" % [group, item.name]) as MeshInstance3D
+			if node == null:
+				continue
+			var shadow := node.get_node_or_null(Room.SHADOW_NODE) as MeshInstance3D
+			_expect_true(shadow != null and shadow.mesh != null, "%s %s has a shadow node" % [group, item.name])
+			if shadow == null or shadow.mesh == null:
+				continue
+			_expect_equal(shadow.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY, "the shadow node of %s casts only a shadow" % item.name)
+			var box := shadow.mesh.get_aabb()
+			_expect_true(is_equal_approx(box.position.y, 0.0) and is_equal_approx(box.end.y, wall_height), "the shadow node of %s reaches from the floor to %s: %s" % [item.name, wall_height, box])
+			var own := node.mesh.get_aabb()
+			_expect_true(box.position.x <= own.position.x + 0.01 and box.end.x >= own.end.x - 0.01 and box.position.z <= own.position.z + 0.01 and box.end.z >= own.end.z - 0.01, "the shadow node of %s covers its line: %s" % [item.name, box])
+
+
+## Returns the albedo color of each material of the floors, the walls, the
+## doors, and the furniture.
+func _albedo_colors() -> Dictionary:
+	var colors := {}
+	for group in ["BaseFloors", "Rooms", "Walls", "Doors", "Windows", "Railings", "Furniture"]:
+		var node := _scene.get_node_or_null(group)
+		if node == null:
+			continue
+		for child: MeshInstance3D in node.get_children():
+			colors["%s/%s" % [group, child.name]] = (child.material_override as StandardMaterial3D).albedo_color
+	return colors
+
+
+func _test_albedo_stays_at_each_brightness() -> void:
 	_scene.start({"lights_on": false, "toggle_every_ms": Light.NO_TOGGLE}, 0)
-	_expect_equal(floor_node.material_override.albedo_color, Light.DARK_TINT, "the toilet floor is dark while its light is off")
-	_expect_equal(patch.material_override.albedo_color, Light.DARK_TINT, "the base floor strip of the toilet is dark while its light is off")
-	_expect_equal(hall.material_override.albedo_color, Color.WHITE, "the hall floor keeps its color")
-	var box := patch.mesh.get_aabb()
-	_expect_true(box.end.x >= 279.0 and box.end.z >= 192.0, "the strip of the toilet reaches its walls: %s" % box)
-	# The toilet walls: x=150 on the left, y=116.2 at the far side, and y=192.8 to the powder room.
-	_expect_true(box.position.x >= 150.0 - 0.01 and box.position.z >= 116.2 - 0.01 and box.end.z <= 192.8 + 0.01, "the strip of the toilet stays inside its walls: %s" % box)
-	# The powder room floor reaches its walls, so its patch is empty or stays inside them.
-	var other := _scene.get_node_or_null("Lights/powder_room_floor_patch") as MeshInstance3D
-	var inside := true
-	if other != null:
-		var other_box := other.mesh.get_aabb()
-		inside = other_box.position.z >= 192.8 - 0.01 and other_box.end.z <= 354.0 + 0.01 and other_box.position.x >= 154.5 - 0.01
-	_expect_true(inside, "the strip of the powder room is empty or stays inside its walls")
+	var off := _albedo_colors()
+	_scene.start({"lights_on": true, "toggle_every_ms": Light.NO_TOGGLE}, 0)
+	var on := _albedo_colors()
+	_expect_true(off.size() > 0, "the scene has materials")
+	_expect_equal(on, off, "the albedo colors at brightness 1 and at brightness 0")
 
 
 func _test_toggle_every_turns_both_lights() -> void:
