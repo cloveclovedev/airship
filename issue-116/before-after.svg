@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="380" viewBox="0 0 900 380" font-family="sans-serif" font-size="14">
+  <defs>
+    <marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+    <marker id="r" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c62828"/></marker>
+  </defs>
+  <rect width="900" height="380" fill="#fff"/>
+  <text x="200" y="30" font-size="18" font-weight="600" text-anchor="middle">Before</text>
+  <text x="660" y="30" font-size="18" font-weight="600" text-anchor="middle">After</text>
+  <line x1="430" y1="15" x2="430" y2="365" stroke="#bbb" stroke-dasharray="6 4"/>
+  <rect x="70" y="250" width="260" height="70" rx="8" fill="#f3f3f3" stroke="#333"/>
+  <text x="200" y="280" text-anchor="middle">screen-trial/art/</text>
+  <text x="200" y="302" text-anchor="middle">scene.json, textures/</text>
+  <text x="200" y="150" text-anchor="middle" fill="#777">No screen reads the scene</text>
+  <rect x="470" y="60" width="380" height="60" rx="8" fill="#fdecea" stroke="#c62828" stroke-width="2"/>
+  <text x="660" y="86" text-anchor="middle" fill="#c62828">go run ./cmd/screen-trial</text>
+  <text x="660" y="106" text-anchor="middle" fill="#c62828">serves screen-trial/ on 127.0.0.1, prints the URL</text>
+  <rect x="470" y="160" width="380" height="60" rx="8" fill="#fdecea" stroke="#c62828" stroke-width="2"/>
+  <text x="660" y="186" text-anchor="middle" fill="#c62828">screen-trial/browser/index.html</text>
+  <text x="660" y="206" text-anchor="middle" fill="#c62828">Canvas 2D, 1600x2560, draw order</text>
+  <rect x="530" y="250" width="260" height="70" rx="8" fill="#f3f3f3" stroke="#333"/>
+  <text x="660" y="280" text-anchor="middle">screen-trial/art/</text>
+  <text x="660" y="302" text-anchor="middle">scene.json, textures/</text>
+  <line x1="660" y1="120" x2="660" y2="157" stroke="#c62828" stroke-width="2" marker-end="url(#r)"/>
+  <text x="670" y="143" fill="#c62828">serves</text>
+  <line x1="660" y1="220" x2="660" y2="247" stroke="#c62828" stroke-width="2" marker-end="url(#r)"/>
+  <text x="670" y="240" fill="#c62828">reads</text>
+</svg>
