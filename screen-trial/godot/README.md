@@ -2,8 +2,8 @@
 
 This Godot project draws the room scene of the expression trial (issue #63) for screen candidate B, the native Godot app.
 It reads the shared art of [`../art/`](../art/README.md) at run time: `scene.json` and `textures/`.
-It builds the scene in 3D space and draws it at 1600×2560: the floors, the walls, the doors, the windows, the balcony railing, the furniture, and the dog.
-The light items and the depth of field are not drawn yet.
+It builds the scene in 3D space and draws it at 1600×2560: the floors, the walls, the doors, the windows, the balcony railing, the furniture, the dog, and the two light items.
+The depth of field is not drawn yet.
 The project is apart from the clock project [`../../godot/`](../../godot/README.md), so the export of the clock does not hold the scene.
 It needs Godot 4.7.2 as the command `godot`. It uses no add-on.
 
@@ -35,6 +35,28 @@ godot --path screen-trial/godot -- --art=/tmp/my-art
 
 An absent or empty `scene.json` logs an error that names the file, and the screen stays black.
 
+## Turn the lights on and off
+
+Click a light item to turn that light on or off: `toilet_light` on the toilet ceiling, or `powder_room_light` on the powder room ceiling.
+The brightness moves between 0 and 1 over `fade_ms` of `scene.json`.
+A click during a fade turns the fade around from the current brightness.
+Both lights start off.
+The fades and the turns count the sum of the frame times, not the real time.
+So a video of Movie Maker mode, which gives each frame a fixed time, keeps the length of each fade.
+
+Two arguments after `--` help with screenshots, videos, and measurements:
+
+| Argument | Effect |
+|---|---|
+| `--lights=on` | Start with both lights on. `--lights=off` keeps the default. |
+| `--toggle-every=<ms>` | Turn both lights on and off at this interval in milliseconds, a whole number above 0. |
+
+Any other value of the two arguments changes nothing. For example, `--toggle-every=0` or `--lights=yes` keeps the default.
+
+```sh
+godot --path screen-trial/godot -- --lights=on --toggle-every=2000
+```
+
 ## Take a screenshot
 
 Headless mode disables all rendering, so take the screenshot without `--headless`.
@@ -43,6 +65,7 @@ Movie Maker mode writes one PNG file for each frame:
 ```sh
 mkdir -p /tmp/scene-b
 godot --path screen-trial/godot --write-movie /tmp/scene-b/f.png --quit-after 10
+godot --path screen-trial/godot --write-movie /tmp/scene-b/on.png --quit-after 10 -- --lights=on
 ```
 
 The frames are `/tmp/scene-b/f00000000.png` to `/tmp/scene-b/f00000009.png`, each 1600×2560.
@@ -59,7 +82,13 @@ Movie Maker mode also writes the sound to `/tmp/scene-b/f.wav`.
 - Each texture uses the nearest filter, so the pixel art keeps hard pixels. A surface tile repeats every 64 cm, so one texel is 1 cm.
 - A wall, a door, and a window are boxes along their line. A wall box reaches 2 cm past each end of its line, so corners close.
 - A door or a window on a cut wall ends at the height of its wall. An opening with no height left is not drawn, and the app logs an error.
-- An ambient light and one soft directional light show the faces of each box. The light items of `scene.json` come in a later issue.
+- An ambient light and one soft directional light show the faces of each box. The environment has glow, so only bright parts, such as a lit lamp, glow.
+- `light.gd` builds the light items under the node `Lights`. Each item is a thin emissive cylinder (`toilet_light`, `powder_room_light`) under the ceiling, with the whole lamp picture on its top, and an `OmniLight3D` (`<name>_glow`) just under it.
+- The 3D light of an item lights only the nodes of its own room: the floor, the furniture whose center is in the room, and the walls and doors with a side in the room. These nodes are on a render layer of their own, and the light's cull mask names only that layer.
+- A wall node is one box. So a long wall with one side in the room, such as `inner_powder_room_hall`, also gets the light on its faces in the next room, within the range of 260 cm.
+- A patch of base floor (`<room>_floor_patch`) covers the strip between a room floor and the center lines of its walls, so the strip darkens and lights with the room. The patch never crosses a wall.
+- While a light is off, the albedo of its room floor, its patch, its furniture, and its walls that face no other room is multiplied by a dark tint, so the room is darker than the rooms with no light item.
+- A click casts a ray from the camera. The ray hits an item when it crosses the top or the bottom plane of the lamp within the radius `r` of the item.
 
 ## Run the tests
 
@@ -68,14 +97,15 @@ scripts/test-godot.sh
 ```
 
 The script tests the clock project first, then this project, with the same rules; see "Run the tests" in [`../../godot/README.md`](../../godot/README.md).
-The tests of this project check `project.godot`, the argument `--art`, the cut of an opening, one textured node for each item of `scene.json`, and the camera against each case of `../art/projection-cases.json`, within 2 pixels.
+The tests of this project check `project.godot`, the argument `--art`, the cut of an opening, one textured node for each item of `scene.json`, the camera against each case of `../art/projection-cases.json`, within 2 pixels, and the light items: the click, the fade with a given time, the turn of a fade, the light energy and the emission, and the arguments `--lights` and `--toggle-every`.
 
 ## Files
 
 | File | Purpose |
 |---|---|
 | `project.godot` | Godot 4.7.2, the Forward+ renderer, a viewport of 1600×2560, a window |
-| `main.tscn`, `main.gd` | The main scene. It reads the art directory and builds the scene |
+| `main.tscn`, `main.gd` | The main scene. It reads the art directory, builds the scene, and turns the lights on a click |
 | `room.gd` | Functions that read `scene.json` and build the camera, the meshes, and the dog |
+| `light.gd` | The rules of the light items (fade, click, arguments) as functions, and the nodes of the light items |
 | `tests/run_tests.gd` | The tests, a `SceneTree` script |
 | `.gitignore` | Git ignores the cache `.godot/` and the local file `override.cfg` |
