@@ -2,7 +2,7 @@
 
 This page draws the room scene of the expression trial (issue #63) for screen candidate A, the kiosk browser.
 It reads the shared art of [`../art/`](../art/README.md): `scene.json` and `textures/`.
-It draws at 1600×2560 with no scroll bar: the floors, the walls, the doors, the windows, the balcony railing, the furniture, and the dog.
+It draws at 1600×2560 with no scroll bar, and fits the scene to a smaller window: the floors, the walls, the doors, the windows, the balcony railing, the furniture, and the dog.
 The light items and the blur are not drawn yet.
 The page is apart from `internal/kiosk`, so the backend image does not serve it.
 
@@ -22,10 +22,15 @@ Open that URL in Chrome. Press Ctrl+C to stop the command.
 | `-addr` | `127.0.0.1:0` | The address to listen on. Port 0 lets the system choose the port. The command refuses an address that is not a loopback IP address. |
 | `-dir` | `screen-trial` | The directory to serve. |
 
-To write a 1600×2560 screenshot:
+To write a 1600×2560 screenshot, start the command in one terminal:
 
 ```
 go run ./cmd/screen-trial -addr 127.0.0.1:18095
+```
+
+Then run Chrome in a second terminal, and stop the command with Ctrl+C after the screenshot:
+
+```
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --screenshot=/tmp/scene-a.png --window-size=1600,2560 --virtual-time-budget=3000 http://127.0.0.1:18095/browser/
 ```
 
