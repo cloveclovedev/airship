@@ -129,7 +129,7 @@ scripts/measure-idle.sh "godot --path godot" 600
 
 図の元ファイル: [trial-media.puml](trial-media.puml)
 
-図の流れのとおり、2つの候補は同じ間取りと絵から同じ場面を描き、このページの場面の節がその写真と動画を並べる。CPUとメモリ、作りやすさ、ホームサーバの行の数字は、次のissueで足す。
+図の流れのとおり、2つの候補は同じ間取りと絵から同じ場面を描き、このページの場面の節がその写真と動画を並べる。作りやすさとCPUとメモリの数字は、[作りやすさ](#作りやすさ)と[CPUとメモリ](#cpuとメモリ)にある。ホームサーバで測る行は、[ホームサーバで確かめること](#ホームサーバで確かめること)の表の最後の4行である。
 
 場面は、[表現の試作に描く間取り](floor-plan.md)の住まいを右下から見下ろした絵である。照明の品は、トイレの`toilet_light`と洗面所の`powder_room_light`の2つで、クリックで点けたり消したりする。比べるのは、照明の光と、焦点の面から離れたもののぼかしである。開き方と描き方は、候補ごとのREADMEにある。
 
@@ -250,9 +250,122 @@ open(out, 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', ihdr) + chunk(b'acTL
 
 </details>
 
+### 作りやすさ
+
+コミット`5bfe47e`で、リポジトリのルートで数えた。Aは`screen-trial/browser`と`cmd/screen-trial`、Bは`screen-trial/godot`である。2つの候補が使う絵と型は、共通の行に分けた。
+
+| 部分 | ファイル | コード | 試験 | ほか | 合計 |
+|---|---|---|---|---|---|
+| A: ブラウザのページ | 12 | 1627行 | 551行 | `README.md` 115行 | 2293行 |
+| B: Godotのアプリ | 8 | 876行 | 345行 | `README.md` 133行、`.gitignore` 2行 | 1356行 |
+| 共通: `screen-trial/art`、`internal/screentrial`、`cmd/screen-trial-art` | 8 | 903行 | 762行 | `README.md` 116行、`scene.json` 80行、`projection-cases.json` 12行 | 1873行 |
+
+```sh
+wc -l $(git ls-files -- screen-trial/browser cmd/screen-trial)
+wc -l $(git ls-files -- screen-trial/godot ':!*.uid')
+wc -l $(git ls-files -- screen-trial/art internal/screentrial cmd/screen-trial-art ':!*.png')
+```
+
+内訳:
+
+- A: コードは`draw.js` 849、`scene.js` 239、`light.js` 230、`main.js` 85、`blur.js` 60、`index.html` 37、`cmd/screen-trial/main.go` 127。試験は`light.test.mjs` 242、`scene.test.mjs` 104、`blur.test.mjs` 88、`cmd/screen-trial/main_test.go` 117。
+- B: コードは`room.gd` 392、`light.gd` 350、`main.gd` 100、`project.godot` 28、`main.tscn` 6。試験は`tests/run_tests.gd` 345。
+- 共通: コードは`cmd/screen-trial-art/art.go` 463、`cmd/screen-trial-art/main.go` 159、`internal/screentrial/domain.go` 281。試験は`internal/screentrial/domain_test.go` 558、`cmd/screen-trial-art/main_test.go` 204。`projection-cases.json`は、両方の候補の試験が読む点とその画素である。
+- 数えないもの: Bの`.uid`ファイル（4つ）と、共通の絵のPNG（26ファイル）。
+
+各Pull Requestの「Effort notes」の要点は次のとおりである。時間は、エージェントが自分で書いた目安である。
+
+| Pull Request | 候補 | 要点 |
+|---|---|---|
+| [#126](https://github.com/cloveclovedev/airship/pull/126)（場面を描く） | A | 1回の実行で約20分、レビューの1回目で約10分。難しかったのは描く順番である。アフィン行列で、テクスチャはコードを足さずに合った |
+| [#128](https://github.com/cloveclovedev/airship/pull/128)（照明） | A | 約35分、レビューの1回目で約20分。難しかったのは、部屋のマスクと面ごとの光である。フェードは、1つの照明の1フレームに`drawImage`を3回使う |
+| [#130](https://github.com/cloveclovedev/airship/pull/130)（ぼかし） | A | 時間の記録はない。Canvas 2Dには深度バッファがなく、`blur()`は描く操作ごとに1つの半径だけをとる。そのため、各部分を2回描き、大きな面を0.5 pxごとの帯に切る。2枚目のcanvasの`lighter`が、帯の継ぎ目を隠す。543行を足し、70行を消した。HTML Standardの表では、Canvasの`filter`はChrome 52以降にあり、Safariにない |
+| [#127](https://github.com/cloveclovedev/airship/pull/127)（場面を描く） | B | 約15分、レビューの1回目で約10分。3Dの深度バッファが壁と箱を並べるので、描く順番のコードは要らなかった。計算はカメラだけで、箱の面ごとにUV（テクスチャの座標）の規則が要った |
+| [#129](https://github.com/cloveclovedev/airship/pull/129)（照明） | B | 約20分、レビューの1回目で約25分、2回目で約10分。光、光の輪、発光はGodotにある。難しかったのは、どのノードがどの部屋に属するかである |
+| [#131](https://github.com/cloveclovedev/airship/pull/131)（ぼかし） | B | 約15分、レビューの1回目で約10分。被写界深度はGodotにある（`CameraAttributesPractical`の`dof_blur_*`。Forward+とMobileだけ）。`room.gd`に32行を足した |
+
+### CPUとメモリ
+
+2つの候補を同時に動かし、2つの状態で300秒ずつ測った。`scripts/measure-idle.sh`が10秒ごとに30回測った。時計の測定（[何もしていないときのCPUとメモリ](#何もしていないときのcpuとメモリ)）は600秒で60回なので、回数が違う。
+
+- 何もしない: 2つの照明は消えたままで、入力はない。
+- フェード: 2つの照明が、1000ミリ秒ごとに一緒に点いたり消えたりする（Aは`?toggle-every=1000`、Bは`--`のあとの`--toggle-every=1000`）。フェードは600ミリ秒なので、時間の6割はフェードしている。
+
+| 値（300秒、30回） | A: 何もしない | A: フェード | B: 何もしない | B: フェード |
+|---|---|---|---|---|
+| CPU（%）の平均 | 0.43 | 2.54 | 59.07 | 60.36 |
+| CPU（%）の最大 | 4.50 | 6.20 | 60.50 | 63.00 |
+| メモリ（MiB）の平均 | 744.0 | 759.5 | 240.5 | 241.6 |
+| メモリ（MiB）の最大 | 839.0 | 853.9 | 240.5 | 241.9 |
+
+| 項目 | 値 |
+|---|---|
+| 日付 | 2026-12-10。何もしないは14:37:44Z（UTC）から300秒、フェードは14:43:35Z（UTC）から300秒 |
+| コミット | `5bfe47e` |
+| 機械 | 開発機（Mac18,5、Apple M6、12コア、メモリ32 GB）。ホームサーバではない |
+| OS | macOS 27.0.1（26A434） |
+| 版 | Google Chrome 158.0.8127.108、Godot 4.7.2（`4.7.2.stable.official.ed1daf0bf`）、Go 1.27.4、Node.js 26.14.0 |
+
+使ったコマンドは次のとおりである。どれもリポジトリのルートで動かした。
+
+```sh
+CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+FLAGS="--window-size=1600,2560 --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --no-first-run --no-default-browser-check"
+go run ./cmd/screen-trial -addr 127.0.0.1:18096
+godot --headless --path screen-trial/godot --import
+# 何もしない
+"$CHROME" --app=http://127.0.0.1:18096/browser/ --user-data-dir=/tmp/airship-123/chrome-idle2 --remote-debugging-port=19225 $FLAGS
+godot --path screen-trial/godot --resolution 1600x2560 --print-fps
+scripts/measure-idle.sh /tmp/airship-123/chrome-idle2 300
+scripts/measure-idle.sh "godot --path screen-trial/godot" 300
+# フェード: 上の2つの画面を閉じてから動かす
+"$CHROME" "--app=http://127.0.0.1:18096/browser/?toggle-every=1000" --user-data-dir=/tmp/airship-123/chrome-fade2 --remote-debugging-port=19226 $FLAGS
+godot --path screen-trial/godot --resolution 1600x2560 --print-fps -- --toggle-every=1000
+scripts/measure-idle.sh /tmp/airship-123/chrome-fade2 300
+scripts/measure-idle.sh "godot --path screen-trial/godot" 300
+```
+
+Aが描いていたことの確かめ方:
+
+- 測った開発機のログインは、画面につながったセッションではなく、画面はロックされていた（`ioreg -n Root -d1`の`kCGSSessionOnConsoleKey`が`No`、`CGSSessionScreenIsLocked`が`Yes`）。
+- このセッションでは、2つのフラグのないChromeはページを隠す。フェードのページで`document.visibilityState`は`hidden`で、3秒の`drawImage`は0回だった。`main.js`は`requestAnimationFrame`でだけ描くので、Aは描かない。そのため、`--disable-backgrounding-occluded-windows`（隠れたウィンドウを背景にしない）と`--disable-renderer-backgrounding`（描画のプロセスを背景にしない）を付けた。どちらも[`content_switches.cc`](https://chromium.googlesource.com/chromium/src/+/main/content/public/common/content_switches.cc)にあるChromiumのフラグである。
+- 2つのフラグを付けると、ページは`visible`だった。各測定の前と後に、Chrome DevTools Protocolの`Runtime.evaluate`で3秒数えた。`requestAnimationFrame`は4回とも175回から179回（約59回毎秒）だった。フェードの測定の後、ページの`drawImage`は3秒で808回だった。数えたスクリプトは下にある。
+
+<details><summary>数えたスクリプト（Node.js）</summary>
+
+```js
+// Usage: node cdp-check.mjs <port>
+// Prints document.visibilityState and the count of requestAnimationFrame callbacks in 3 seconds.
+// For the count of drawImage, the expression wraps CanvasRenderingContext2D.prototype.drawImage for 3 seconds instead.
+const port = process.argv[2];
+const list = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+const page = list.find((t) => t.type === "page");
+const ws = new WebSocket(page.webSocketDebuggerUrl);
+await new Promise((r) => ws.addEventListener("open", r));
+const expr = `new Promise((r) => { let n = 0; const t = performance.now();
+  const f = () => { n++; if (performance.now() - t < 3000) requestAnimationFrame(f); else r(JSON.stringify({visibility: document.visibilityState, rafIn3s: n})); };
+  requestAnimationFrame(f); setTimeout(() => r(JSON.stringify({visibility: document.visibilityState, rafIn3s: n, timeout: true})), 5000); })`;
+ws.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression: expr, awaitPromise: true, returnByValue: true } }));
+ws.addEventListener("message", (ev) => {
+  const m = JSON.parse(ev.data);
+  if (m.id === 1) { console.log(m.result.result.value); ws.close(); process.exit(0); }
+});
+```
+
+</details>
+
+数字の読み方:
+
+- CPUとメモリの意味は、時計の節の「数字の読み方」と同じである。100%がCPUの1コアにあたる。
+- 測定は、どちらの状態でも起動の約30秒後に始めた。
+- 測定の間、開発機ではほかのプロセスも動いていた。ロードアベレージ（1分）は、何もしないの前に2.89、後に3.17、フェードの前に3.03、後に2.77だった。
+- ウィンドウの大きさは1600×2560を求めた（Chromeは`--window-size`、Godotは`--resolution`）。開発機のディスプレイは1920×1080で、上のとおりセッションは画面につながっていない。実際のウィンドウの大きさは確かめていない。Godotの`--resolution`と`--print-fps`は、[Command line tutorial](https://docs.godotengine.org/en/stable/tutorials/editor/command_line_tutorial.html)と`godot --help`にある。
+- Bは、照明が動かないときもCPUを約59%使った。`--print-fps`の値は、何もしないで2159から2250、フェードで1985から2073フレーム毎秒だった。画面の更新に合わせる上限が効いておらず、Bはできるだけ速く描き続けた。画面につながったホームサーバでは、値が違うことがある。
+- 場面のプロジェクトは`application/run/low_processor_mode`を設定していない。時計のプロジェクト（`godot/project.godot`）は`true`にしている。[ProjectSettings](https://docs.godotengine.org/en/4.7/classes/class_projectsettings.html#class-projectsettings-property-application-run-low-processor-mode)によると、`true`のとき、エンジンは要るときだけ画面を描き直す。
+
 ## ホームサーバで確かめること
 
-次の観点は、開発機では確かめられない。最初のデプロイ（[#30](https://github.com/cloveclovedev/airship/issues/30)）のあと、Maintainerがホームサーバで確かめ、AとBの結果のセルに書く。結果のセルは、今は空である。前の4行は[技術要素](../../requirements/technology.md)の「比べる観点」、あとの5行は各要件の`demo`の検証である。
+次の観点は、開発機では確かめられない。最初のデプロイ（[#30](https://github.com/cloveclovedev/airship/issues/30)）のあと、Maintainerがホームサーバで確かめ、AとBの結果のセルに書く。結果のセルは、今は空である。最初の4行は[技術要素](../../requirements/technology.md)の「比べる観点」、次の5行は各要件の`demo`の検証である。最後の4行は、表現の試作の場面の[CPUとメモリ](#cpuとメモリ)を、ホームサーバで同じように測る行である。
 
 | 確かめること | すること | A: kioskブラウザ | B: Godotのネイティブアプリ |
 |---|---|---|---|
@@ -265,6 +378,10 @@ open(out, 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', ihdr) + chunk(b'acTL
 | `AIR-DISPLAY-003`（止まったと分かる）の`demo` | 2つのやり方で確かめる。1. バックエンドを止めると帯が出て、起動し直すと消えるか。2. `docker pause`でバックエンドを止めると5秒ほどで帯が出て、`docker unpause`で消えるか。Bは、途絶ごとにログが2行かも見る。起動のたびにも2行（`unreachable (closed)`と`reachable`）が出るので、途絶と数えない |  |  |
 | `AIR-DISPLAY-004`（止まったら知らせる）の`demo` | 画面を止め、Discordに知らせが届くかを見る。ping keyは、このページに書かない |  |  |
 | `AIR-DISPLAY-005`（動かしていないポインタを隠す）の`demo` | 2つのやり方で確かめる。1. モバイルディスプレイに出し、数秒でポインタが消えるかを見る。トラックボールかマウスを動かすと、すぐにポインタが出るかを見る。2. トラックボールもマウスもつながっていないまま画面を起動し、ポインタが出ないかを見る |  |  |
+| 場面のCPU、何もしない | 2つの照明は消えたままで、入力はない。2つの候補を同時に、それぞれ1600×2560で動かし、`scripts/measure-idle.sh <パターン> 300`で測る。パターンは、AはChromeの`--user-data-dir`のディレクトリ、Bは`godot --path screen-trial/godot`である。コマンドの全体（Aのサーバ、Bの`--import`を含む）は、[CPUとメモリ](#cpuとメモリ)のコマンドの「何もしない」と同じである。CPU（%）の平均と最大を書く |  |  |
+| 場面のメモリ、何もしない | 上と同じ実行で、メモリ（MiB）の平均と最大を書く |  |  |
+| 場面のCPU、フェード | Aは`?toggle-every=1000`、Bは`-- --toggle-every=1000`で、2つの照明を1000ミリ秒ごとに点けたり消したりする。Bのアプリは`--`のあとの引数だけを読む。2つの候補を同時に、それぞれ1600×2560で動かし、`scripts/measure-idle.sh <パターン> 300`で測る。コマンドの全体は、[CPUとメモリ](#cpuとメモリ)のコマンドの「フェード」と同じである。CPU（%）の平均と最大を書く |  |  |
+| 場面のメモリ、フェード | 上と同じ実行で、メモリ（MiB）の平均と最大を書く |  |  |
 
 ## 未決事項
 
