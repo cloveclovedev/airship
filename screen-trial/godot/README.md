@@ -98,6 +98,8 @@ The focus distance is that distance from the camera to `focus` of the camera of 
 The scene is sharp from `DOF_SHARP_CM` in front of the focus to `DOF_SHARP_CM` behind the focus.
 So the two light items, about 25 cm from the focus along the view, stay sharp.
 The bed in front and the entrance door behind are blurred.
+The floors of the toilet and the powder room are also at full blur. Their centers are about 130 cm to 200 cm behind the focus, and the full blur starts 100 cm behind it.
+So only the lamps and the tops of the walls near them stay sharp. The light and the dark of the two rooms show on blurred floors.
 
 The constants are in `room.gd`. They are not configuration:
 
