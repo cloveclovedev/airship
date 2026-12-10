@@ -201,8 +201,9 @@ func Load(r io.Reader) (Scene, error) {
 // unique, a wall kind, an item shape, a light kind, or a light color is
 // unknown, a light brightness is not positive, or a light names no room. It
 // also fails on a light item of the kind "bar", on a fixed light with no
-// usual state, on a bar with a size that is not positive, and on a round
-// fixed light with no radius or with a box size.
+// usual state, on a fixed light with a height that is not above 0 and at most
+// the wall height, on a bar with a size that is not positive or with a
+// radius, and on a round fixed light with no radius or with a box size.
 func check(s Scene) error {
 	if s.Units != "cm" {
 		return fmt.Errorf("the scene has the units %q, want \"cm\"", s.Units)
@@ -304,9 +305,12 @@ func check(s Scene) error {
 		if f.On == nil {
 			return fmt.Errorf("the fixed light %q has no \"on\"", f.Name)
 		}
+		if f.Z <= 0 || f.Z > s.WallHeight {
+			return fmt.Errorf("the fixed light %q has the height %v, want above 0 and at most %v", f.Name, f.Z, s.WallHeight)
+		}
 		if f.Kind == "bar" {
-			if f.W <= 0 || f.D <= 0 {
-				return fmt.Errorf("the bar %q has a width or a depth that is not positive", f.Name)
+			if f.W <= 0 || f.D <= 0 || f.R != 0 {
+				return fmt.Errorf("the bar %q needs a positive \"w\" and \"d\" and no \"r\"", f.Name)
 			}
 		} else if f.R <= 0 || f.W != 0 || f.D != 0 {
 			return fmt.Errorf("the round fixed light %q needs a positive \"r\" and no \"w\" or \"d\"", f.Name)

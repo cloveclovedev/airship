@@ -505,8 +505,8 @@ const validScene = `{
   "furniture": [{"name": "desk", "shape": "box", "h": 70}],
   "dog": {"name": "dog", "shape": "box", "h": 28},
   "lights": [{"name": "light", "room": "hall", "kind": "ceiling", "color": "warm_white", "brightness": 1}],
-  "fixed_lights": [{"name": "lamp", "room": "hall", "kind": "bar", "color": "white", "brightness": 0.5, "on": true, "w": 50, "d": 5},
-    {"name": "spot", "room": "hall", "kind": "sink", "color": "white", "brightness": 0.5, "on": false, "r": 6}]
+  "fixed_lights": [{"name": "lamp", "room": "hall", "kind": "bar", "color": "white", "brightness": 0.5, "on": true, "w": 50, "d": 5, "z": 120},
+    {"name": "spot", "room": "hall", "kind": "sink", "color": "white", "brightness": 0.5, "on": false, "r": 6, "z": 190}]
 }`
 
 func TestLoadAcceptsAValidScene(t *testing.T) {
@@ -539,6 +539,10 @@ func TestLoadRejectsABadScene(t *testing.T) {
 		"fixed light with no on":    {`"on": true, `, ``},
 		"bar with no width":         {`"w": 50, `, ``},
 		"bar with zero depth":       {`"d": 5`, `"d": 0`},
+		"bar with an r":             {`"d": 5,`, `"d": 5, "r": 6,`},
+		"fixed light with no z":     {`, "z": 120`, ``},
+		"fixed light below floor":   {`"z": 190`, `"z": -10`},
+		"fixed light above ceiling": {`"z": 120`, `"z": 300`},
 		"round light with no r":     {`"r": 6`, `"r": 0`},
 		"round light with a box":    {`"on": false, "r": 6`, `"on": false, "r": 6, "w": 10, "d": 10`},
 		"duplicate name":            {`"name": "desk"`, `"name": "dog"`},
