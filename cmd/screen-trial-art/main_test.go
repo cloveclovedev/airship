@@ -2,9 +2,11 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"image"
 	"image/color"
 	"image/png"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -97,6 +99,26 @@ func TestRunWritesTheCommittedFiles(t *testing.T) {
 		if !bytes.Equal(got, want) {
 			t.Errorf("%s.png differs from the committed file: run go run ./cmd/screen-trial-art", name)
 		}
+	}
+}
+
+func TestRunRemovesStaleTextures(t *testing.T) {
+	out := t.TempDir()
+	stale := filepath.Join(out, "floor_old.png")
+	other := filepath.Join(out, "notes.txt")
+	for _, p := range []string{stale, other} {
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if code := run([]string{"-scene", scenePath, "-out", out}); code != 0 {
+		t.Fatalf("run = %d, want 0", code)
+	}
+	if _, err := os.Stat(stale); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("stat %s: %v, want that the file is removed", stale, err)
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Errorf("stat %s: %v, want that the file stays", other, err)
 	}
 }
 

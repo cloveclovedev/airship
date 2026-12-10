@@ -42,7 +42,8 @@ func run(args []string) int {
 }
 
 // write reads the scene that the flags in args name, and writes the PNG file
-// of each texture name of the scene into the output directory.
+// of each texture name of the scene into the output directory. It removes
+// the other PNG files of the output directory.
 func write(args []string) error {
 	fs := flag.NewFlagSet("screen-trial-art", flag.ContinueOnError)
 	scenePath := fs.String("scene", "screen-trial/art/scene.json", "path of the scene file")
@@ -69,13 +70,38 @@ func write(args []string) error {
 	if err := os.MkdirAll(*outDir, 0o755); err != nil {
 		return err
 	}
-	for _, name := range textureNames(scene) {
+	names := textureNames(scene)
+	if err := removeStale(*outDir, names); err != nil {
+		return err
+	}
+	for _, name := range names {
 		data, err := encode(name)
 		if err != nil {
 			return err
 		}
 		if err := os.WriteFile(filepath.Join(*outDir, name+".png"), data, 0o644); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// removeStale removes each PNG file in dir that names no texture of names,
+// so that a removed or renamed texture leaves no file behind.
+func removeStale(dir string, names []string) error {
+	keep := map[string]bool{}
+	for _, name := range names {
+		keep[name+".png"] = true
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if e.Type().IsRegular() && filepath.Ext(e.Name()) == ".png" && !keep[e.Name()] {
+			if err := os.Remove(filepath.Join(dir, e.Name())); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

@@ -81,6 +81,7 @@ The art is original. The command `go run ./cmd/screen-trial-art` draws every pix
 No file comes from a game, an asset store, or another source.
 The command writes the same bytes on every run, and `go test ./cmd/screen-trial-art/` compares its output with the committed files.
 After a change to the drawing or to the texture names, run the command again and commit the files.
+The command removes each PNG file in `textures/` that names no texture of `scene.json`.
 
 Each texture is 64 pixels wide. A screen lays it on a shape as follows:
 
