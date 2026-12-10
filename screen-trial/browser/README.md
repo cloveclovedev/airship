@@ -41,8 +41,11 @@ Both lights start off. The state of a light lives in the page only: a reload tur
 
 - Click an item to turn its light on or off. The mouse pointer changes to a hand over an item.
 - The brightness moves between off and on over `fade_ms` of `scene.json`. A click during a fade turns the fade around from the current brightness.
-- While a light is off, its room is dark, darker than the rooms that have no light item.
-- While a light is on, the item glows, and its room is lit: the floor, the faces of the walls that face the room, the doors, and the furniture. A face is brighter when it is nearer to the item.
+- One dark layer covers the whole scene: every room, the balcony, and the background. The light items are the only source of brightness.
+- A room with no light that is on is dark, but not black: the furniture stays visible.
+- While a light is on, the item glows, and the light lightens the dark layer on its room: the floor, the faces of the walls that face the room, the doors, and the furniture. A face is brighter when it is nearer to the item.
+- The strength of the light follows the fade, the distance to the item, and `brightness` of `scene.json`. The tint follows `color`: `warm_white` is yellow, and `white` is a little blue.
+- The light of an item reaches only its own room, `room` of `scene.json`, because Canvas 2D cannot stop light at a wall.
 
 Two options in the URL help with screenshots, videos, and measurements:
 
@@ -97,15 +100,15 @@ Each frame copies the scene and paints the layers of the lights over it. The pag
 | `main.js` | Reads `scene.json` and the textures, paints the scene, and handles the clicks, the options, and the frames. |
 | `draw.js` | Paints the floors first, then each thing in the draw order, each blurred by its distance. Builds the layers of each light, and paints the light and the items. |
 | `scene.js` | The projection, the matrix of each plane, and the draw order, with no canvas. |
-| `light.js` | The fade, the hit test of a click, the options in the URL, and the parts of the scene in each room, with no canvas. |
+| `light.js` | The fade, the hit test of a click, the options in the URL, the parts of the scene in each room, the strength and the tint of a light, and the alpha of its layers at a fade level, with no canvas. |
 | `blur.js` | The distance to the focus plane, the blur radius, and its constants, with no canvas. |
 
 - The projection is the formula of [`../art/README.md`](../art/README.md).
 - An orthogonal projection maps each plane by an affine matrix. `faceMatrix` returns that matrix for `setTransform`, so each texture lies exactly on its plane.
 - The draw order puts each thing after every thing behind it that it overlaps on the screen. The camera looks from the larger x and the larger y. So a thing is behind another when its whole footprint has a smaller x or a smaller y. A door or a window comes after its wall.
 - The mask of a room paints the scene again in the draw order: white for the parts of the room, black for the rest. So a thing in front of the room hides the room in the mask too.
-- The layers of a light are "dark", the night color on the mask, and "lit", the scene on the mask, multiplied by the warm light. Each face of the room gets a radial gradient on its own plane, from its distance to the item. Each layer covers only the box around its room, about 1 MB (megabyte) each.
-- A frame paints "dark" with less alpha as the brightness rises, then adds "lit" with the composite operation `lighter` and the brightness as alpha.
+- The layers of a light are "dim", the scene on the mask under the night color with less alpha, and "lit", the scene on the mask, multiplied by the tinted light. Each face of the room gets a radial gradient on its own plane, from its distance to the item. Each layer covers only the box around its room, about 1 MB (megabyte) each.
+- A frame fills the whole scene with the night color as the dark layer. For each light that is on, it paints "dim" with the alpha of `layerAlpha` for the brightness, so the dark layer on the room moves toward the alpha of "dim". Then it adds "lit" with the composite operation `lighter` and the same alpha.
 - The hit test maps the pixel back to the plane of the ceiling. A click hits an item when the point is within the radius `r` of the item.
 
 ## Test

@@ -13,7 +13,10 @@ import {
   createLights,
   falloff,
   lightAt,
+  layerAlpha,
   lightState,
+  lightStrength,
+  lightTint,
   parseOptions,
   pieceInRoom,
   planeFoot,
@@ -239,4 +242,49 @@ test("planeFoot gives the foot and the distance of an item over a plane", () => 
   // The far wall of the powder room, from its top down.
   const p = planeFoot(l, { x: 150, y: 192.8, z: 60 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: -1 });
   assert.ok(Math.abs(p.x - 33.8) < 1e-9 && Math.abs(p.y + 180) < 1e-9 && Math.abs(p.h - 39.7) < 1e-9, JSON.stringify(p));
+});
+
+test("the strength of a light is 0 at the fade level 0 and grows with the level and the brightness", () => {
+  for (const d of [0, 120, 300]) {
+    assert.equal(lightStrength(0, 1, d), 0);
+    assert.equal(lightStrength(0, 0.5, d), 0);
+    let last = 0;
+    for (let level = 0.1; level <= 1; level += 0.1) {
+      const k = lightStrength(level, 1, d);
+      assert.ok(k > last, `${k} at the level ${level} and ${d} cm, after ${last}`);
+      last = k;
+    }
+    assert.ok(lightStrength(1, 0.5, d) < lightStrength(1, 1, d), `${d} cm`);
+    assert.ok(lightStrength(0.5, 0.3, d) < lightStrength(0.5, 0.6, d), `${d} cm`);
+  }
+  assert.ok(lightStrength(1, 1, 300) < lightStrength(1, 1, 40));
+});
+
+test("warm_white and white give two different tints", () => {
+  const warm = lightTint("warm_white");
+  const white = lightTint("white");
+  assert.notDeepEqual(warm, white);
+  // Warm white is more red than blue, and white is more blue than warm white.
+  assert.ok(warm[0] > warm[2]);
+  assert.ok(white[2] > warm[2]);
+  for (const v of [...warm, ...white]) {
+    assert.ok(v >= 0 && v <= 255, String(v));
+  }
+  assert.throws(() => lightTint("blue"));
+});
+
+test("the alpha of the light layers is 0 at the fade level 0, 1 at the level 1, and keeps the strength of the level", () => {
+  assert.equal(layerAlpha(0), 0);
+  assert.equal(layerAlpha(1), 1);
+  let last = 0;
+  for (let level = 0.1; level < 1; level += 0.1) {
+    const a = layerAlpha(level);
+    assert.ok(a > last && a < 1, `${a} at the level ${level}`);
+    last = a;
+    for (const [b, d] of [[1, 0], [0.5, 200], [0.3, 600]]) {
+      const want = lightStrength(level, b, d);
+      const got = a * lightStrength(1, b, d);
+      assert.ok(Math.abs(got - want) < 1e-12, `${got} for ${want} at ${level}, ${b}, ${d} cm`);
+    }
+  }
 });

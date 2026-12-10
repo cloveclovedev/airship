@@ -228,3 +228,37 @@ export function planeFoot(l, origin, du, dv) {
   const n = { x: du.y * dv.z - du.z * dv.y, y: du.z * dv.x - du.x * dv.z, z: du.x * dv.y - du.y * dv.x };
   return { x: dot(v, du), y: dot(v, dv), h: Math.abs(dot(v, n)) };
 }
+
+// tints holds the color of the light of each `color` of scene.json, as
+// [red, green, blue] from 0 to 255: warm white is yellow, and white is a
+// little blue.
+const tints = {
+  warm_white: [255, 214, 158],
+  white: [232, 240, 255],
+};
+
+// lightTint returns the color [red, green, blue] of the light of the color
+// name color of scene.json.
+export function lightTint(color) {
+  const t = tints[color];
+  if (t === undefined) {
+    throw new Error(`unknown light color ${color}`);
+  }
+  return [...t];
+}
+
+// lightStrength returns the strength of the light of an item at the fade
+// level from 0 (off) to 1 (on), with its brightness of scene.json, on a
+// surface at the distance d in cm from the item. It is 0 at the level 0, and
+// grows in proportion to the level and to the brightness.
+export function lightStrength(level, brightness, d) {
+  return Math.max(0, level) * brightness * falloff(d);
+}
+
+// layerAlpha returns the alpha with which a frame paints the light layers of
+// an item at the fade level from 0 (off) to 1 (on). The layers hold the
+// light at full fade, so the alpha is the share of lightStrength at the
+// level in lightStrength at full fade, at any brightness and distance.
+export function layerAlpha(level) {
+  return lightStrength(level, 1, 0) / lightStrength(1, 1, 0);
+}
