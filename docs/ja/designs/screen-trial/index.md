@@ -289,48 +289,79 @@ wc -l $(git ls-files -- screen-trial/art internal/screentrial cmd/screen-trial-a
 2つの候補を同時に動かし、2つの状態で300秒ずつ測った。`scripts/measure-idle.sh`が10秒ごとに30回測った。時計の測定（[何もしていないときのCPUとメモリ](#何もしていないときのcpuとメモリ)）は600秒で60回なので、回数が違う。
 
 - 何もしない: 2つの照明は消えたままで、入力はない。
-- フェード: 2つの照明が、1000ミリ秒ごとに一緒に点いたり消えたりする（Aは`?toggle-every=1000`、Bは`--toggle-every=1000`）。フェードは600ミリ秒なので、時間の6割はフェードしている。
+- フェード: 2つの照明が、1000ミリ秒ごとに一緒に点いたり消えたりする（Aは`?toggle-every=1000`、Bは`--`のあとの`--toggle-every=1000`）。フェードは600ミリ秒なので、時間の6割はフェードしている。
 
 | 値（300秒、30回） | A: 何もしない | A: フェード | B: 何もしない | B: フェード |
 |---|---|---|---|---|
-| CPU（%）の平均 | 0.66 | 1.13 | 58.95 | 61.30 |
-| CPU（%）の最大 | 8.50 | 11.00 | 60.70 | 65.90 |
-| メモリ（MiB）の平均 | 664.2 | 669.8 | 242.9 | 244.8 |
-| メモリ（MiB）の最大 | 859.8 | 916.0 | 243.6 | 246.7 |
+| CPU（%）の平均 | 0.43 | 2.54 | 59.07 | 60.36 |
+| CPU（%）の最大 | 4.50 | 6.20 | 60.50 | 63.00 |
+| メモリ（MiB）の平均 | 744.0 | 759.5 | 240.5 | 241.6 |
+| メモリ（MiB）の最大 | 839.0 | 853.9 | 240.5 | 241.9 |
 
 | 項目 | 値 |
 |---|---|
-| 日付 | 2026-12-10。何もしないは14:16:44Z（UTC）から300秒、フェードは14:22:32Z（UTC）から300秒 |
+| 日付 | 2026-12-10。何もしないは14:37:44Z（UTC）から300秒、フェードは14:43:35Z（UTC）から300秒 |
 | コミット | `5bfe47e` |
 | 機械 | 開発機（Mac18,5、Apple M6、12コア、メモリ32 GB）。ホームサーバではない |
 | OS | macOS 27.0.1（26A434） |
-| 版 | Google Chrome 158.0.8127.108、Godot 4.7.2（`4.7.2.stable.official.ed1daf0bf`）、Go 1.27.4 |
+| 版 | Google Chrome 158.0.8127.108、Godot 4.7.2（`4.7.2.stable.official.ed1daf0bf`）、Go 1.27.4、Node.js 26.14.0 |
 
 使ったコマンドは次のとおりである。どれもリポジトリのルートで動かした。
 
 ```sh
 CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+FLAGS="--window-size=1600,2560 --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --no-first-run --no-default-browser-check"
 go run ./cmd/screen-trial -addr 127.0.0.1:18096
 godot --headless --path screen-trial/godot --import
 # 何もしない
-"$CHROME" --app=http://127.0.0.1:18096/browser/ --window-size=1600,2560 --user-data-dir=/tmp/airship-123/chrome-idle --no-first-run --no-default-browser-check
-godot --path screen-trial/godot --resolution 1600x2560
-scripts/measure-idle.sh /tmp/airship-123/chrome-idle 300
+"$CHROME" --app=http://127.0.0.1:18096/browser/ --user-data-dir=/tmp/airship-123/chrome-idle2 --remote-debugging-port=19225 $FLAGS
+godot --path screen-trial/godot --resolution 1600x2560 --print-fps
+scripts/measure-idle.sh /tmp/airship-123/chrome-idle2 300
 scripts/measure-idle.sh "godot --path screen-trial/godot" 300
 # フェード: 上の2つの画面を閉じてから動かす
-"$CHROME" "--app=http://127.0.0.1:18096/browser/?toggle-every=1000" --window-size=1600,2560 --user-data-dir=/tmp/airship-123/chrome-fade --no-first-run --no-default-browser-check
-godot --path screen-trial/godot --resolution 1600x2560 -- --toggle-every=1000
-scripts/measure-idle.sh /tmp/airship-123/chrome-fade 300
+"$CHROME" "--app=http://127.0.0.1:18096/browser/?toggle-every=1000" --user-data-dir=/tmp/airship-123/chrome-fade2 --remote-debugging-port=19226 $FLAGS
+godot --path screen-trial/godot --resolution 1600x2560 --print-fps -- --toggle-every=1000
+scripts/measure-idle.sh /tmp/airship-123/chrome-fade2 300
 scripts/measure-idle.sh "godot --path screen-trial/godot" 300
 ```
+
+Aが描いていたことの確かめ方:
+
+- 測った開発機のログインは、画面につながったセッションではなく、画面はロックされていた（`ioreg -n Root -d1`の`kCGSSessionOnConsoleKey`が`No`、`CGSSessionScreenIsLocked`が`Yes`）。
+- このセッションでは、2つのフラグのないChromeはページを隠す。フェードのページで`document.visibilityState`は`hidden`で、3秒の`drawImage`は0回だった。`main.js`は`requestAnimationFrame`でだけ描くので、Aは描かない。そのため、`--disable-backgrounding-occluded-windows`（隠れたウィンドウを背景にしない）と`--disable-renderer-backgrounding`（描画のプロセスを背景にしない）を付けた。どちらも[`content_switches.cc`](https://chromium.googlesource.com/chromium/src/+/main/content/public/common/content_switches.cc)にあるChromiumのフラグである。
+- 2つのフラグを付けると、ページは`visible`だった。各測定の前と後に、Chrome DevTools Protocolの`Runtime.evaluate`で3秒数えた。`requestAnimationFrame`は4回とも175回から179回（約59回毎秒）だった。フェードの測定の後、ページの`drawImage`は3秒で808回だった。数えたスクリプトは下にある。
+
+<details><summary>数えたスクリプト（Node.js）</summary>
+
+```js
+// Usage: node cdp-check.mjs <port>
+// Prints document.visibilityState and the count of requestAnimationFrame callbacks in 3 seconds.
+// For the count of drawImage, the expression wraps CanvasRenderingContext2D.prototype.drawImage for 3 seconds instead.
+const port = process.argv[2];
+const list = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+const page = list.find((t) => t.type === "page");
+const ws = new WebSocket(page.webSocketDebuggerUrl);
+await new Promise((r) => ws.addEventListener("open", r));
+const expr = `new Promise((r) => { let n = 0; const t = performance.now();
+  const f = () => { n++; if (performance.now() - t < 3000) requestAnimationFrame(f); else r(JSON.stringify({visibility: document.visibilityState, rafIn3s: n})); };
+  requestAnimationFrame(f); setTimeout(() => r(JSON.stringify({visibility: document.visibilityState, rafIn3s: n, timeout: true})), 5000); })`;
+ws.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression: expr, awaitPromise: true, returnByValue: true } }));
+ws.addEventListener("message", (ev) => {
+  const m = JSON.parse(ev.data);
+  if (m.id === 1) { console.log(m.result.result.value); ws.close(); process.exit(0); }
+});
+```
+
+</details>
 
 数字の読み方:
 
 - CPUとメモリの意味は、時計の節の「数字の読み方」と同じである。100%がCPUの1コアにあたる。
 - 測定は、どちらの状態でも起動の約30秒後に始めた。
-- 測定の間、開発機ではほかのプロセスも動いていた。ロードアベレージ（1分）は、何もしないの前に2.58、後に2.81、フェードの前に3.30、後に3.26だった。
-- 開発機のディスプレイは1920×1080である。ウィンドウの大きさは1600×2560を求めた（Chromeは`--window-size`、Godotは`--resolution`）。macOSはウィンドウを画面に収まる大きさにすることがあり、実際の大きさは確かめていない。Godotの`--resolution`は、[Command line tutorial](https://docs.godotengine.org/en/stable/tutorials/editor/command_line_tutorial.html)と`godot --help`に「Request window resolution.」とある。
-- Bは、照明が動かないときもCPUを約59%使った。場面のプロジェクトは`application/run/low_processor_mode`を設定していない。時計のプロジェクト（`godot/project.godot`）は`true`にしている。[ProjectSettings](https://docs.godotengine.org/en/4.7/classes/class_projectsettings.html#class-projectsettings-property-application-run-low-processor-mode)によると、`true`のとき、エンジンは要るときだけ画面を描き直す。
+- 測定の間、開発機ではほかのプロセスも動いていた。ロードアベレージ（1分）は、何もしないの前に2.89、後に3.17、フェードの前に3.03、後に2.77だった。
+- ウィンドウの大きさは1600×2560を求めた（Chromeは`--window-size`、Godotは`--resolution`）。開発機のディスプレイは1920×1080で、上のとおりセッションは画面につながっていない。実際のウィンドウの大きさは確かめていない。Godotの`--resolution`と`--print-fps`は、[Command line tutorial](https://docs.godotengine.org/en/stable/tutorials/editor/command_line_tutorial.html)と`godot --help`にある。
+- Bは、照明が動かないときもCPUを約59%使った。`--print-fps`の値は、何もしないで2159から2250、フェードで1985から2073フレーム毎秒だった。画面の更新に合わせる上限が効いておらず、Bはできるだけ速く描き続けた。画面につながったホームサーバでは、値が違うことがある。
+- 場面のプロジェクトは`application/run/low_processor_mode`を設定していない。時計のプロジェクト（`godot/project.godot`）は`true`にしている。[ProjectSettings](https://docs.godotengine.org/en/4.7/classes/class_projectsettings.html#class-projectsettings-property-application-run-low-processor-mode)によると、`true`のとき、エンジンは要るときだけ画面を描き直す。
 
 ## ホームサーバで確かめること
 
@@ -347,9 +378,9 @@ scripts/measure-idle.sh "godot --path screen-trial/godot" 300
 | `AIR-DISPLAY-003`（止まったと分かる）の`demo` | 2つのやり方で確かめる。1. バックエンドを止めると帯が出て、起動し直すと消えるか。2. `docker pause`でバックエンドを止めると5秒ほどで帯が出て、`docker unpause`で消えるか。Bは、途絶ごとにログが2行かも見る。起動のたびにも2行（`unreachable (closed)`と`reachable`）が出るので、途絶と数えない |  |  |
 | `AIR-DISPLAY-004`（止まったら知らせる）の`demo` | 画面を止め、Discordに知らせが届くかを見る。ping keyは、このページに書かない |  |  |
 | `AIR-DISPLAY-005`（動かしていないポインタを隠す）の`demo` | 2つのやり方で確かめる。1. モバイルディスプレイに出し、数秒でポインタが消えるかを見る。トラックボールかマウスを動かすと、すぐにポインタが出るかを見る。2. トラックボールもマウスもつながっていないまま画面を起動し、ポインタが出ないかを見る |  |  |
-| 場面のCPU、何もしない | 2つの照明は消えたままで、入力はない。2つの候補を同時に、それぞれ1600×2560で動かし、`scripts/measure-idle.sh <パターン> 300`で測る。パターンは、AはChromeの`--user-data-dir`のディレクトリ、Bは`godot --path screen-trial/godot`である。CPU（%）の平均と最大を書く |  |  |
+| 場面のCPU、何もしない | 2つの照明は消えたままで、入力はない。2つの候補を同時に、それぞれ1600×2560で動かし、`scripts/measure-idle.sh <パターン> 300`で測る。パターンは、AはChromeの`--user-data-dir`のディレクトリ、Bは`godot --path screen-trial/godot`である。コマンドの全体（Aのサーバ、Bの`--import`を含む）は、[CPUとメモリ](#cpuとメモリ)のコマンドの「何もしない」と同じである。CPU（%）の平均と最大を書く |  |  |
 | 場面のメモリ、何もしない | 上と同じ実行で、メモリ（MiB）の平均と最大を書く |  |  |
-| 場面のCPU、フェード | Aは`?toggle-every=1000`、Bは`--toggle-every=1000`で、2つの照明を1000ミリ秒ごとに点けたり消したりする。2つの候補を同時に、それぞれ1600×2560で動かし、`scripts/measure-idle.sh <パターン> 300`で測る。CPU（%）の平均と最大を書く |  |  |
+| 場面のCPU、フェード | Aは`?toggle-every=1000`、Bは`-- --toggle-every=1000`で、2つの照明を1000ミリ秒ごとに点けたり消したりする。Bのアプリは`--`のあとの引数だけを読む。2つの候補を同時に、それぞれ1600×2560で動かし、`scripts/measure-idle.sh <パターン> 300`で測る。コマンドの全体は、[CPUとメモリ](#cpuとメモリ)のコマンドの「フェード」と同じである。CPU（%）の平均と最大を書く |  |  |
 | 場面のメモリ、フェード | 上と同じ実行で、メモリ（MiB）の平均と最大を書く |  |  |
 
 ## 未決事項
