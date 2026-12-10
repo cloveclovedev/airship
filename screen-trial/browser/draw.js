@@ -6,7 +6,7 @@
 // gets the blur of its distance to the focus plane.
 
 import { blurLevels, blurRadius, focusDistance, maxBlur } from "./blur.js";
-import { lightStrength, lightTint, pieceInRoom, planeFoot, wallSpans } from "./light.js";
+import { layerAlpha, lightStrength, lightTint, pieceInRoom, planeFoot, wallSpans } from "./light.js";
 import { drawOrder, faceMatrix, openingTop, project, screenBox, spriteRect } from "./scene.js";
 
 // tileCM is the length in cm of one 64-pixel tile of a surface texture.
@@ -844,9 +844,8 @@ function drawLamp(ctx, c, l, img, level) {
 // drawLights paints the light over a scene that drawScene painted on ctx.
 // layers comes from buildLightLayers, and levels holds the brightness of
 // each light of scene in order, from 0 (off) to 1 (on). The whole scene is
-// dark; a light that is on lights its room and glows. The light is
-// lightStrength at full fade, with the level as alpha, so it grows in
-// proportion to the level.
+// dark; a light that is on lights its room and glows. The layers hold the
+// light at full fade, painted with the alpha of layerAlpha for the level.
 export function drawLights(ctx, scene, layers, levels, images) {
   const c = scene.camera;
   const { width, height } = scene.screen;
@@ -860,7 +859,7 @@ export function drawLights(ctx, scene, layers, levels, images) {
     if (levels[i] > 0) {
       ctx.save();
       // From the dark layer at darkOff toward darkOn, by the level.
-      ctx.globalAlpha = levels[i];
+      ctx.globalAlpha = layerAlpha(levels[i]);
       ctx.drawImage(layers[i].dim, layers[i].box.x, layers[i].box.y);
       ctx.globalCompositeOperation = "lighter";
       ctx.drawImage(layers[i].lit, layers[i].box.x, layers[i].box.y);

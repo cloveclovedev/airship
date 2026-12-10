@@ -13,6 +13,7 @@ import {
   createLights,
   falloff,
   lightAt,
+  layerAlpha,
   lightState,
   lightStrength,
   lightTint,
@@ -270,4 +271,20 @@ test("warm_white and white give two different tints", () => {
     assert.ok(v >= 0 && v <= 255, String(v));
   }
   assert.throws(() => lightTint("blue"));
+});
+
+test("the alpha of the light layers is 0 at the fade level 0, 1 at the level 1, and keeps the strength of the level", () => {
+  assert.equal(layerAlpha(0), 0);
+  assert.equal(layerAlpha(1), 1);
+  let last = 0;
+  for (let level = 0.1; level < 1; level += 0.1) {
+    const a = layerAlpha(level);
+    assert.ok(a > last && a < 1, `${a} at the level ${level}`);
+    last = a;
+    for (const [b, d] of [[1, 0], [0.5, 200], [0.3, 600]]) {
+      const want = lightStrength(level, b, d);
+      const got = a * lightStrength(1, b, d);
+      assert.ok(Math.abs(got - want) < 1e-12, `${got} for ${want} at ${level}, ${b}, ${d} cm`);
+    }
+  }
 });

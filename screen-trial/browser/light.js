@@ -254,3 +254,11 @@ export function lightTint(color) {
 export function lightStrength(level, brightness, d) {
   return Math.max(0, level) * brightness * falloff(d);
 }
+
+// layerAlpha returns the alpha with which a frame paints the light layers of
+// an item at the fade level from 0 (off) to 1 (on). The layers hold the
+// light at full fade, so the alpha is the share of lightStrength at the
+// level in lightStrength at full fade, at any brightness and distance.
+export function layerAlpha(level) {
+  return lightStrength(level, 1, 0) / lightStrength(1, 1, 0);
+}

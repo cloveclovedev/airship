@@ -100,7 +100,7 @@ Each frame copies the scene and paints the layers of the lights over it. The pag
 | `main.js` | Reads `scene.json` and the textures, paints the scene, and handles the clicks, the options, and the frames. |
 | `draw.js` | Paints the floors first, then each thing in the draw order, each blurred by its distance. Builds the layers of each light, and paints the light and the items. |
 | `scene.js` | The projection, the matrix of each plane, and the draw order, with no canvas. |
-| `light.js` | The fade, the hit test of a click, the options in the URL, the parts of the scene in each room, and the strength and the tint of a light, with no canvas. |
+| `light.js` | The fade, the hit test of a click, the options in the URL, the parts of the scene in each room, the strength and the tint of a light, and the alpha of its layers at a fade level, with no canvas. |
 | `blur.js` | The distance to the focus plane, the blur radius, and its constants, with no canvas. |
 
 - The projection is the formula of [`../art/README.md`](../art/README.md).
@@ -108,7 +108,7 @@ Each frame copies the scene and paints the layers of the lights over it. The pag
 - The draw order puts each thing after every thing behind it that it overlaps on the screen. The camera looks from the larger x and the larger y. So a thing is behind another when its whole footprint has a smaller x or a smaller y. A door or a window comes after its wall.
 - The mask of a room paints the scene again in the draw order: white for the parts of the room, black for the rest. So a thing in front of the room hides the room in the mask too.
 - The layers of a light are "dim", the scene on the mask under the night color with less alpha, and "lit", the scene on the mask, multiplied by the tinted light. Each face of the room gets a radial gradient on its own plane, from its distance to the item. Each layer covers only the box around its room, about 1 MB (megabyte) each.
-- A frame fills the whole scene with the night color as the dark layer. For each light that is on, it paints "dim" with the brightness as alpha, so the dark layer on the room moves toward the alpha of "dim". Then it adds "lit" with the composite operation `lighter` and the same alpha.
+- A frame fills the whole scene with the night color as the dark layer. For each light that is on, it paints "dim" with the alpha of `layerAlpha` for the brightness, so the dark layer on the room moves toward the alpha of "dim". Then it adds "lit" with the composite operation `lighter` and the same alpha.
 - The hit test maps the pixel back to the plane of the ceiling. A click hits an item when the point is within the radius `r` of the item.
 
 ## Test
