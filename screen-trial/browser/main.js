@@ -1,10 +1,10 @@
 // The start of the room scene page of candidate A. The page reads the shared
 // scene and its textures from ../art/, then paints the scene once on a
-// canvas that stays in memory. Each frame copies that canvas and paints the
+// canvas that stays in memory, blurred by the depth of field. Each frame copies that canvas and paints the
 // light over it. The page paints a frame only after a change, and while a
 // light fades.
 
-import { buildLightLayers, drawLights, drawScene, textureNames } from "./draw.js";
+import { buildLightLayers, createBlur, drawLights, drawScene, textureNames } from "./draw.js";
 import { brightness, canvasPixel, clickLight, createLights, fading, lightAt, parseOptions, startToggling } from "./light.js";
 
 // artURL is the address of the shared art, relative to this page.
@@ -36,8 +36,9 @@ async function start() {
     return c;
   };
   const base = makeCanvas(width, height);
-  drawScene(base.getContext("2d"), scene, images);
-  const layers = buildLightLayers(scene, base, images, makeCanvas);
+  const blur = createBlur(scene, makeCanvas);
+  drawScene(base.getContext("2d"), scene, images, { blur });
+  const layers = buildLightLayers(scene, base, images, makeCanvas, blur);
 
   const canvas = document.getElementById("scene");
   canvas.width = width;

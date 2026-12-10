@@ -2,10 +2,12 @@
 // of the scene gets the affine matrix of faceMatrix, so a texture lies on
 // the plane with no distortion. drawScene paints the floors first, then each
 // thing in the order of drawOrder. drawLights paints the light of each light
-// item over the scene.
+// item over the scene. With a blur of createBlur, each part of the scene
+// gets the blur of its distance to the focus plane.
 
+import { blurLevels, blurRadius, focusDistance, maxBlur } from "./blur.js";
 import { falloff, pieceInRoom, planeFoot, wallSpans } from "./light.js";
-import { drawOrder, faceMatrix, openingTop, project, spriteRect } from "./scene.js";
+import { drawOrder, faceMatrix, openingTop, project, screenBox, spriteRect } from "./scene.js";
 
 // tileCM is the length in cm of one 64-pixel tile of a surface texture.
 const tileCM = 60;
@@ -181,6 +183,167 @@ function drawSprite(ctx, c, p, img) {
   ctx.drawImage(img, r.x, r.y, r.size, r.size);
 }
 
+// createBlur returns the blur that drawScene and buildLightLayers take: a
+// canvas of the size of the screen, on which each part is painted sharp
+// before it is copied blurred. makeCanvas(width, height) returns a new
+// canvas.
+export function createBlur(scene, makeCanvas) {
+  const scratch = makeCanvas(scene.screen.width, scene.screen.height);
+  return { scratch, ctx: scratch.getContext("2d") };
+}
+
+// blurMargin is the width in pixels around a part that its blur reaches:
+// three standard deviations of the largest radius.
+const blurMargin = Math.ceil(3 * maxBlur) + 2;
+
+// stripOverlap is the length in cm by which two strips of a plane overlap,
+// so that no seam shows between them.
+const stripOverlap = 1;
+
+// floorPart returns the part of the floor polygons polys, each a list of
+// [x, y] points, for paintPart.
+function floorPart(c, polys) {
+  const corners = polys.flat().map(([x, y]) => ({ x, y, z: 0 }));
+  return {
+    box: pointsBox(c, corners),
+    corners,
+    plane: { origin: { x: 0, y: 0, z: 0 }, du: { x: 1, y: 0, z: 0 }, dv: { x: 0, y: 1, z: 0 } },
+  };
+}
+
+// thingPart returns the part of the thing t of drawOrder for paintPart. A
+// wall, a railing, a door, or a window is a plane, blurred in strips. A
+// piece of furniture or the dog gets one radius, of the center of its box.
+function thingPart(c, t) {
+  const b = t.box;
+  const corners = [];
+  for (const x of [b.minX, b.maxX]) {
+    for (const y of [b.minY, b.maxY]) {
+      for (const z of [0, t.height]) {
+        corners.push({ x, y, z });
+      }
+    }
+  }
+  const part = { box: screenBox(c, t), corners };
+  if (t.kind === "furniture" || t.kind === "dog") {
+    part.point = { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2, z: t.height / 2 };
+  } else {
+    const l = t.item;
+    const len = Math.hypot(l.x2 - l.x1, l.y2 - l.y1);
+    part.plane = { origin: { x: l.x1, y: l.y1, z: 0 }, du: { x: (l.x2 - l.x1) / len, y: (l.y2 - l.y1) / len, z: 0 }, dv: { x: 0, y: 0, z: 1 } };
+  }
+  return part;
+}
+
+// pointsBox returns the box in pixels of the points in cm.
+function pointsBox(c, points) {
+  const px = points.map((p) => project(c, p));
+  return {
+    minX: Math.min(...px.map((p) => p.x)),
+    maxX: Math.max(...px.map((p) => p.x)),
+    minY: Math.min(...px.map((p) => p.y)),
+    maxY: Math.max(...px.map((p) => p.y)),
+  };
+}
+
+// strips returns the strips of the plane of part, each with its radius and
+// its polygons in the local axes of the plane: the parts of the plane where
+// blurRadius rounds to that radius. A part with no plane gets one radius and
+// no polygon.
+function strips(c, part) {
+  if (part.point) {
+    return [{ radius: blurRadius(focusDistance(c, part.point)), polygons: null }];
+  }
+  const { origin, du, dv } = part.plane;
+  // The distance on the plane is d0 + i gi + j gj at the point (i, j).
+  const d0 = focusDistance(c, origin);
+  const gi = focusDistance(c, { x: c.focus.x + du.x, y: c.focus.y + du.y, z: c.focus.z + du.z });
+  const gj = focusDistance(c, { x: c.focus.x + dv.x, y: c.focus.y + dv.y, z: c.focus.z + dv.z });
+  const g2 = gi * gi + gj * gj;
+  if (g2 < 1e-12) {
+    return [{ radius: blurRadius(d0), polygons: null }];
+  }
+  const ds = part.corners.map((p) => focusDistance(c, p));
+  const low = Math.min(...ds) - stripOverlap;
+  const high = Math.max(...ds) + stripOverlap;
+  // far is a length in cm beyond every part of the scene.
+  const far = 10000;
+  const g = Math.sqrt(g2);
+  const t = { x: -gj / g, y: gi / g };
+  const at = (d) => ({ x: ((d - d0) / g2) * gi, y: ((d - d0) / g2) * gj });
+  const strip = (lo, hi) => {
+    const p = at(lo);
+    const q = at(hi);
+    return [
+      [p.x + far * t.x, p.y + far * t.y],
+      [q.x + far * t.x, q.y + far * t.y],
+      [q.x - far * t.x, q.y - far * t.y],
+      [p.x - far * t.x, p.y - far * t.y],
+    ];
+  };
+  const list = [];
+  for (const level of blurLevels()) {
+    const polygons = [];
+    // The level covers the distances from..to in front of the plane, and
+    // -to..-from behind it.
+    for (const [lo, hi] of [[level.from, level.to], [-level.to, -level.from]]) {
+      const a = Math.max(lo - stripOverlap, low);
+      const b = Math.min(hi + stripOverlap, high);
+      if (a < b) {
+        polygons.push(strip(a, b));
+      }
+    }
+    if (polygons.length > 0) {
+      list.push({ radius: level.radius, polygons });
+    }
+  }
+  return list;
+}
+
+// paintPart paints with draw(ctx) one part of the scene: the floors or one
+// thing. With no blur, draw paints on ctx. With a blur of createBlur, draw
+// paints sharp on the canvas of the blur, and each strip of the part is
+// copied to ctx with the canvas filter blur() of its radius.
+function paintPart(ctx, c, blur, part, draw) {
+  if (!blur) {
+    draw(ctx);
+    return;
+  }
+  const { width, height } = blur.scratch;
+  const x = Math.max(0, Math.floor(part.box.minX) - blurMargin);
+  const y = Math.max(0, Math.floor(part.box.minY) - blurMargin);
+  const w = Math.min(width, Math.ceil(part.box.maxX) + blurMargin) - x;
+  const h = Math.min(height, Math.ceil(part.box.maxY) + blurMargin) - y;
+  if (w <= 0 || h <= 0) {
+    return;
+  }
+  const s = blur.ctx;
+  s.setTransform(1, 0, 0, 1, 0, 0);
+  s.clearRect(x, y, w, h);
+  s.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
+  draw(s);
+  s.setTransform(1, 0, 0, 1, 0, 0);
+  for (const { radius, polygons } of strips(c, part)) {
+    ctx.save();
+    if (polygons) {
+      const { origin, du, dv } = part.plane;
+      setFace(ctx, c, origin, du, dv);
+      ctx.beginPath();
+      for (const poly of polygons) {
+        poly.forEach(([i, j], k) => (k === 0 ? ctx.moveTo(i, j) : ctx.lineTo(i, j)));
+        ctx.closePath();
+      }
+      ctx.clip();
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (radius > 0) {
+      ctx.filter = `blur(${radius}px)`;
+    }
+    ctx.drawImage(blur.scratch, x, y, w, h, x, y, w, h);
+    ctx.restore();
+  }
+}
+
 // paintSpans fills with color the parts spans, a list of [from, to] in cm,
 // of the face of the line l, from the height top down to the height bottom.
 function paintSpans(ctx, c, l, top, bottom, spans, color) {
@@ -200,7 +363,8 @@ function paintSpans(ctx, c, l, top, bottom, spans, color) {
 // imageOf(item) returns the image of each floor and thing, spansOf(item)
 // returns the parts of each wall, door, and window to fill with spanColor
 // after the image, and frameColor is the color of the frames of the
-// windows.
+// windows. The optional blur of createBlur blurs each part by its distance
+// to the focus plane.
 export function drawScene(ctx, scene, images, paint = {}) {
   const c = scene.camera;
   const imageOf = paint.imageOf ?? ((item) => images.get(item.texture));
@@ -209,38 +373,47 @@ export function drawScene(ctx, scene, images, paint = {}) {
   ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = background;
   ctx.fillRect(0, 0, scene.screen.width, scene.screen.height);
-  for (const f of [...scene.base_floors, ...scene.rooms]) {
-    drawFloor(ctx, c, f.polygon, imageOf(f));
-  }
-  for (const t of drawOrder(scene)) {
-    const img = imageOf(t.item);
-    switch (t.kind) {
-      case "wall":
-      case "railing":
-        drawWall(ctx, c, t.item, img);
-        paintSpans(ctx, c, t.item, t.item.height, 0, spansOf(t.item), paint.spanColor);
-        break;
-      case "door":
-        drawDoor(ctx, c, scene, t.item, img);
-        paintSpans(ctx, c, t.item, openingTop(scene, t.item), t.item.bottom, spansOf(t.item), paint.spanColor);
-        break;
-      case "window":
-        drawWindow(ctx, c, scene, t.item, img, paint.frameColor ?? frameColor);
-        paintSpans(ctx, c, t.item, openingTop(scene, t.item), t.item.bottom, spansOf(t.item), paint.spanColor);
-        break;
-      case "furniture":
-        if (t.item.shape === "cylinder") {
-          drawCylinder(ctx, c, t.item, img);
-        } else {
-          drawBox(ctx, c, t.item, img);
-        }
-        break;
-      case "dog":
-        drawSprite(ctx, c, t.item, img);
-        break;
+  const floors = [...scene.base_floors, ...scene.rooms];
+  paintPart(ctx, c, paint.blur, floorPart(c, floors.map((f) => f.polygon)), (ctx) => {
+    for (const f of floors) {
+      drawFloor(ctx, c, f.polygon, imageOf(f));
     }
+  });
+  for (const t of drawOrder(scene)) {
+    paintPart(ctx, c, paint.blur, thingPart(c, t), (ctx) => drawThing(ctx, scene, t, imageOf(t.item), paint, spansOf));
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+}
+
+// drawThing paints the thing t of drawOrder with the image img, as
+// drawScene describes.
+function drawThing(ctx, scene, t, img, paint, spansOf) {
+  const c = scene.camera;
+  switch (t.kind) {
+    case "wall":
+    case "railing":
+      drawWall(ctx, c, t.item, img);
+      paintSpans(ctx, c, t.item, t.item.height, 0, spansOf(t.item), paint.spanColor);
+      break;
+    case "door":
+      drawDoor(ctx, c, scene, t.item, img);
+      paintSpans(ctx, c, t.item, openingTop(scene, t.item), t.item.bottom, spansOf(t.item), paint.spanColor);
+      break;
+    case "window":
+      drawWindow(ctx, c, scene, t.item, img, paint.frameColor ?? frameColor);
+      paintSpans(ctx, c, t.item, openingTop(scene, t.item), t.item.bottom, spansOf(t.item), paint.spanColor);
+      break;
+    case "furniture":
+      if (t.item.shape === "cylinder") {
+        drawCylinder(ctx, c, t.item, img);
+      } else {
+        drawBox(ctx, c, t.item, img);
+      }
+      break;
+    case "dog":
+      drawSprite(ctx, c, t.item, img);
+      break;
+  }
 }
 
 // textureNames returns each texture name that scene uses, once.
@@ -299,13 +472,21 @@ function tinted(makeCanvas, img, color) {
   return canvas;
 }
 
+// maskOut and maskIn are the red values of a mask pixel that is out of the
+// room and in it. The background (red 42) is out. White under the darkest
+// shade of a side face (red 209) is in.
+const maskOut = 48;
+const maskIn = 200;
+
 // roomMask returns the mask of room: a canvas that is opaque white where the
 // screen shows the floor, the faces of the walls, and the furniture of
 // room, and transparent elsewhere. The canvas covers only the box
 // { x, y, width, height } in pixels around the room, which it also returns.
 // It paints the scene in the same order as drawScene, so a thing in front
-// of the room hides the room. dogImage is the sprite of the dog.
-function roomMask(scene, room, dogImage, makeCanvas) {
+// of the room hides the room. dogImage is the sprite of the dog. With the
+// blur of createBlur, the mask gets the same blur as the scene, and its
+// edges are partly transparent.
+function roomMask(scene, room, dogImage, makeCanvas, blur) {
   const { width, height } = scene.screen;
   const white = solid(makeCanvas, "#ffffff");
   const black = solid(makeCanvas, "#000000");
@@ -322,10 +503,12 @@ function roomMask(scene, room, dogImage, makeCanvas) {
     spansOf: (item) => wallSpans(scene.camera, room, item),
     spanColor: "#ffffff",
     frameColor: "#000000",
+    blur,
   });
-  // Keep each pixel that is more white than black, so the shade of a side
-  // face stays in the room. The dark top line of a wall stays out, except
-  // the half of the line that the parts of the room paint over.
+  // Map the red of each pixel to the alpha of the mask: the background and
+  // black are out, and white is in, also under the shade of a side face. A
+  // blurred edge between the two is partly in. The dark top line of a wall
+  // is mostly out.
   const img = ctx.getImageData(0, 0, width, height);
   const d = img.data;
   let minX = width;
@@ -333,8 +516,9 @@ function roomMask(scene, room, dogImage, makeCanvas) {
   let maxX = -1;
   let maxY = -1;
   for (let i = 0; i < d.length; i += 4) {
-    const inside = d[i] >= 128;
-    d[i + 3] = inside ? 255 : 0;
+    const alpha = Math.round(255 * Math.min(1, Math.max(0, (d[i] - maskOut) / (maskIn - maskOut))));
+    const inside = alpha > 0;
+    d[i + 3] = alpha;
     d[i] = 255;
     d[i + 1] = 255;
     d[i + 2] = 255;
@@ -412,8 +596,9 @@ function fillCylinder(ctx, c, p, color) {
 // face the room, and the faces of its boxes, in the draw order. A cylinder
 // and the dog get one light, of the top center and of the center. Each
 // other pixel gets the light far from the item. dogImage is the sprite of
-// the dog.
-function lightField(scene, l, room, dogImage, makeCanvas) {
+// the dog. The optional blur of createBlur blurs each part as drawScene
+// does.
+function lightField(scene, l, room, dogImage, makeCanvas, blur) {
   const c = scene.camera;
   const { width, height } = scene.screen;
   const field = makeCanvas(width, height);
@@ -423,30 +608,36 @@ function lightField(scene, l, room, dogImage, makeCanvas) {
   const ex = { x: 1, y: 0, z: 0 };
   const ey = { x: 0, y: 1, z: 0 };
   const floor = { x: 0, y: 0, z: 0 };
-  setFace(ctx, c, floor, ex, ey);
-  ctx.beginPath();
-  room.polygon.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
-  ctx.closePath();
-  ctx.fillStyle = lightStyle(ctx, l, floor, ex, ey);
-  ctx.fill();
+  paintPart(ctx, c, blur, floorPart(c, [room.polygon]), (ctx) => {
+    setFace(ctx, c, floor, ex, ey);
+    ctx.beginPath();
+    room.polygon.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+    ctx.closePath();
+    ctx.fillStyle = lightStyle(ctx, l, floor, ex, ey);
+    ctx.fill();
+  });
   for (const t of drawOrder(scene)) {
     const p = t.item;
     if (t.kind === "dog") {
       if (pieceInRoom(room, p)) {
         const r = spriteRect(c, p);
         const color = pointLight(l, { x: p.x + p.w / 2, y: p.y + p.d / 2, z: p.h / 2 });
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.drawImage(tinted(makeCanvas, dogImage, color), r.x, r.y, r.size, r.size);
+        paintPart(ctx, c, blur, thingPart(c, t), (ctx) => {
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.drawImage(tinted(makeCanvas, dogImage, color), r.x, r.y, r.size, r.size);
+        });
       }
       continue;
     }
     if (t.kind === "furniture") {
       if (p.shape === "cylinder" && pieceInRoom(room, p)) {
-        fillCylinder(ctx, c, p, pointLight(l, { x: p.cx, y: p.cy, z: p.h }));
+        paintPart(ctx, c, blur, thingPart(c, t), (ctx) => fillCylinder(ctx, c, p, pointLight(l, { x: p.cx, y: p.cy, z: p.h })));
       } else if (p.shape === "box" && pieceInRoom(room, p)) {
-        lightFace(ctx, c, l, { x: p.x, y: p.y, z: p.h }, ex, ey, [[0, 0, p.w, p.d]]);
-        lightFace(ctx, c, l, { x: p.x, y: p.y + p.d, z: p.h }, ex, down, [[0, 0, p.w, p.h]]);
-        lightFace(ctx, c, l, { x: p.x + p.w, y: p.y + p.d, z: p.h }, { x: 0, y: -1, z: 0 }, down, [[0, 0, p.d, p.h]]);
+        paintPart(ctx, c, blur, thingPart(c, t), (ctx) => {
+          lightFace(ctx, c, l, { x: p.x, y: p.y, z: p.h }, ex, ey, [[0, 0, p.w, p.d]]);
+          lightFace(ctx, c, l, { x: p.x, y: p.y + p.d, z: p.h }, ex, down, [[0, 0, p.w, p.h]]);
+          lightFace(ctx, c, l, { x: p.x + p.w, y: p.y + p.d, z: p.h }, { x: 0, y: -1, z: 0 }, down, [[0, 0, p.d, p.h]]);
+        });
       }
       continue;
     }
@@ -458,7 +649,9 @@ function lightField(scene, l, room, dogImage, makeCanvas) {
     }
     const len = Math.hypot(p.x2 - p.x1, p.y2 - p.y1);
     const du = { x: (p.x2 - p.x1) / len, y: (p.y2 - p.y1) / len, z: 0 };
-    lightFace(ctx, c, l, { x: p.x1, y: p.y1, z: top }, du, down, spans.map(([from, to]) => [from, 0, to - from, top - bottom]));
+    paintPart(ctx, c, blur, thingPart(c, t), (ctx) =>
+      lightFace(ctx, c, l, { x: p.x1, y: p.y1, z: top }, du, down, spans.map(([from, to]) => [from, 0, to - from, top - bottom])),
+    );
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   return field;
@@ -470,12 +663,15 @@ function lightField(scene, l, room, dogImage, makeCanvas) {
 // and lit, the scene of base on that room, tinted by the warm light. Each
 // canvas covers only the box around the room, to save memory. base is a
 // canvas that drawScene painted, and images maps each texture name to a
-// decoded image. makeCanvas(width, height) returns a new canvas.
-export function buildLightLayers(scene, base, images, makeCanvas) {
+// decoded image. makeCanvas(width, height) returns a new canvas. The
+// optional blur of createBlur blurs the mask and the light as drawScene
+// blurs the scene, so the light on the room gets the blur of the things
+// that it lies on.
+export function buildLightLayers(scene, base, images, makeCanvas, blur) {
   const dogImage = images.get(scene.dog.texture);
   return scene.lights.map((light) => {
     const room = scene.rooms.find((r) => r.name === light.room);
-    const { mask, box } = roomMask(scene, room, dogImage, makeCanvas);
+    const { mask, box } = roomMask(scene, room, dogImage, makeCanvas, blur);
 
     const dark = makeCanvas(box.width, box.height);
     const dctx = dark.getContext("2d");
@@ -488,7 +684,7 @@ export function buildLightLayers(scene, base, images, makeCanvas) {
     const lctx = lit.getContext("2d");
     lctx.drawImage(base, -box.x, -box.y);
     lctx.globalCompositeOperation = "multiply";
-    lctx.drawImage(lightField(scene, light, room, dogImage, makeCanvas), -box.x, -box.y);
+    lctx.drawImage(lightField(scene, light, room, dogImage, makeCanvas, blur), -box.x, -box.y);
     lctx.globalCompositeOperation = "destination-in";
     lctx.drawImage(mask, 0, 0);
     return { dark, lit, box };
@@ -496,8 +692,14 @@ export function buildLightLayers(scene, base, images, makeCanvas) {
 }
 
 // drawLamp paints the light item l as its texture img on its disc on the
-// ceiling, with the glow of the brightness level.
+// ceiling, with the glow of the brightness level. The item and its glow get
+// the blur of the distance of the item to the focus plane.
 function drawLamp(ctx, c, l, img, level) {
+  const radius = blurRadius(focusDistance(c, l));
+  ctx.save();
+  if (radius > 0) {
+    ctx.filter = `blur(${radius}px)`;
+  }
   setFace(ctx, c, { x: l.x - l.r, y: l.y - l.r, z: l.z }, { x: 1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 });
   ctx.save();
   ctx.beginPath();
@@ -515,19 +717,20 @@ function drawLamp(ctx, c, l, img, level) {
   ctx.restore();
   if (level > 0) {
     const p = project(c, l);
-    const radius = c.scale * l.r * glowRadius;
+    const glow = c.scale * l.r * glowRadius;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
     ctx.globalAlpha = level;
-    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, radius);
+    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, glow);
     g.addColorStop(0, warmColor(1, 0.9));
     g.addColorStop(0.25, warmColor(0.9, 0.45));
     g.addColorStop(1, warmColor(0.6, 0));
     ctx.fillStyle = g;
-    ctx.fillRect(p.x - radius, p.y - radius, 2 * radius, 2 * radius);
+    ctx.fillRect(p.x - glow, p.y - glow, 2 * glow, 2 * glow);
     ctx.restore();
   }
+  ctx.restore();
 }
 
 // drawLights paints the light over a scene that drawScene painted on ctx.
