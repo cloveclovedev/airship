@@ -121,7 +121,7 @@ The two light items and the fixed lights are the only light of the scene. There 
 - The lamp glows at the same emission for every `brightness`, so that each lit lamp stays above the glow threshold.
 - The furniture casts shadows. The lamp casts none, because it hangs above its light.
 - Each wall and each door holds a child `Shadow`: a thin box (`SHADOW_CM`, 1 cm) on its center line, of the full `wall_height`, that casts only a shadow (`SHADOW_CASTING_SETTING_SHADOWS_ONLY`). So the light of a room stays in that room, also behind an inner wall of 60 cm. The visible wall and door cast no shadow of their own. The box is thin, so the half of the top of a cut wall on the side of a lamp gets the light.
-- The nodes `<room>_seal_<k>` below also keep the light of a fixed light out of the rooms of the light items. So with both light items off, the toilet and the powder room stay dark.
+- The nodes `<room>_seal_<k>` below also keep the light of the fixed lights of the other rooms out of the rooms of the light items. `washbasin_light` is inside `powder_room`, and it is usually off. So with both light items off, the toilet and the powder room stay dark.
 - Some edges of a room have no wall, for example the edge of the toilet toward the hall nook. `light.gd` closes each such gap around the room of a light item with a node `<room>_seal_<k>` that casts only a shadow. The gaps are the parts of the box between the center lines of the walls around the room that no wall or door covers.
 - The albedo of a material never changes with the brightness. A room is dark only because its light is off.
 

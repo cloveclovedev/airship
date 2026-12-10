@@ -196,7 +196,7 @@ static func _group(parent: Node3D, group_name: String) -> Node3D:
 
 
 ## Makes the environment: a dim ambient light and the glow. The scene has no
-## other light than the light items of light.gd.
+## other light than the light items and the fixed lights of light.gd.
 static func _make_environment() -> Node3D:
 	var node := Node3D.new()
 	node.name = "WorldLight"
