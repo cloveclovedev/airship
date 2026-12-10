@@ -123,6 +123,107 @@ scripts/measure-idle.sh "godot --path godot" 600
 | ポインタ | 画面はポインタを隠して始まる。ポインタが動くとすぐに出し、最後に動いてから3秒（定数で、設定ではない）で隠す。Aの規則: テンプレートが`<html>`にクラス`pointer-hidden`を付け、`clock.css`がこのクラスの要素に`cursor: none`を与える。`pointermove`でクラスを外し、最後の`pointermove`から3000ミリ秒でクラスを付け直す。Bの規則: `main.gd`が`_ready`で`Input.mouse_mode`を`MOUSE_MODE_HIDDEN`にする。`_input`で`InputEventMouseMotion`を受けたら`MOUSE_MODE_VISIBLE`にし、最後の動きから3000ミリ秒（`pointer.gd`の`IDLE_SECONDS`）で`MOUSE_MODE_HIDDEN`に戻す。違い: 1. 隠し方は、AはCSSの`cursor: none`で、Bはウィンドウのマウスモードである。2. 動きの印は、Aは`pointermove`で、Bは`InputEventMouseMotion`（マウスかペン）で、相対の動き（`relative`）がゼロのものは数えない。3. 隠す時は、Aは`setTimeout`で決め、Bは毎フレーム`Time.get_ticks_msec()`で測る。そのためBは3000ミリ秒から1フレーム以内に隠す。4. 試験は、Aは偽の`<html>`のクラスを見る。Bのヘッドレスの表示サーバはマウスモードを持たないので、Bの試験はシーンが`Input`に与えたモード`pointer_mode`を見る | `internal/kiosk/static/pointer.js`、`godot/pointer.gd`、`godot/main.gd` |
 | 試験のコマンド | 候補ごとに1つで、引数も秘密の値も要らない。Aは`scripts/test-kiosk.sh`、Bは`scripts/test-godot.sh`である。どちらも、試験の失敗、読み込めないスクリプト、試験が1つもないとき、道具がないときに終了コード1で終わる | `README.md`の「Run the tests of the screens」 |
 
+## 表現の試作の場面
+
+![表現の試作の部品と、比べるページの場面の節](trial-media.svg)
+
+図の流れのとおり、2つの候補は同じ間取りと絵から同じ場面を描き、このページの場面の節がその写真と動画を並べる。CPUとメモリ、作りやすさ、ホームサーバの行の数字は、次のissueで足す。
+
+場面は、[表現の試作に描く間取り](floor-plan.md)の住まいを右下から見下ろした絵である。照明の品は、トイレの`toilet_light`と洗面所の`powder_room_light`の2つで、クリックで点けたり消したりする。比べるのは、照明の光と、焦点の面から離れたもののぼかしである。開き方と描き方は、候補ごとのREADMEにある。
+
+| 候補 | 開くコマンド（リポジトリのルートで） | 説明 |
+|---|---|---|
+| A: ブラウザのページ | `go run ./cmd/screen-trial`が出すURLをChromeで開く | `screen-trial/browser/README.md` |
+| B: Godotのアプリ | `godot --headless --path screen-trial/godot --import`のあと`godot --path screen-trial/godot` | `screen-trial/godot/README.md` |
+
+2つの候補で同じもの:
+
+| 項目 | 内容 | 出どころ |
+|---|---|---|
+| 間取りとカメラ | 部屋、壁、ドア、窓、家具、犬、照明の品2つの形と位置、カメラの向きと焦点 | `screen-trial/art/scene.json` |
+| 絵 | 仮のピクセルアートの絵 | `screen-trial/art/textures/*.png` |
+| フェード | 消えた状態と点いた状態の間を、`fade_ms`（600ミリ秒）で移る | `scene.json`の`fade_ms` |
+| 2つのオプション | 2つの照明を点けて始める（Aは`?lights=on`、Bは`--lights=on`）。2つの照明を一緒に一定の間隔で点けたり消したりする（Aは`?toggle-every=<ms>`、Bは`--toggle-every=<ms>`） | 候補ごとのREADME |
+
+### 写真
+
+写真はどれも1600×2560である。今の照明のまま撮った。照明の作り直し（[#133](https://github.com/cloveclovedev/airship/issues/133)）のあと、写真と動画を撮り直す。
+
+| 候補 | 照明が消えている | 照明が点いている |
+|---|---|---|
+| A: ブラウザのページ | ![候補Aの場面、照明が消えている](screenshots/scene-browser-off.png) | ![候補Aの場面、照明が点いている](screenshots/scene-browser-on.png) |
+| B: Godotのアプリ | ![候補Bの場面、照明が消えている](screenshots/scene-godot-off.png) | ![候補Bの場面、照明が点いている](screenshots/scene-godot-on.png) |
+
+### 動画
+
+動画は、ループするアニメーションPNG（APNG）で、大きさは400×640である。1つの動画は、照明が2つとも消えた状態（1秒）、点くフェード、点いた状態（1秒）、消えるフェードの順に進む。フェードは100ミリ秒ごとのコマである。
+
+| 候補 | 照明が点いて消える |
+|---|---|
+| A: ブラウザのページ | ![候補Aの場面で、照明が点いて消える動画](videos/scene-browser-fade.png) |
+| B: Godotのアプリ | ![候補Bの場面で、照明が点いて消える動画](videos/scene-godot-fade.png) |
+
+### 撮ったコマンド
+
+日付は2026-12-10、コミットは`a86913f`、開発機と道具は「測った環境」の表と同じである。どのコマンドもリポジトリのルートで動かした。`$CHROME`は`"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"`である。
+
+```sh
+go run ./cmd/screen-trial -addr 127.0.0.1:18095   # Aのコマンドの間、別の端末で動かしておく
+# Aの写真
+$CHROME --headless --screenshot=scene-browser-off.png --window-size=1600,2560 --virtual-time-budget=3000 http://127.0.0.1:18095/browser/
+$CHROME --headless --screenshot=scene-browser-on.png --window-size=1600,2560 --virtual-time-budget=3000 "http://127.0.0.1:18095/browser/?lights=on"
+# Bの写真: 10コマ目（f00000009.png）を使う
+godot --headless --path screen-trial/godot --import
+godot --path screen-trial/godot --write-movie /tmp/scene-b/off/f.png --quit-after 10
+godot --path screen-trial/godot --write-movie /tmp/scene-b/on/f.png --quit-after 10 -- --lights=on
+# Aの動画のコマ: 2000ミリ秒ごとに点けたり消したりし、仮想の時間の長さを変えて1枚ずつ撮る
+for b in 1900 2100 2200 2300 2400 2500 3000 4100 4200 4300 4400 4500; do
+  $CHROME --headless --screenshot=/tmp/scene-a/b$b.png --window-size=1600,2560 --virtual-time-budget=$b "http://127.0.0.1:18095/browser/?toggle-every=2000"
+done
+# Bの動画のコマ: 10コマ毎秒で50コマ
+godot --path screen-trial/godot --write-movie /tmp/scene-b/fade/f.png --fixed-fps 10 --quit-after 50 -- --toggle-every=2000
+# どのコマも400×640に縮めてから、下のapng.pyでつなぐ
+sips -Z 640 <コマ> --out <縮めたコマ>
+python3 apng.py videos/scene-browser-fade.png b1900.png:1000 b2100.png:100 b2200.png:100 b2300.png:100 b2400.png:100 b2500.png:100 b3000.png:1000 b4100.png:100 b4200.png:100 b4300.png:100 b4400.png:100 b4500.png:100
+python3 apng.py videos/scene-godot-fade.png f00000019.png:1000 f00000020.png:100 f00000021.png:100 f00000022.png:100 f00000023.png:100 f00000024.png:100 f00000025.png:100 f00000026.png:1000 f00000040.png:100 f00000041.png:100 f00000042.png:100 f00000043.png:100 f00000044.png:100 f00000045.png:100
+```
+
+コマの読み方:
+
+- Aの点くフェードは2000ミリ秒のあとの約600ミリ秒、消えるフェードは4000ミリ秒のあとの約600ミリ秒にある。Aの2600ミリ秒と4600ミリ秒のコマは、フェードを終えた状態と同じなので、使わない。
+- 仮想の時間を決めたChromeは、まれにフェードの前のコマを撮る。このときは、同じコマンドで撮り直した。
+- Bは、フレームの時間の和で照明を進める。そのため、10コマ毎秒のMovie Makerモードでも、フェードの長さは600ミリ秒のままである。Bの点くフェードは20から25コマ目、消えるフェードは40から45コマ目にある。
+- 開発機には`ffmpeg`がない。そのため、PNGのコマをPythonの標準ライブラリだけでAPNGにつないだ。
+
+<details><summary>apng.py</summary>
+
+```python
+# Usage: python3 apng.py <out.png> <frame.png>:<delay_ms> ...
+# Joins PNG frames of one size and format into one animated PNG that loops.
+import sys, struct, zlib
+def chunks(path):
+    d = open(path, 'rb').read(); pos = 8
+    while pos < len(d):
+        n, t = struct.unpack('>I4s', d[pos:pos + 8]); yield t, d[pos + 8:pos + 8 + n]; pos += 12 + n
+def chunk(t, body):
+    return struct.pack('>I', len(body)) + t + body + struct.pack('>I', zlib.crc32(t + body))
+out, frames = sys.argv[1], [a.rsplit(':', 1) for a in sys.argv[2:]]
+ihdr = None; seq = 0; body = b''
+for i, (path, ms) in enumerate(frames):
+    cs = list(chunks(path)); h = dict(cs)[b'IHDR']
+    if ihdr is None: ihdr = h
+    if h != ihdr: sys.exit('frame differs in size or format: ' + path)
+    w, hh = struct.unpack('>II', h[:8])
+    body += chunk(b'fcTL', struct.pack('>IIIIIHHBB', seq, w, hh, 0, 0, int(ms), 1000, 0, 0)); seq += 1
+    for t, data in cs:
+        if t != b'IDAT': continue
+        if i == 0: body += chunk(b'IDAT', data)
+        else: body += chunk(b'fdAT', struct.pack('>I', seq) + data); seq += 1
+open(out, 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', ihdr) + chunk(b'acTL', struct.pack('>II', len(frames), 0)) + body + chunk(b'IEND', b''))
+```
+
+</details>
+
 ## ホームサーバで確かめること
 
 次の観点は、開発機では確かめられない。最初のデプロイ（[#30](https://github.com/cloveclovedev/airship/issues/30)）のあと、Maintainerがホームサーバで確かめ、AとBの結果のセルに書く。結果のセルは、今は空である。前の4行は[技術要素](../../requirements/technology.md)の「比べる観点」、あとの5行は各要件の`demo`の検証である。

@@ -1,0 +1,36 @@
+@startuml trial-media
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam defaultFontSize 15
+
+file "floor-plan.md\nfloor-plan.svg" as plan
+package "screen-trial/art (shared by A and B)" {
+  [scene.json\n(layout, camera, 2 light items)] as layout
+  [textures/*.png\n(placeholder pixel art)] as tex
+}
+package "A: browser page (screen-trial/browser)" {
+  [draw the scene] as a1
+  [lights: click, fade, glow] as a2
+  [blur by depth] as a3
+}
+package "B: Godot app (screen-trial/godot)" {
+  [draw the scene] as b1
+  [lights: click, fade, glow] as b2
+  [blur by depth] as b3
+}
+package "comparison page (screen-trial/index.md)" {
+  [scene section:\nscreenshots, videos] as d1
+  [numbers: effort, CPU and\nmemory, home server rows] as d2
+}
+plan --> layout
+layout --> tex
+tex --> a1
+tex --> b1
+a1 --> a2
+a2 --> a3
+b1 --> b2
+b2 --> b3
+a3 --> d1
+b3 --> d1
+d1 --> d2
+@enduml
