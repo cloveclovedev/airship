@@ -201,6 +201,7 @@ func _test_click_during_a_fade_turns_it_around() -> void:
 
 func _test_click_changes_only_that_light() -> void:
 	var camera := _scene.get_node_or_null("Camera") as Camera3D
+	_expect_true(camera != null, "node Camera exists for the click")
 	if camera == null:
 		return
 	_scene.start(Light.options(PackedStringArray()), 0)
@@ -216,6 +217,10 @@ func _test_click_changes_only_that_light() -> void:
 	var others: Array = _scene.fades.duplicate(true)
 	_expect_equal(_scene.click_at(Vector2(10, 10), 2000), -1, "a click on no item hits nothing")
 	_expect_equal(_scene.fades, others, "a click on no item changes no light")
+	# A pixel on the side band of a lamp, just above its bottom edge.
+	var l0: Dictionary = lights[0]
+	var side := camera.unproject_position(Room.point(float(l0.x) + float(l0.r) * 0.5, float(l0.y) + float(l0.r) * 0.8, float(l0.z) - Light.LAMP_CM + 0.5))
+	_expect_equal(_scene.click_at(side, 3000), 0, "a click on the side of %s hits it" % l0.name)
 
 
 func _test_light_and_emission_follow_the_brightness() -> void:
@@ -234,10 +239,17 @@ func _test_light_and_emission_follow_the_brightness() -> void:
 		_expect_true(glow.light_energy > 0.0, "light energy of %s at brightness 1" % l.name)
 		_expect_true(material.emission_energy_multiplier > 0.0, "emission of %s at brightness 1" % l.name)
 	var floor_node := _scene.get_node_or_null("Rooms/toilet") as MeshInstance3D
+	var patch := _scene.get_node_or_null("Lights/toilet_floor_patch") as MeshInstance3D
 	var hall := _scene.get_node_or_null("Rooms/hall") as MeshInstance3D
+	_expect_true(floor_node != null and patch != null and hall != null, "nodes Rooms/toilet, Lights/toilet_floor_patch, and Rooms/hall exist")
+	if floor_node == null or patch == null or hall == null:
+		return
 	_scene.start({"lights_on": false, "toggle_every_ms": Light.NO_TOGGLE}, 0)
 	_expect_equal(floor_node.material_override.albedo_color, Light.DARK_TINT, "the toilet floor is dark while its light is off")
+	_expect_equal(patch.material_override.albedo_color, Light.DARK_TINT, "the base floor strip of the toilet is dark while its light is off")
 	_expect_equal(hall.material_override.albedo_color, Color.WHITE, "the hall floor keeps its color")
+	var box := patch.mesh.get_aabb()
+	_expect_true(box.end.x >= 279.0 and box.end.z >= 192.0, "the strip of the toilet reaches its walls: %s" % box)
 
 
 func _test_toggle_every_turns_both_lights() -> void:
@@ -251,6 +263,9 @@ func _test_toggle_every_turns_both_lights() -> void:
 	_expect_equal(_scene.fades.map(func(f): return Light.brightness(f, 2000 + fade_ms, fade_ms)), [1.0, 1.0], "both lights at full brightness after the fade")
 	_scene.step(4000)
 	_expect_equal(_scene.fades.map(func(f): return f.on), [false, false], "both lights off at 4000 ms")
+	# A long frame: the turn at 6000 ms starts its fade at 6000 ms, not at 6500 ms.
+	_scene.step(6500)
+	_expect_equal(_scene.fades.map(func(f): return f.start_msec), [6000, 6000], "a late turn starts at its planned time")
 	_scene.start(Light.options(PackedStringArray(["--toggle-every=abc"])), 0)
 	_scene.step(10000)
 	_expect_equal(_scene.fades.map(func(f): return f.on), [false, false], "an invalid interval turns no light")

@@ -22,6 +22,9 @@ var _items: Array = []
 var _start_msec := 0
 var _turns := 0
 var _all_on := false
+## The clock of the fades in seconds: the sum of the frame times. Movie Maker
+## mode gives each frame a fixed time, so a recorded fade keeps its length.
+var _clock := 0.0
 
 
 func _ready() -> void:
@@ -32,7 +35,7 @@ func _ready() -> void:
 	lights = scene.lights
 	fade_ms = int(scene.fade_ms)
 	_items = Light.build(self, scene, art_dir)
-	start(options, Time.get_ticks_msec())
+	start(options, now_msec())
 
 
 ## Sets every light to rest at the state of options, and starts the turns of
@@ -55,8 +58,10 @@ func step(now_msec: int) -> void:
 	while _turns < t:
 		_turns += 1
 		_all_on = not _all_on
+		# Each turn starts at its planned time, also after a long frame.
+		var turn_msec: int = _start_msec + _turns * int(options.toggle_every_ms)
 		for i in fades.size():
-			fades[i] = Light.aim(fades[i], _all_on, now_msec, fade_ms)
+			fades[i] = Light.aim(fades[i], _all_on, turn_msec, fade_ms)
 	show_at(now_msec)
 
 
@@ -78,13 +83,18 @@ func click_at(pos: Vector2, now_msec: int) -> int:
 	return i
 
 
-func _process(_delta: float) -> void:
+func now_msec() -> int:
+	return int(_clock * 1000.0)
+
+
+func _process(delta: float) -> void:
+	_clock += delta
 	if not _items.is_empty():
-		step(Time.get_ticks_msec())
+		step(now_msec())
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	var click := event as InputEventMouseButton
 	if click != null and click.pressed and click.button_index == MOUSE_BUTTON_LEFT:
-		if click_at(click.position, Time.get_ticks_msec()) >= 0:
+		if click_at(click.position, now_msec()) >= 0:
 			get_viewport().set_input_as_handled()

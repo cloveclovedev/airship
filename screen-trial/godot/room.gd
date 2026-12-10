@@ -159,7 +159,8 @@ static func _make_environment() -> Node3D:
 	env.ambient_light_energy = 0.7
 	# Only bright parts, such as a glowing lamp, glow.
 	env.glow_enabled = true
-	env.glow_hdr_threshold = 1.5
+	# A lit room surface reaches about 2.4, so the threshold stays above it.
+	env.glow_hdr_threshold = 3.0
 	env.glow_intensity = 1.0
 	env.glow_bloom = 0.0
 	var world := WorldEnvironment.new()

@@ -3,7 +3,7 @@ extends RefCounted
 ## The rules of the two light items of scene.json, and the nodes that show
 ## them. The rules use no node, so that a test can call them with a given time.
 ##
-## A light has a fade: the brightness "from" at the engine tick "start_msec",
+## A light has a fade: the brightness "from" at the clock time "start_msec",
 ## moving toward "on" (1) or off (0) at the speed of 1 for each fade_ms. A
 ## click sets the other state as the new goal from the current brightness, so
 ## a click during a fade turns the fade around with no jump.
@@ -26,7 +26,7 @@ const LIGHT_DROP_CM := 20.0
 const LIGHT_RANGE_CM := 260.0
 ## The energy of the 3D light and of the emission of the lamp at brightness 1.
 const LIGHT_ENERGY := 2.2
-const EMISSION_ENERGY := 6.0
+const EMISSION_ENERGY := 8.0
 const LIGHT_COLOR := Color(1.0, 0.82, 0.6)
 ## The color that multiplies the albedo of the room of a light that is off.
 const DARK_TINT := Color(0.28, 0.28, 0.36)
@@ -34,6 +34,8 @@ const DARK_TINT := Color(0.28, 0.28, 0.36)
 const WALL_SIDE_CM := 6.0
 ## The distance between the points along a wall that the test of a room uses.
 const WALL_STEP_CM := 10.0
+## The patch of base floor around a room reaches this far past the room floor.
+const PATCH_CM := 12.0
 ## The first render layer of a room light. The light of item i lights only the
 ## nodes on the layer FIRST_ROOM_LAYER + i, so that it stays in its room.
 const FIRST_ROOM_LAYER := 2
@@ -62,7 +64,7 @@ static func rest(on: bool) -> Dictionary:
 	return {"from": 1.0 if on else 0.0, "on": on, "start_msec": 0}
 
 
-## Returns the brightness of a fade, from 0 to 1, at the engine tick now_msec.
+## Returns the brightness of a fade, from 0 to 1, at the clock time now_msec in ms.
 static func brightness(fade: Dictionary, now_msec: int, fade_ms: int) -> float:
 	var goal := 1.0 if fade.on else 0.0
 	if fade_ms <= 0:
@@ -102,17 +104,18 @@ static func tint(b: float) -> Color:
 
 
 ## Returns the index of the light item whose lamp the ray meets, or -1. The
-## ray meets a lamp when it crosses the ceiling plane of the lamp within the
-## radius r of its center. Points are points of Godot.
+## ray meets a lamp when it crosses the top or the bottom plane of the lamp
+## within the radius r of the center on that plane. A ray through the side of
+## the lamp crosses the bottom plane inside the lamp. Points are points of Godot.
 static func hit(lights: Array, ray_origin: Vector3, ray_normal: Vector3) -> int:
 	var Room := preload("res://room.gd")
 	for i in lights.size():
 		var l: Dictionary = lights[i]
-		var center := Room.point(float(l.x), float(l.y), float(l.z))
-		var plane := Plane(Vector3.UP, center.y)
-		var crossing: Variant = plane.intersects_ray(ray_origin, ray_normal)
-		if crossing != null and (crossing as Vector3).distance_to(center) <= float(l.r):
-			return i
+		for z in [float(l.z), float(l.z) - LAMP_CM]:
+			var center := Room.point(float(l.x), float(l.y), z)
+			var crossing: Variant = Plane(Vector3.UP, center.y).intersects_ray(ray_origin, ray_normal)
+			if crossing != null and (crossing as Vector3).distance_to(center) <= float(l.r):
+				return i
 	return -1
 
 
@@ -134,9 +137,11 @@ static func build(parent: Node3D, scene: Dictionary, dir: String) -> Array:
 		var top := float(l.z)
 		var lamp := MeshInstance3D.new()
 		lamp.name = l.name
-		lamp.mesh = Room._cylinder_mesh(float(l.x), float(l.y), float(l.r), LAMP_CM)
+		lamp.mesh = _lamp_mesh(float(l.x), float(l.y), float(l.r), LAMP_CM)
 		lamp.position = Room.point(0.0, 0.0, top - LAMP_CM)
 		var material := Room._material(l.texture, dir, {})
+		# The round lamp picture has transparent corners.
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		material.emission_enabled = true
 		material.emission = LIGHT_COLOR
 		material.emission_texture = material.albedo_texture
@@ -152,8 +157,90 @@ static func build(parent: Node3D, scene: Dictionary, dir: String) -> Array:
 		glow.omni_attenuation = 0.0
 		glow.light_cull_mask = 1 << (layer - 1)
 		group.add_child(glow)
-		items.append({"lamp": material, "light": glow, "dark": _room_nodes(parent, scene, String(l.room), layer)})
+		var dark := _room_nodes(parent, scene, String(l.room), layer)
+		var patch := _floor_patch(scene, String(l.room), dir)
+		if patch != null:
+			group.add_child(patch)
+			_add_layer(patch, layer)
+			dark.append(patch.material_override)
+		items.append({"lamp": material, "light": glow, "dark": dark})
 	return items
+
+
+## Makes the lamp: a cylinder with the whole lamp picture on its top disk. The
+## side takes the color of the bottom edge of the picture, the rim of the lamp.
+static func _lamp_mesh(cx: float, cy: float, r: float, h: float) -> ArrayMesh:
+	var Room := preload("res://room.gd")
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rim := Vector2(0.5, 0.97)
+	for k in Room.CYLINDER_SEGMENTS:
+		var t0 := TAU * k / Room.CYLINDER_SEGMENTS
+		var t1 := TAU * (k + 1) / Room.CYLINDER_SEGMENTS
+		var p0 := Vector2(cx + r * cos(t0), cy + r * sin(t0))
+		var p1 := Vector2(cx + r * cos(t1), cy + r * sin(t1))
+		var uvs := [Vector2(0.5, 0.5), Vector2(0.5 + 0.5 * cos(t0), 0.5 + 0.5 * sin(t0)), Vector2(0.5 + 0.5 * cos(t1), 0.5 + 0.5 * sin(t1))]
+		var points := [Room.point(cx, cy, h), Room.point(p0.x, p0.y, h), Room.point(p1.x, p1.y, h)]
+		for n in 3:
+			st.set_normal(Vector3.UP)
+			st.set_uv(uvs[n])
+			st.add_vertex(points[n])
+		var normal := Room.point(cos((t0 + t1) / 2.0), sin((t0 + t1) / 2.0), 0.0)
+		Room._quad(st, [Room.point(p0.x, p0.y, 0.0), Room.point(p1.x, p1.y, 0.0), Room.point(p1.x, p1.y, h), Room.point(p0.x, p0.y, h)], [rim, rim, rim, rim], normal)
+	return st.commit()
+
+
+## Makes the patch of base floor around the room room_name: the room polygon
+## grown by PATCH_CM, cut to the base floor under the room, less every room.
+## It covers the strip of base floor between the room floor and its walls, so
+## that the strip darkens and lights with the room. Returns null when no
+## strip is left. The patch lies between the base floor and the room floors.
+static func _floor_patch(scene: Dictionary, room_name: String, dir: String) -> MeshInstance3D:
+	var Room := preload("res://room.gd")
+	var own := PackedVector2Array()
+	var rooms := []
+	for r in scene.rooms:
+		rooms.append(_polygon(r.polygon))
+		if r.name == room_name:
+			own = rooms.back()
+	var base: Dictionary = {}
+	for f in scene.base_floors:
+		if Geometry2D.is_point_in_polygon(_centroid(own), _polygon(f.polygon)):
+			base = f
+	if base.is_empty():
+		return null
+	var pieces := []
+	for grown in Geometry2D.offset_polygon(own, PATCH_CM, Geometry2D.JOIN_MITER):
+		pieces.append_array(Geometry2D.intersect_polygons(grown, _polygon(base.polygon)))
+	for room in rooms:
+		var rest := []
+		for piece in pieces:
+			rest.append_array(Geometry2D.clip_polygons(piece, room))
+		pieces = rest
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for piece: PackedVector2Array in pieces:
+		if Geometry2D.is_polygon_clockwise(piece):
+			continue
+		for i in Geometry2D.triangulate_polygon(piece):
+			st.set_normal(Vector3.UP)
+			st.set_uv(piece[i] / Room.TILE_CM)
+			st.add_vertex(Room.point(piece[i].x, piece[i].y, Room.ROOM_FLOOR_CM / 2.0))
+	var mesh := st.commit()
+	if mesh.get_surface_count() == 0:
+		return null
+	var node := MeshInstance3D.new()
+	node.name = "%s_floor_patch" % room_name
+	node.mesh = mesh
+	node.material_override = Room._material(base.texture, dir, {})
+	return node
+
+
+static func _centroid(points: PackedVector2Array) -> Vector2:
+	var sum := Vector2.ZERO
+	for p in points:
+		sum += p
+	return sum / maxi(points.size(), 1)
 
 
 ## Shows the brightness b of one item of build.
