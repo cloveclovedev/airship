@@ -86,7 +86,7 @@ Movie Maker mode also writes the sound to `/tmp/scene-b/f.wav`.
 - `light.gd` builds the light items under the node `Lights`. Each item is a thin emissive cylinder (`toilet_light`, `powder_room_light`) under the ceiling, with the whole lamp picture on its top, and an `OmniLight3D` (`<name>_glow`) just under it.
 - The 3D light of an item lights only the nodes of its own room: the floor, the furniture whose center is in the room, and the walls and doors with a side in the room. These nodes are on a render layer of their own, and the light's cull mask names only that layer.
 - A wall node is one box. So a long wall with one side in the room, such as `inner_powder_room_hall`, also gets the light on its faces in the next room, within the range of 260 cm.
-- A patch of base floor (`<room>_floor_patch`) covers the strip between a room floor and its walls, so the strip darkens and lights with the room.
+- A patch of base floor (`<room>_floor_patch`) covers the strip between a room floor and the center lines of its walls, so the strip darkens and lights with the room. The patch never crosses a wall.
 - While a light is off, the albedo of its room floor, its patch, its furniture, and its walls that face no other room is multiplied by a dark tint, so the room is darker than the rooms with no light item.
 - A click casts a ray from the camera. The ray hits an item when it crosses the top or the bottom plane of the lamp within the radius `r` of the item.
 

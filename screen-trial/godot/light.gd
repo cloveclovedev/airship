@@ -191,7 +191,8 @@ static func _lamp_mesh(cx: float, cy: float, r: float, h: float) -> ArrayMesh:
 
 
 ## Makes the patch of base floor around the room room_name: the room polygon
-## grown by PATCH_CM, cut to the base floor under the room, less every room.
+## grown by PATCH_CM, cut to the base floor under the room and to the box
+## between the center lines of the walls around the room, less every room.
 ## It covers the strip of base floor between the room floor and its walls, so
 ## that the strip darkens and lights with the room. Returns null when no
 ## strip is left. The patch lies between the base floor and the room floors.
@@ -209,9 +210,11 @@ static func _floor_patch(scene: Dictionary, room_name: String, dir: String) -> M
 			base = f
 	if base.is_empty():
 		return null
+	var cell := _wall_box(scene.walls, own)
 	var pieces := []
 	for grown in Geometry2D.offset_polygon(own, PATCH_CM, Geometry2D.JOIN_MITER):
-		pieces.append_array(Geometry2D.intersect_polygons(grown, _polygon(base.polygon)))
+		for piece in Geometry2D.intersect_polygons(grown, _polygon(base.polygon)):
+			pieces.append_array(Geometry2D.intersect_polygons(piece, cell))
 	for room in rooms:
 		var rest := []
 		for piece in pieces:
@@ -234,6 +237,34 @@ static func _floor_patch(scene: Dictionary, room_name: String, dir: String) -> M
 	node.mesh = mesh
 	node.material_override = Room._material(base.texture, dir, {})
 	return node
+
+
+## Returns the box around the polygon own, grown on each side to the center
+## line of the nearest wall along that side, within PATCH_CM. A side with no
+## wall within PATCH_CM grows by PATCH_CM. So a patch never crosses a wall.
+static func _wall_box(walls: Array, own: PackedVector2Array) -> PackedVector2Array:
+	var bounds := Rect2(own[0], Vector2.ZERO)
+	for p in own:
+		bounds = bounds.expand(p)
+	var lo := bounds.position - Vector2(PATCH_CM, PATCH_CM)
+	var hi := bounds.end + Vector2(PATCH_CM, PATCH_CM)
+	for w in walls:
+		var a := Vector2(float(w.x1), float(w.y1))
+		var b := Vector2(float(w.x2), float(w.y2))
+		# axis 0: a wall along y, at a fixed x. axis 1: a wall along x.
+		for axis in 2:
+			var across := 1 - axis
+			if not is_equal_approx(a[axis], b[axis]):
+				continue
+			var line := a[axis]
+			# The wall must run along the side of the box, not only touch a corner.
+			if minf(a[across], b[across]) >= bounds.end[across] or maxf(a[across], b[across]) <= bounds.position[across]:
+				continue
+			if line <= bounds.position[axis] and line > lo[axis]:
+				lo[axis] = line
+			if line >= bounds.end[axis] and line < hi[axis]:
+				hi[axis] = line
+	return PackedVector2Array([lo, Vector2(hi.x, lo.y), hi, Vector2(lo.x, hi.y)])
 
 
 static func _centroid(points: PackedVector2Array) -> Vector2:

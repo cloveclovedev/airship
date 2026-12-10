@@ -250,6 +250,15 @@ func _test_light_and_emission_follow_the_brightness() -> void:
 	_expect_equal(hall.material_override.albedo_color, Color.WHITE, "the hall floor keeps its color")
 	var box := patch.mesh.get_aabb()
 	_expect_true(box.end.x >= 279.0 and box.end.z >= 192.0, "the strip of the toilet reaches its walls: %s" % box)
+	# The toilet walls: x=150 on the left, y=116.2 at the far side, and y=192.8 to the powder room.
+	_expect_true(box.position.x >= 150.0 - 0.01 and box.position.z >= 116.2 - 0.01 and box.end.z <= 192.8 + 0.01, "the strip of the toilet stays inside its walls: %s" % box)
+	# The powder room floor reaches its walls, so its patch is empty or stays inside them.
+	var other := _scene.get_node_or_null("Lights/powder_room_floor_patch") as MeshInstance3D
+	var inside := true
+	if other != null:
+		var other_box := other.mesh.get_aabb()
+		inside = other_box.position.z >= 192.8 - 0.01 and other_box.end.z <= 354.0 + 0.01 and other_box.position.x >= 154.5 - 0.01
+	_expect_true(inside, "the strip of the powder room is empty or stays inside its walls")
 
 
 func _test_toggle_every_turns_both_lights() -> void:
