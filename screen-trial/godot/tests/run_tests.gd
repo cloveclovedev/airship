@@ -22,6 +22,8 @@ var _frames := 0
 func _initialize() -> void:
 	_test_project_names_forward_plus_and_the_screen()
 	_test_art_dir_from_user_args()
+	_test_load_scene_rejects_an_empty_file()
+	_test_opening_ends_under_a_cut_wall()
 	_data = Room.load_scene(_art_dir())
 	_expect_true(not _data.is_empty(), "scene.json loads")
 	if _data.is_empty():
@@ -72,13 +74,37 @@ func _test_art_dir_from_user_args() -> void:
 	_expect_equal(Room.art_dir(PackedStringArray(["--art="]), project), "/home/a/screen-trial/art", "an empty --art keeps the default")
 
 
+func _test_load_scene_rejects_an_empty_file() -> void:
+	var dir := ProjectSettings.globalize_path("user://empty-art")
+	DirAccess.make_dir_recursive_absolute(dir)
+	FileAccess.open(dir.path_join("scene.json"), FileAccess.WRITE).close()
+	_expect_true(Room.load_scene(dir).is_empty(), "an empty scene.json gives no scene")
+	_expect_true(Room.load_scene(dir.path_join("absent")).is_empty(), "an absent scene.json gives no scene")
+	DirAccess.remove_absolute(dir.path_join("scene.json"))
+
+
+func _test_opening_ends_under_a_cut_wall() -> void:
+	var walls := [
+		{"x1": 0.0, "y1": 0.0, "x2": 100.0, "y2": 0.0, "height": 60.0},
+		{"x1": 0.0, "y1": 0.0, "x2": 0.0, "y2": 100.0, "height": 240.0},
+	]
+	var cut := {"x1": 10.0, "y1": 0.0, "x2": 50.0, "y2": 0.0, "bottom": 90.0, "top": 180.0}
+	_expect_equal(Room._opening_top(walls, cut), 60.0 - Room.DOOR_TOP_GAP_CM, "a window on a cut wall ends under the wall")
+	var full := {"x1": 0.0, "y1": 10.0, "x2": 0.0, "y2": 50.0, "bottom": 0.0, "top": 200.0}
+	_expect_equal(Room._opening_top(walls, full), 200.0, "a door on a full wall keeps its top")
+	var free := {"x1": 50.0, "y1": 50.0, "x2": 50.0, "y2": 90.0, "bottom": 90.0, "top": 180.0}
+	_expect_equal(Room._opening_top(walls, free), 180.0, "a window on no wall keeps its top")
+
+
 func _test_scene_has_a_node_for_each_item() -> void:
 	var groups := {
+		"BaseFloors": "base_floors",
 		"Rooms": "rooms",
 		"Walls": "walls",
 		"Doors": "doors",
 		"Windows": "windows",
 		"Furniture": "furniture",
+		"Railings": "railings",
 	}
 	for group in groups:
 		var items: Array = _data[groups[group]]
@@ -90,15 +116,21 @@ func _test_scene_has_a_node_for_each_item() -> void:
 		for item in items:
 			var child := node.get_node_or_null(NodePath(item.name))
 			_expect_true(child is MeshInstance3D and child.mesh != null, "%s has a mesh node %s" % [group, item.name])
+			if child is MeshInstance3D:
+				var material := child.material_override as StandardMaterial3D
+				_expect_true(material != null and material.albedo_texture != null, "%s %s has a texture" % [group, item.name])
+				if material != null:
+					_expect_equal(material.texture_filter, BaseMaterial3D.TEXTURE_FILTER_NEAREST, "texture filter of %s" % item.name)
+	# A wall box reaches past both ends of its line, so that corners close.
+	var outer_left := _scene.get_node_or_null("Walls/outer_left") as MeshInstance3D
+	_expect_true(outer_left != null, "node Walls/outer_left exists")
+	if outer_left != null:
+		var box := outer_left.mesh.get_aabb()
+		_expect_true(is_equal_approx(box.position.z, 95.2 - Room.WALL_CM / 2.0) and is_equal_approx(box.end.z, 842.2 + Room.WALL_CM / 2.0), "outer_left reaches past its ends: %s" % box)
 	var dog := _scene.get_node_or_null(NodePath(_data.dog.name))
 	_expect_true(dog is Sprite3D and dog.texture != null, "the dog is a Sprite3D with a texture")
 	if dog is Sprite3D:
 		_expect_equal(dog.texture_filter, BaseMaterial3D.TEXTURE_FILTER_NEAREST, "dog texture filter")
-	var wall := _scene.get_node_or_null("Walls").get_child(0) as MeshInstance3D
-	var material := wall.material_override as StandardMaterial3D
-	_expect_true(material != null and material.albedo_texture != null, "a wall has a texture")
-	if material != null:
-		_expect_equal(material.texture_filter, BaseMaterial3D.TEXTURE_FILTER_NEAREST, "wall texture filter")
 
 
 func _test_camera_maps_each_case_to_its_pixel() -> void:

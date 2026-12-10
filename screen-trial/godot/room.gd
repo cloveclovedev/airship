@@ -15,7 +15,7 @@ const GLASS_CM := 2.0
 ## The floors of the rooms lie this much above the base floors, so that the two
 ## do not fight for the same pixels.
 const ROOM_FLOOR_CM := 0.3
-## A door on a cut wall ends this much under the top of its wall, so that the
+## A door or a window on a cut wall ends this much under the top of its wall, so that the
 ## top faces of the two do not fight for the same pixels.
 const DOOR_TOP_GAP_CM := 0.3
 ## The size of one pixel of the dog sprite in cm.
@@ -39,12 +39,16 @@ static func art_dir(user_args: PackedStringArray, project_dir: String) -> String
 
 
 ## Reads scene.json of the art directory. Returns an empty dictionary and logs
-## an error when the file is absent or is not a JSON object.
+## an error when the file cannot be read, is empty, or is not a JSON object.
 static func load_scene(dir: String) -> Dictionary:
 	var path := dir.path_join("scene.json")
 	var text := FileAccess.get_file_as_string(path)
+	var err := FileAccess.get_open_error()
+	if err != OK:
+		push_error("Cannot read %s (%s). Name the art directory with --art=<dir>." % [path, error_string(err)])
+		return {}
 	if text.is_empty():
-		push_error("Cannot read %s (%s). Name the art directory with --art=<dir>." % [path, error_string(FileAccess.get_open_error())])
+		push_error("%s is empty." % path)
 		return {}
 	var data: Variant = JSON.parse_string(text)
 	if not data is Dictionary:
@@ -102,23 +106,29 @@ static func build(parent: Node3D, scene: Dictionary, dir: String) -> void:
 		rooms.add_child(_mesh_node(r.name, _floor_mesh(r.polygon, ROOM_FLOOR_CM), _material(r.texture, dir, textures)))
 	var walls := _group(parent, "Walls")
 	for w in scene.walls:
-		walls.add_child(_mesh_node(w.name, _line_box(w, WALL_CM, 0.0, float(w.height), UV.SURFACE, 0.0), _material(w.texture, dir, textures)))
+		# A wall box reaches half its thickness past each end of its line, so
+		# that two walls meet with no notch at a corner.
+		walls.add_child(_mesh_node(w.name, _line_box(w, WALL_CM, 0.0, float(w.height), UV.SURFACE, 0.0, WALL_CM / 2.0), _material(w.texture, dir, textures)))
 	var doors := _group(parent, "Doors")
 	for d in scene.doors:
-		var top := float(d.top)
-		var wall_height := _wall_height_at(scene.walls, d)
-		if wall_height > 0.0 and wall_height < top:
-			top = wall_height - DOOR_TOP_GAP_CM
+		var top := _opening_top(scene.walls, d)
+		if top <= float(d.bottom):
+			push_error("The door %s has no height under its wall; it is not drawn." % d.name)
+			continue
 		# The door texture runs from the top of the door to the floor, so a
 		# door cut by its wall shows only the lower part of the texture.
 		var v_top := (float(d.top) - top) / (float(d.top) - float(d.bottom))
-		doors.add_child(_mesh_node(d.name, _line_box(d, DOOR_CM, float(d.bottom), top, UV.DOOR, v_top), _material(d.texture, dir, textures)))
+		doors.add_child(_mesh_node(d.name, _line_box(d, DOOR_CM, float(d.bottom), top, UV.DOOR, v_top, 0.0), _material(d.texture, dir, textures)))
 	var windows := _group(parent, "Windows")
 	for w in scene.windows:
-		windows.add_child(_mesh_node(w.name, _line_box(w, GLASS_CM, float(w.bottom), float(w.top), UV.SURFACE, 0.0), _material(w.texture, dir, textures)))
+		var top := _opening_top(scene.walls, w)
+		if top <= float(w.bottom):
+			push_error("The window %s has no height under its wall; it is not drawn." % w.name)
+			continue
+		windows.add_child(_mesh_node(w.name, _line_box(w, GLASS_CM, float(w.bottom), top, UV.SURFACE, 0.0, 0.0), _material(w.texture, dir, textures)))
 	var railings := _group(parent, "Railings")
 	for r in scene.railings:
-		railings.add_child(_mesh_node(r.name, _line_box(r, GLASS_CM, 0.0, float(r.height), UV.SURFACE, 0.0), _material(r.texture, dir, textures)))
+		railings.add_child(_mesh_node(r.name, _line_box(r, GLASS_CM, 0.0, float(r.height), UV.SURFACE, 0.0, 0.0), _material(r.texture, dir, textures)))
 	var furniture := _group(parent, "Furniture")
 	for f in scene.furniture:
 		var mode := UV.SURFACE if _is_surface(f.texture) else UV.FURNITURE
@@ -201,6 +211,16 @@ static func _material(texture: String, dir: String, cache: Dictionary) -> Standa
 	return mat
 
 
+## Returns the top of a door or a window as drawn. An opening on a wall that
+## is lower than the opening ends just under the top of that wall.
+static func _opening_top(walls: Array, opening: Dictionary) -> float:
+	var top := float(opening.top)
+	var wall_height := _wall_height_at(walls, opening)
+	if wall_height > 0.0 and wall_height < top:
+		top = wall_height - DOOR_TOP_GAP_CM
+	return top
+
+
 ## Returns the height of the wall that holds the line of an opening, or 0 when
 ## no wall holds it.
 static func _wall_height_at(walls: Array, opening: Dictionary) -> float:
@@ -234,16 +254,17 @@ static func _floor_mesh(polygon: Array, z: float) -> ArrayMesh:
 
 
 ## Makes a box around the line x1, y1, x2, y2 of an item, thick across the
-## line, from the height bottom to the height top. The lines are along x or y.
-static func _line_box(item: Dictionary, thickness: float, bottom: float, top: float, mode: UV, v_top: float) -> ArrayMesh:
+## line, from the height bottom to the height top. The box reaches the length
+## extend past each end of the line. The lines are along x or y.
+static func _line_box(item: Dictionary, thickness: float, bottom: float, top: float, mode: UV, v_top: float, extend: float) -> ArrayMesh:
 	var x1 := minf(float(item.x1), float(item.x2))
 	var x2 := maxf(float(item.x1), float(item.x2))
 	var y1 := minf(float(item.y1), float(item.y2))
 	var y2 := maxf(float(item.y1), float(item.y2))
 	var half := thickness / 2.0
 	if x2 - x1 >= y2 - y1:
-		return _box_mesh(x1, y1 - half, bottom, x2, y2 + half, top, mode, v_top)
-	return _box_mesh(x1 - half, y1, bottom, x2 + half, y2, top, mode, v_top)
+		return _box_mesh(x1 - extend, y1 - half, bottom, x2 + extend, y2 + half, top, mode, v_top)
+	return _box_mesh(x1 - half, y1 - extend, bottom, x2 + half, y2 + extend, top, mode, v_top)
 
 
 ## Makes a box from (x0, y0, z0) to (x1, y1, z1) with no bottom face.

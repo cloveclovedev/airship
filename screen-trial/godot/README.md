@@ -33,7 +33,7 @@ A relative directory is relative to `screen-trial/godot/`:
 godot --path screen-trial/godot -- --art=/tmp/my-art
 ```
 
-An absent `scene.json` logs one error and leaves the screen black.
+An absent or empty `scene.json` logs an error that names the file, and the screen stays black.
 
 ## Take a screenshot
 
@@ -57,7 +57,8 @@ Movie Maker mode also writes the sound to `/tmp/scene-b/f.wav`.
 - The nodes `BaseFloors`, `Rooms`, `Walls`, `Doors`, `Windows`, `Railings`, and `Furniture` hold one `MeshInstance3D` for each item, named as in `scene.json`.
 - The dog is a `Sprite3D` (`dog`) that faces the camera, standing on the floor at the center of its box.
 - Each texture uses the nearest filter, so the pixel art keeps hard pixels. A surface tile repeats every 64 cm, so one texel is 1 cm.
-- A wall, a door, and a window are boxes along their line. A door on a cut wall ends at the height of its wall.
+- A wall, a door, and a window are boxes along their line. A wall box reaches 2 cm past each end of its line, so corners close.
+- A door or a window on a cut wall ends at the height of its wall. An opening with no height left is not drawn, and the app logs an error.
 - An ambient light and one soft directional light show the faces of each box. The light items of `scene.json` come in a later issue.
 
 ## Run the tests
@@ -67,7 +68,7 @@ scripts/test-godot.sh
 ```
 
 The script tests the clock project first, then this project, with the same rules; see "Run the tests" in [`../../godot/README.md`](../../godot/README.md).
-The tests of this project check `project.godot`, the argument `--art`, one node for each item of `scene.json`, and the camera against each case of `../art/projection-cases.json`, within 2 pixels.
+The tests of this project check `project.godot`, the argument `--art`, the cut of an opening, one textured node for each item of `scene.json`, and the camera against each case of `../art/projection-cases.json`, within 2 pixels.
 
 ## Files
 
