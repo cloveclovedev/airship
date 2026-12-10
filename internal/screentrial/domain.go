@@ -39,7 +39,12 @@ type Scene struct {
 	Furniture  []Item    `json:"furniture"`
 	Dog        Item      `json:"dog"`
 	Railings   []Railing `json:"railings"`
-	Lights     []Light   `json:"lights"`
+	// Lights are the light items: the two lights that a click turns on and
+	// off.
+	Lights []Light `json:"lights"`
+	// FixedLights are the other lights of the home. Each keeps its usual
+	// state.
+	FixedLights []FixedLight `json:"fixed_lights"`
 }
 
 // Screen is the size of the screen in pixels.
@@ -146,16 +151,31 @@ type Railing struct {
 	Texture string  `json:"texture"`
 }
 
-// Light is a light item: a round light with the radius R on the ceiling of
-// the room Room, at (X, Y, Z).
+// Light is a round light with the radius R in the room Room, at (X, Y, Z).
+// Kind is "ceiling", "sink", or "bar". Color is "warm_white" or "white".
+// Brightness is relative to a ceiling light, which has 1.
 type Light struct {
-	Name    string  `json:"name"`
-	Room    string  `json:"room"`
-	X       float64 `json:"x"`
-	Y       float64 `json:"y"`
-	Z       float64 `json:"z"`
-	R       float64 `json:"r"`
-	Texture string  `json:"texture"`
+	Name       string  `json:"name"`
+	Room       string  `json:"room"`
+	Kind       string  `json:"kind"`
+	Color      string  `json:"color"`
+	Brightness float64 `json:"brightness"`
+	X          float64 `json:"x"`
+	Y          float64 `json:"y"`
+	Z          float64 `json:"z"`
+	R          float64 `json:"r"`
+	Texture    string  `json:"texture"`
+}
+
+// FixedLight is a light that is not a light item. On is its usual state; the
+// key is required. A "bar" is a box instead of a round light: it covers the
+// rectangle from (X, Y) with the width W along x and the depth D along y,
+// and Z is the height of its lower face.
+type FixedLight struct {
+	Light
+	On *bool   `json:"on"`
+	W  float64 `json:"w,omitempty"`
+	D  float64 `json:"d,omitempty"`
 }
 
 // Load reads a scene from r. It fails on an unknown key, on data after the
@@ -178,7 +198,12 @@ func Load(r io.Reader) (Scene, error) {
 
 // check returns an error when the units are not cm, the projection is not
 // orthogonal, a size or a height is not positive, a name is empty or not
-// unique, a wall kind or an item shape is unknown, or a light names no room.
+// unique, a wall kind, an item shape, a light kind, or a light color is
+// unknown, a light brightness is not positive, or a light names no room. It
+// also fails on a light item of the kind "bar", on a fixed light with no
+// usual state, on a fixed light with a height that is not above 0 and at most
+// the wall height, on a bar with a size that is not positive or with a
+// radius, and on a round fixed light with no radius or with a box size.
 func check(s Scene) error {
 	if s.Units != "cm" {
 		return fmt.Errorf("the scene has the units %q, want \"cm\"", s.Units)
@@ -250,12 +275,45 @@ func check(s Scene) error {
 			return fmt.Errorf("the railing %q has a height that is not positive", r.Name)
 		}
 	}
-	for _, l := range s.Lights {
+	lights := append([]Light{}, s.Lights...)
+	for _, f := range s.FixedLights {
+		lights = append(lights, f.Light)
+	}
+	for _, l := range lights {
 		if err := name(l.Name); err != nil {
 			return err
 		}
 		if !rooms[l.Room] {
 			return fmt.Errorf("the light %q names the room %q, which the scene does not have", l.Name, l.Room)
+		}
+		if l.Kind != "ceiling" && l.Kind != "sink" && l.Kind != "bar" {
+			return fmt.Errorf("the light %q has the kind %q, want \"ceiling\", \"sink\", or \"bar\"", l.Name, l.Kind)
+		}
+		if l.Color != "warm_white" && l.Color != "white" {
+			return fmt.Errorf("the light %q has the color %q, want \"warm_white\" or \"white\"", l.Name, l.Color)
+		}
+		if l.Brightness <= 0 {
+			return fmt.Errorf("the light %q has a brightness that is not positive", l.Name)
+		}
+	}
+	for _, l := range s.Lights {
+		if l.Kind == "bar" {
+			return fmt.Errorf("the light item %q has the kind \"bar\", want a round light", l.Name)
+		}
+	}
+	for _, f := range s.FixedLights {
+		if f.On == nil {
+			return fmt.Errorf("the fixed light %q has no \"on\"", f.Name)
+		}
+		if f.Z <= 0 || f.Z > s.WallHeight {
+			return fmt.Errorf("the fixed light %q has the height %v, want above 0 and at most %v", f.Name, f.Z, s.WallHeight)
+		}
+		if f.Kind == "bar" {
+			if f.W <= 0 || f.D <= 0 || f.R != 0 {
+				return fmt.Errorf("the bar %q needs a positive \"w\" and \"d\" and no \"r\"", f.Name)
+			}
+		} else if f.R <= 0 || f.W != 0 || f.D != 0 {
+			return fmt.Errorf("the round fixed light %q needs a positive \"r\" and no \"w\" or \"d\"", f.Name)
 		}
 	}
 	return nil

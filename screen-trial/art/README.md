@@ -6,13 +6,13 @@ Candidate A reads them in [`../browser/`](../browser/README.md), and candidate B
 
 | File | Content |
 |---|---|
-| `scene.json` | The layout of the home, the camera, and the light items. |
+| `scene.json` | The layout of the home, the camera, the light items, and the fixed lights. |
 | `projection-cases.json` | Points of the scene with their pixels, for the tests of both candidates. |
 | `textures/<name>.png` | One placeholder texture for each texture name of `scene.json`. |
 
 The layout follows [`docs/ja/designs/screen-trial/floor-plan.md`](../../docs/ja/designs/screen-trial/floor-plan.md) and its `floor-plan.svg`.
 The Go types, `Load`, and `Project` are in `internal/screentrial/domain.go`.
-`go test ./internal/screentrial/` compares the scene with `floor-plan.svg`: the outline, the balcony outline, the labelled rectangles, the pillar, the chair, the lights, the walls, the doors, and the windows. It also checks the cases.
+`go test ./internal/screentrial/` compares the scene with `floor-plan.svg`: the outline, the balcony outline, the labelled rectangles, the pillar, the chair, the light items, the fixed lights, the walls, the doors, and the windows. It also checks the cases.
 
 ## Units and axes
 
@@ -24,7 +24,8 @@ The Go types, `Load`, and `Project` are in `internal/screentrial/domain.go`.
 ## Format
 
 `scene.json` is one JSON object. Every name is English, in lower case, and unique in the file.
-`Load` fails on an unknown key, on data after the object, on units other than cm, on a projection other than orthogonal, on a size or a height that is not positive, on an empty or repeated name, on an unknown wall `kind` or item `shape`, and on a light whose `room` names no room.
+`Load` fails on an unknown key, on data after the object, on units other than cm, on a projection other than orthogonal, on a size or a height that is not positive, on an empty or repeated name, on an unknown wall `kind`, item `shape`, light `kind`, or light `color`, on a light `brightness` that is not positive, and on a light or a fixed light whose `room` names no room.
+It also fails on a light item of the kind `"bar"`, on a fixed light with no `on`, on a fixed light whose `z` is not above 0 and at most `wall_height`, on a bar whose `w` or `d` is not positive or that has `r`, and on a round fixed light whose `r` is not positive or that has `w` or `d`.
 
 | Key | Content |
 |---|---|
@@ -40,9 +41,21 @@ The Go types, `Load`, and `Project` are in `internal/screentrial/domain.go`.
 | `furniture` | Each piece: `name`, `shape`, `h` (height), and `texture`. A `"box"` covers `x`, `y` with the width `w` along x and the depth `d` along y. A `"cylinder"` has the center `cx`, `cy` and the radius `r`. |
 | `dog` | The dog, an apricot toy poodle at the dog place, in the form of a piece of furniture. |
 | `railings` | The glass railing of the balcony: `name`, the line `x1`, `y1`, `x2`, `y2`, `height`, and `texture`. |
-| `lights` | Each light item on the ceiling: `name`, `room` (the name of its room), the center `x`, `y`, `z`, the radius `r`, and `texture`. |
+| `lights` | Each light item on the ceiling: `name`, `room` (the name of its room), `kind`, `color`, `brightness`, the center `x`, `y`, `z`, the radius `r`, and `texture`. The two light items are `toilet_light` and `powder_room_light`, in this order. A click turns them on and off, so they have no usual state. |
+| `fixed_lights` | Every other light of the home, from the orange marks of `floor-plan.svg`: the keys of a light item, and `on`. A `"bar"` has no `r`: it is a box from `x`, `y` with the width `w` along x and the depth `d` along y, and `z` is the height of its lower face. |
 
 Each `texture` is the name of a texture file in `textures/`: `textures/<texture>.png`.
+
+The fields of a light:
+
+| Key | Content |
+|---|---|
+| `kind` | `"ceiling"` (on the ceiling), `"sink"` (over a sink), or `"bar"` (the display bar over the desk, facing down onto the desk). |
+| `color` | `"warm_white"` or `"white"`. Only the two sink lights are white. |
+| `brightness` | Above 0. A ceiling light has 1, and the other kinds are smaller. `go test ./internal/screentrial/` checks this rule, and that each `z` is above 0 and at most `wall_height`. |
+| `on` | Only on a fixed light, and required there: the usual state. Only `washbasin_light` is usually off. |
+
+No screen reads `fixed_lights`, `kind`, `color`, `brightness`, or `on` yet.
 
 ## What the scene leaves out
 
