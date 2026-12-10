@@ -52,11 +52,15 @@ func _process(_delta: float) -> bool:
 		_test_camera_blurs_in_front_of_and_behind_the_focus()
 		_test_click_changes_only_that_light()
 		_test_light_and_emission_follow_the_brightness()
-		_test_light_items_are_the_only_light()
+		_test_lights_of_the_home_are_the_only_light()
+		_test_fixed_lights_stand_at_their_places()
+		_test_fixed_lights_keep_their_usual_state()
+		_test_click_on_a_fixed_lamp_changes_nothing()
 		_test_lights_cast_shadows_on_every_layer()
 		_test_each_wall_and_door_casts_a_full_wall_shadow()
 		_test_albedo_stays_at_each_brightness()
 		_test_light_stays_in_its_room()
+		_test_fixed_lights_leave_the_rooms_of_the_items_dark()
 		_test_toggle_every_turns_both_lights()
 	print("%d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -327,7 +331,7 @@ func _test_light_and_emission_follow_the_brightness() -> void:
 		_expect_true(is_equal_approx(glow.light_energy, Light.LIGHT_ENERGY * float(l.brightness)), "light energy of %s at brightness 1: %s" % [l.name, glow.light_energy])
 
 
-func _test_light_items_are_the_only_light() -> void:
+func _test_lights_of_the_home_are_the_only_light() -> void:
 	var suns := _scene.find_children("*", "DirectionalLight3D", true, false)
 	_expect_equal(suns.size(), 0, "the scene holds no DirectionalLight3D")
 	var worlds := _scene.find_children("*", "WorldEnvironment", true, false)
@@ -337,7 +341,88 @@ func _test_light_items_are_the_only_light() -> void:
 		_expect_true(is_equal_approx(w.environment.ambient_light_energy, Room.AMBIENT_ENERGY), "ambient energy %s, want %s" % [w.environment.ambient_light_energy, Room.AMBIENT_ENERGY])
 		_expect_true(Room.AMBIENT_ENERGY > 0.0, "the ambient energy is above 0, so a dark room is not black")
 	var lights := _scene.find_children("*", "Light3D", true, false)
-	_expect_equal(lights.size(), _data.lights.size(), "the scene holds one Light3D for each light item")
+	_expect_equal(lights.size(), _data.lights.size() + _data.fixed_lights.size(), "the scene holds one Light3D for each light item and each fixed light")
+
+
+## Returns the point of Godot at the center of the top face of the lamp of l.
+func _lamp_top(l: Dictionary) -> Vector3:
+	if l.kind == "bar":
+		return Room.point(float(l.x) + float(l.w) / 2.0, float(l.y) + float(l.d) / 2.0, float(l.z) + Light.LAMP_CM)
+	return Room.point(float(l.x), float(l.y), float(l.z))
+
+
+func _test_fixed_lights_stand_at_their_places() -> void:
+	var fixed: Array = _data.fixed_lights
+	_expect_equal(fixed.size(), 9, "nine fixed lights")
+	for l in fixed:
+		var lamp := _scene.get_node_or_null("Lights/%s" % l.name) as MeshInstance3D
+		var glow := _scene.get_node_or_null("Lights/%s_glow" % l.name) as Light3D
+		_expect_true(lamp != null and lamp.mesh != null, "%s has a lamp" % l.name)
+		_expect_true(glow != null, "%s has a 3D light" % l.name)
+		if lamp == null or glow == null:
+			continue
+		var want := "SpotLight3D" if l.kind == "bar" else "OmniLight3D"
+		_expect_equal(glow.get_class(), want, "the 3D light of %s, of the kind %s" % [l.name, l.kind])
+		var place := _lamp_top(l)
+		var depth := Light.LAMP_CM + (Light.BAR_DROP_CM if l.kind == "bar" else Light.LIGHT_DROP_CM)
+		var under := Vector3(place.x, place.y - depth, place.z)
+		_expect_true(glow.global_position.is_equal_approx(under), "the 3D light of %s is at %s, want %s" % [l.name, glow.global_position, under])
+		# The lamp covers its place: the top of its box is at the top of the lamp.
+		var box := lamp.global_transform * lamp.mesh.get_aabb()
+		_expect_true(box.grow(0.01).has_point(place) and is_equal_approx(box.end.y, place.y), "the lamp of %s holds %s: %s" % [l.name, place, box])
+		_expect_true(glow.shadow_enabled, "the light of %s casts shadows" % l.name)
+		_expect_equal(glow.light_cull_mask, 0xFFFFFFFF, "the light of %s lights every render layer" % l.name)
+		_expect_equal(glow.light_color, Light.color(l.color), "light color of %s" % l.name)
+		var material := lamp.material_override as StandardMaterial3D
+		_expect_true(material != null and material.emission_enabled and material.emission == Light.color(l.color), "the lamp of %s glows in its color" % l.name)
+	var bar := _scene.get_node_or_null("Lights/display_bar_glow") as SpotLight3D
+	_expect_true(bar != null, "display_bar has a SpotLight3D")
+	if bar != null:
+		# A SpotLight3D shines along its -Z axis.
+		var down := bar.global_basis * Vector3.FORWARD
+		_expect_true(down.is_equal_approx(Vector3.DOWN), "the light of display_bar points straight down: %s" % down)
+	var washbasin := _scene.get_node_or_null("Lights/washbasin_light_glow") as Light3D
+	_expect_true(washbasin != null and not washbasin.visible, "washbasin_light, usually off, gives no light")
+
+
+## Checks that each fixed light shows its usual state on of scene.json.
+func _expect_usual_state(when: String) -> void:
+	for l in _data.fixed_lights:
+		var lamp := _scene.get_node_or_null("Lights/%s" % l.name) as MeshInstance3D
+		var glow := _scene.get_node_or_null("Lights/%s_glow" % l.name) as Light3D
+		if lamp == null or glow == null:
+			continue
+		var b := 1.0 if l.on else 0.0
+		var material := lamp.material_override as StandardMaterial3D
+		_expect_equal(glow.visible, bool(l.on), "%s: %s shines" % [when, l.name])
+		_expect_true(is_equal_approx(glow.light_energy, Light.light_energy(float(l.brightness), b)), "%s: light energy of %s is %s" % [when, l.name, glow.light_energy])
+		_expect_true(is_equal_approx(material.emission_energy_multiplier, Light.emission_energy(b)), "%s: emission of %s is %s" % [when, l.name, material.emission_energy_multiplier])
+
+
+func _test_fixed_lights_keep_their_usual_state() -> void:
+	var kitchen: Array = _data.fixed_lights.filter(func(i): return i.name == "kitchen_light")
+	_expect_equal(kitchen.size(), 1, "scene.json has one kitchen_light")
+	for l in kitchen:
+		var glow := _scene.get_node_or_null("Lights/kitchen_light_glow") as Light3D
+		_expect_true(glow != null and is_equal_approx(glow.light_energy, Light.LIGHT_ENERGY * float(l.brightness)), "the energy of kitchen_light follows its brightness")
+	for opts in [["--lights=off"], ["--lights=on"], ["--toggle-every=2000"]]:
+		_scene.start(Light.options(PackedStringArray(opts)), 0)
+		_scene.step(4500)
+		_expect_usual_state(" ".join(opts))
+	_scene.start(Light.options(PackedStringArray()), 0)
+
+
+func _test_click_on_a_fixed_lamp_changes_nothing() -> void:
+	var camera := _scene.get_node_or_null("Camera") as Camera3D
+	if camera == null:
+		return
+	_scene.start(Light.options(PackedStringArray()), 0)
+	for l in _data.fixed_lights:
+		var before: Array = _scene.fades.duplicate(true)
+		var pixel := camera.unproject_position(_lamp_top(l))
+		_expect_equal(_scene.click_at(pixel, 1000), -1, "a click at the pixel of %s hits no light item" % l.name)
+		_expect_equal(_scene.fades, before, "a click on %s changes no fade" % l.name)
+	_expect_usual_state("after the clicks")
 
 
 func _test_lights_cast_shadows_on_every_layer() -> void:
@@ -395,31 +480,53 @@ func _test_light_stays_in_its_room() -> void:
 		var glow := _scene.get_node_or_null("Lights/%s_glow" % l.name) as OmniLight3D
 		if glow == null:
 			continue
-		var from := glow.global_position
-		var lit := []
-		for r in _data.rooms:
-			if r.name == l.room:
-				continue
-			var polygon := Light._polygon(r.polygon)
-			var bounds := Rect2(polygon[0], Vector2.ZERO)
-			for p in polygon:
-				bounds = bounds.expand(p)
-			for x in range(int(bounds.position.x), int(bounds.end.x) + 1, 5):
-				for y in range(int(bounds.position.y), int(bounds.end.y) + 1, 5):
-					if not Geometry2D.is_point_in_polygon(Vector2(x, y), polygon):
-						continue
-					for z in [Room.ROOM_FLOOR_CM, 100.0]:
-						var to := Room.point(float(x), float(y), z)
-						if to.distance_to(from) >= Light.LIGHT_RANGE_CM:
-							continue
-						var blocked := false
-						for box: AABB in boxes:
-							if box.intersects_segment(from, to):
-								blocked = true
-								break
-						if not blocked:
-							lit.append("%s (%d, %d, %d)" % [r.name, x, y, z])
+		var others: Array = _data.rooms.filter(func(r): return r.name != l.room)
+		var lit := _lit_points(glow.global_position, Light.LIGHT_RANGE_CM, others, boxes)
 		_expect_true(lit.is_empty(), "the light of %s reaches no other room: %d points, first %s" % [l.name, lit.size(), lit.slice(0, 3)])
+
+
+func _test_fixed_lights_leave_the_rooms_of_the_items_dark() -> void:
+	var boxes := _shadow_boxes()
+	var item_rooms: Array = _data.lights.map(func(l): return l.room)
+	var dark: Array = _data.rooms.filter(func(r): return r.name in item_rooms)
+	_expect_equal(dark.size(), 2, "the light items light two rooms")
+	# With both light items off, no fixed light that is on reaches a point of
+	# the rooms of the light items. The range of a SpotLight3D is used as a
+	# sphere, which holds its cone.
+	for l in _data.fixed_lights:
+		var glow := _scene.get_node_or_null("Lights/%s_glow" % l.name) as Light3D
+		if glow == null or not l.on:
+			continue
+		var reach: float = glow.spot_range if glow is SpotLight3D else glow.omni_range
+		var lit := _lit_points(glow.global_position, reach, dark, boxes)
+		_expect_true(lit.is_empty(), "the light of %s reaches no room of a light item: %d points, first %s" % [l.name, lit.size(), lit.slice(0, 3)])
+
+
+## Returns the points on the floor of the rooms, and 100 cm above it, within
+## reach of from, that no box of boxes hides from from. Points are 5 cm apart.
+func _lit_points(from: Vector3, reach: float, rooms: Array, boxes: Array) -> Array:
+	var lit := []
+	for r in rooms:
+		var polygon := Light._polygon(r.polygon)
+		var bounds := Rect2(polygon[0], Vector2.ZERO)
+		for p in polygon:
+			bounds = bounds.expand(p)
+		for x in range(int(bounds.position.x), int(bounds.end.x) + 1, 5):
+			for y in range(int(bounds.position.y), int(bounds.end.y) + 1, 5):
+				if not Geometry2D.is_point_in_polygon(Vector2(x, y), polygon):
+					continue
+				for z in [Room.ROOM_FLOOR_CM, 100.0]:
+					var to := Room.point(float(x), float(y), z)
+					if to.distance_to(from) >= reach:
+						continue
+					var blocked := false
+					for box: AABB in boxes:
+						if box.intersects_segment(from, to):
+							blocked = true
+							break
+					if not blocked:
+						lit.append("%s (%d, %d, %d)" % [r.name, x, y, z])
+	return lit
 
 
 ## Returns the albedo color of each material of the floors, the walls, the

@@ -8,10 +8,11 @@ extends RefCounted
 ## click sets the other state as the new goal from the current brightness, so
 ## a click during a fade turns the fade around with no jump.
 ##
-## The two light items are the only light of the scene. While a light is on,
-## the item glows and a 3D light at the item lights its room and casts
-## shadows. The walls and the doors keep the light in its room. While both
-## lights are off, only the dim ambient light of room.gd shows the scene.
+## The two light items and the fixed lights are the only light of the scene.
+## While a light is on, its lamp glows and a 3D light at the lamp lights its
+## room and casts shadows. The walls and the doors keep the light in its room.
+## A fixed light stays at its usual state. While both light items are off,
+## their rooms show only the dim ambient light of room.gd.
 
 const LIGHTS_ARGUMENT := "--lights="
 const TOGGLE_ARGUMENT := "--toggle-every="
@@ -25,6 +26,14 @@ const LAMP_CM := 4.0
 const LIGHT_DROP_CM := 20.0
 ## The reach of the 3D light in cm. The light fades to 0 at this distance.
 const LIGHT_RANGE_CM := 260.0
+## The SpotLight3D of a bar hangs this much under the lower face of its lamp,
+## so that the lamp does not hide it.
+const BAR_DROP_CM := 1.0
+## The reach of the SpotLight3D of a bar in cm, past the desk to the floor.
+const BAR_RANGE_CM := 160.0
+## The angle of the cone of the SpotLight3D of a bar from its axis, in degrees.
+## It covers the desk under the bar.
+const BAR_ANGLE_DEGREES := 60.0
 ## The energy of the 3D light and of the emission of the lamp at brightness 1,
 ## for a light of the brightness 1 of scene.json.
 const LIGHT_ENERGY := 2.2
@@ -145,7 +154,6 @@ static func build(parent: Node3D, scene: Dictionary, dir: String) -> Array:
 	var items := []
 	for l in scene.lights:
 		var top := float(l.z)
-		var light_color := color(String(l.color))
 		var lamp := MeshInstance3D.new()
 		lamp.name = l.name
 		lamp.mesh = _lamp_mesh(float(l.x), float(l.y), float(l.r), LAMP_CM)
@@ -153,25 +161,10 @@ static func build(parent: Node3D, scene: Dictionary, dir: String) -> Array:
 		# The lamp hangs above its light, so its shadow would fall only on the
 		# ceiling, which the scene does not have.
 		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var material := Room._material(l.texture, dir, {})
-		# The round lamp picture has transparent corners.
-		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-		material.emission_enabled = true
-		material.emission = light_color
-		material.emission_texture = material.albedo_texture
+		var material := _lamp_material(l, dir)
 		lamp.material_override = material
 		group.add_child(lamp)
-		var glow := OmniLight3D.new()
-		glow.name = "%s_glow" % l.name
-		glow.position = Room.point(float(l.x), float(l.y), top - LAMP_CM - LIGHT_DROP_CM)
-		glow.light_color = light_color
-		glow.omni_range = LIGHT_RANGE_CM
-		# An attenuation of 0 leaves only the fade to the range, so that the
-		# light does not depend on the unit, 1 cm.
-		glow.omni_attenuation = 0.0
-		glow.shadow_enabled = true
-		glow.shadow_bias = SHADOW_BIAS
-		glow.shadow_normal_bias = SHADOW_NORMAL_BIAS
+		var glow := _omni_light(l)
 		group.add_child(glow)
 		items.append({"lamp": material, "light": glow, "brightness": float(l.brightness)})
 		var k := 0
@@ -179,6 +172,89 @@ static func build(parent: Node3D, scene: Dictionary, dir: String) -> Array:
 			group.add_child(Room._shadow_node(mesh, "%s_seal_%d" % [l.room, k]))
 			k += 1
 	return items
+
+
+## Builds the fixed lights of scene.json under the node "Lights" of build. A
+## fixed light is no light item: a click and the options of the lights leave it
+## at its usual state "on". For each fixed light: a lamp (a MeshInstance3D
+## named as in scene.json, with an emissive material) and a 3D light
+## "<name>_glow" with shadows. A light of the kind "bar" is a box lamp with a
+## SpotLight3D that points down, and any other kind is a round lamp with an
+## OmniLight3D. A light that is off gives no light, and its lamp does not glow.
+static func build_fixed(parent: Node3D, scene: Dictionary, dir: String) -> void:
+	var Room := preload("res://room.gd")
+	var group := parent.get_node("Lights") as Node3D
+	for l in scene.fixed_lights:
+		var lamp := MeshInstance3D.new()
+		lamp.name = l.name
+		var glow: Light3D
+		if l.kind == "bar":
+			# z of a bar is the height of its lower face.
+			var bottom := float(l.z)
+			lamp.mesh = Room._box_mesh(float(l.x), float(l.y), bottom, float(l.x) + float(l.w), float(l.y) + float(l.d), bottom + LAMP_CM, Room.UV.SURFACE, 0.0)
+			glow = _spot_light(l)
+		else:
+			lamp.mesh = _lamp_mesh(float(l.x), float(l.y), float(l.r), LAMP_CM)
+			lamp.position = Room.point(0.0, 0.0, float(l.z) - LAMP_CM)
+			glow = _omni_light(l)
+		# The lamp would cast its shadow only above or onto its own light.
+		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var material := _lamp_material(l, dir)
+		lamp.material_override = material
+		group.add_child(lamp)
+		group.add_child(glow)
+		show({"lamp": material, "light": glow, "brightness": float(l.brightness)}, 1.0 if l.on else 0.0)
+
+
+## Returns the emissive material of the lamp of the light l, in its color.
+static func _lamp_material(l: Dictionary, dir: String) -> StandardMaterial3D:
+	var Room := preload("res://room.gd")
+	var material := Room._material(l.texture, dir, {})
+	# The round lamp picture has transparent corners.
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	material.emission_enabled = true
+	material.emission = color(String(l.color))
+	material.emission_texture = material.albedo_texture
+	return material
+
+
+## Returns the OmniLight3D "<name>_glow" of the round light l, LIGHT_DROP_CM
+## under its lamp, with shadows.
+static func _omni_light(l: Dictionary) -> OmniLight3D:
+	var Room := preload("res://room.gd")
+	var glow := OmniLight3D.new()
+	glow.position = Room.point(float(l.x), float(l.y), float(l.z) - LAMP_CM - LIGHT_DROP_CM)
+	glow.omni_range = LIGHT_RANGE_CM
+	# An attenuation of 0 leaves only the fade to the range, so that the
+	# light does not depend on the unit, 1 cm.
+	glow.omni_attenuation = 0.0
+	_set_light(glow, l)
+	return glow
+
+
+## Returns the SpotLight3D "<name>_glow" of the bar l, at the center of the
+## lower face of its lamp. It points straight down onto the desk.
+static func _spot_light(l: Dictionary) -> SpotLight3D:
+	var Room := preload("res://room.gd")
+	var glow := SpotLight3D.new()
+	glow.position = Room.point(float(l.x) + float(l.w) / 2.0, float(l.y) + float(l.d) / 2.0, float(l.z) - BAR_DROP_CM)
+	# A SpotLight3D shines along its -Z axis. The turn about the X axis by -90
+	# degrees moves -Z to -Y, straight down.
+	glow.rotation = Vector3(-PI / 2.0, 0.0, 0.0)
+	glow.spot_range = BAR_RANGE_CM
+	glow.spot_angle = BAR_ANGLE_DEGREES
+	glow.spot_attenuation = 0.0
+	_set_light(glow, l)
+	return glow
+
+
+## Sets the name, the color, and the shadows of the 3D light of the light l.
+static func _set_light(glow: Light3D, l: Dictionary) -> void:
+	glow.name = "%s_glow" % l.name
+	glow.light_color = color(String(l.color))
+	glow.shadow_enabled = true
+	glow.shadow_bias = SHADOW_BIAS
+	glow.shadow_normal_bias = SHADOW_NORMAL_BIAS
 
 
 ## Makes the lamp: a cylinder with the whole lamp picture on its top disk. The
