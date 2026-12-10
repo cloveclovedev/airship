@@ -7,7 +7,7 @@
     "elevation_deg": 50,
     "scale": 2.6,
     "origin": { "x": 877.4, "y": 503.0 },
-    "focus": { "x": 179.3, "y": 193.15, "z": 240 }
+    "focus": { "x": 196.05, "y": 211.3, "z": 240 }
   },
   "fade_ms": 600,
   "wall_height": 240,
@@ -74,7 +74,7 @@
     { "name": "balcony_railing", "x1": 0.0, "y1": 942.8, "x2": 279.8, "y2": 942.8, "height": 110, "texture": "glass_railing" }
   ],
   "lights": [
-    { "name": "toilet_light", "room": "toilet", "x": 174.8, "y": 153.8, "z": 240, "r": 6, "texture": "ceiling_light" },
-    { "name": "powder_room_light", "room": "powder_room", "x": 183.8, "y": 232.5, "z": 240, "r": 6, "texture": "ceiling_light" }
+    { "name": "toilet_light", "room": "toilet", "x": 199.2, "y": 154.0, "z": 240, "r": 6, "texture": "ceiling_light" },
+    { "name": "powder_room_light", "room": "powder_room", "x": 192.9, "y": 268.6, "z": 240, "r": 6, "texture": "ceiling_light" }
   ]
 }
