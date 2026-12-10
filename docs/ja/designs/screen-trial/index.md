@@ -127,6 +127,8 @@ scripts/measure-idle.sh "godot --path godot" 600
 
 ![表現の試作の部品と、比べるページの場面の節](trial-media.svg)
 
+図の元ファイル: [trial-media.puml](trial-media.puml)
+
 図の流れのとおり、2つの候補は同じ間取りと絵から同じ場面を描き、このページの場面の節がその写真と動画を並べる。CPUとメモリ、作りやすさ、ホームサーバの行の数字は、次のissueで足す。
 
 場面は、[表現の試作に描く間取り](floor-plan.md)の住まいを右下から見下ろした絵である。照明の品は、トイレの`toilet_light`と洗面所の`powder_room_light`の2つで、クリックで点けたり消したりする。比べるのは、照明の光と、焦点の面から離れたもののぼかしである。開き方と描き方は、候補ごとのREADMEにある。
@@ -156,7 +158,7 @@ scripts/measure-idle.sh "godot --path godot" 600
 
 ### 動画
 
-動画は、ループするアニメーションPNG（APNG）で、大きさは400×640である。1つの動画は、照明が2つとも消えた状態（1秒）、点くフェード、点いた状態（1秒）、消えるフェードの順に進む。フェードは100ミリ秒ごとのコマである。
+動画は、ループするアニメーションPNG（APNG）で、大きさは400×640である。1つの動画は、照明が2つとも消えた状態（1秒）、点くフェード、点いた状態（1秒）、消えるフェードの順に進む。どちらのフェードも、100ミリ秒ごとの6コマ（600ミリ秒）である。
 
 | 候補 | 照明が点いて消える |
 |---|---|
@@ -165,53 +167,77 @@ scripts/measure-idle.sh "godot --path godot" 600
 
 ### 撮ったコマンド
 
-日付は2026-12-10、コミットは`a86913f`、開発機と道具は「測った環境」の表と同じである。どのコマンドもリポジトリのルートで動かした。`$CHROME`は`"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"`である。
+日付は2026-12-10、コミットは`a86913f`、開発機と道具は「測った環境」の表と同じである。下のコマンドは、リポジトリのルートで、`sh`か`bash`で動かす。動かす前に、下の`apng.py`を`/tmp/apng.py`に保存し、別の端末で`go run ./cmd/screen-trial -addr 127.0.0.1:18095`を動かしておく。
 
 ```sh
-go run ./cmd/screen-trial -addr 127.0.0.1:18095   # Aのコマンドの間、別の端末で動かしておく
+CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+OUT=docs/ja/designs/screen-trial
+mkdir -p /tmp/scene-a/small /tmp/scene-b/off /tmp/scene-b/on /tmp/scene-b/fade/small
 # Aの写真
-$CHROME --headless --screenshot=scene-browser-off.png --window-size=1600,2560 --virtual-time-budget=3000 http://127.0.0.1:18095/browser/
-$CHROME --headless --screenshot=scene-browser-on.png --window-size=1600,2560 --virtual-time-budget=3000 "http://127.0.0.1:18095/browser/?lights=on"
-# Bの写真: 10コマ目（f00000009.png）を使う
+"$CHROME" --headless --screenshot="$OUT/screenshots/scene-browser-off.png" --window-size=1600,2560 --virtual-time-budget=3000 http://127.0.0.1:18095/browser/
+"$CHROME" --headless --screenshot="$OUT/screenshots/scene-browser-on.png" --window-size=1600,2560 --virtual-time-budget=3000 "http://127.0.0.1:18095/browser/?lights=on"
+# Bの写真: f00000009.pngを使う
 godot --headless --path screen-trial/godot --import
 godot --path screen-trial/godot --write-movie /tmp/scene-b/off/f.png --quit-after 10
 godot --path screen-trial/godot --write-movie /tmp/scene-b/on/f.png --quit-after 10 -- --lights=on
-# Aの動画のコマ: 2000ミリ秒ごとに点けたり消したりし、仮想の時間の長さを変えて1枚ずつ撮る
-for b in 1900 2100 2200 2300 2400 2500 3000 4100 4200 4300 4400 4500; do
-  $CHROME --headless --screenshot=/tmp/scene-a/b$b.png --window-size=1600,2560 --virtual-time-budget=$b "http://127.0.0.1:18095/browser/?toggle-every=2000"
+cp /tmp/scene-b/off/f00000009.png "$OUT/screenshots/scene-godot-off.png"
+cp /tmp/scene-b/on/f00000009.png "$OUT/screenshots/scene-godot-on.png"
+# Aの動画のコマ: 2000ミリ秒ごとに点けたり消したりし、仮想の時間の長さを変えて1枚ずつ撮り、400×640に縮める
+A="1900 2100 2200 2300 2400 2500 2600 3000 4100 4200 4300 4400 4500 4600"
+for b in $A; do
+  "$CHROME" --headless --screenshot=/tmp/scene-a/b$b.png --window-size=1600,2560 --virtual-time-budget=$b "http://127.0.0.1:18095/browser/?toggle-every=2000"
+  sips -Z 640 /tmp/scene-a/b$b.png --out /tmp/scene-a/small/b$b.png
 done
-# Bの動画のコマ: 10コマ毎秒で50コマ
+# Bの動画のコマ: 10コマ毎秒で50コマを書き、使うコマを400×640に縮める
 godot --path screen-trial/godot --write-movie /tmp/scene-b/fade/f.png --fixed-fps 10 --quit-after 50 -- --toggle-every=2000
-# どのコマも400×640に縮めてから、下のapng.pyでつなぐ
-sips -Z 640 <コマ> --out <縮めたコマ>
-python3 apng.py videos/scene-browser-fade.png b1900.png:1000 b2100.png:100 b2200.png:100 b2300.png:100 b2400.png:100 b2500.png:100 b3000.png:1000 b4100.png:100 b4200.png:100 b4300.png:100 b4400.png:100 b4500.png:100
-python3 apng.py videos/scene-godot-fade.png f00000019.png:1000 f00000020.png:100 f00000021.png:100 f00000022.png:100 f00000023.png:100 f00000024.png:100 f00000025.png:100 f00000026.png:1000 f00000040.png:100 f00000041.png:100 f00000042.png:100 f00000043.png:100 f00000044.png:100 f00000045.png:100
+B="19 20 21 22 23 24 25 26 40 41 42 43 44 45"
+for n in $B; do
+  sips -Z 640 /tmp/scene-b/fade/f000000$n.png --out /tmp/scene-b/fade/small/f000000$n.png
+done
+# 下のapng.pyを/tmp/apng.pyに保存して、コマをつなぐ
+S=/tmp/scene-a/small
+python3 /tmp/apng.py "$OUT/videos/scene-browser-fade.png" $S/b1900.png:1000 $S/b2100.png:100 $S/b2200.png:100 $S/b2300.png:100 $S/b2400.png:100 $S/b2500.png:100 $S/b2600.png:100 $S/b3000.png:1000 $S/b4100.png:100 $S/b4200.png:100 $S/b4300.png:100 $S/b4400.png:100 $S/b4500.png:100 $S/b4600.png:100
+S=/tmp/scene-b/fade/small
+python3 /tmp/apng.py "$OUT/videos/scene-godot-fade.png" $S/f00000019.png:1000 $S/f00000020.png:100 $S/f00000021.png:100 $S/f00000022.png:100 $S/f00000023.png:100 $S/f00000024.png:100 $S/f00000025.png:100 $S/f00000026.png:1000 $S/f00000040.png:100 $S/f00000041.png:100 $S/f00000042.png:100 $S/f00000043.png:100 $S/f00000044.png:100 $S/f00000045.png:100
 ```
+
+確かめた公式の文書:
+
+| オプション | 文書 | 書いてあること |
+|---|---|---|
+| Godotの`--write-movie`、`--fixed-fps`、`--quit-after` | [Command line tutorial](https://docs.godotengine.org/en/stable/tutorials/editor/command_line_tutorial.html)、[Creating movies](https://docs.godotengine.org/en/stable/tutorials/animation/creating_movies.html) | Movie Makerモードは実時間に合わせずに書く。`--fixed-fps`は動画のコマ毎秒を変える。出力が`f.png`なら、コマごとに`f00000000.png`、`f00000001.png`と番号を付けて書く |
+| Chromeの`--virtual-time-budget` | Chromiumのソースの[`headless_command_switches.cc`](https://chromium.googlesource.com/chromium/src/+/main/components/headless/command_handler/headless_command_switches.cc) | 仮想のミリ秒の数だけ待ってから、ページができたとみなす。ネットワークの取得の間は、仮想の時間は進まない。[Chrome Headlessの文書](https://developer.chrome.com/docs/chromium/headless)には、このオプションの説明がない |
 
 コマの読み方:
 
-- Aの点くフェードは2000ミリ秒のあとの約600ミリ秒、消えるフェードは4000ミリ秒のあとの約600ミリ秒にある。Aの2600ミリ秒と4600ミリ秒のコマは、フェードを終えた状態と同じなので、使わない。
-- 仮想の時間を決めたChromeは、まれにフェードの前のコマを撮る。このときは、同じコマンドで撮り直した。
-- Bは、フレームの時間の和で照明を進める。そのため、10コマ毎秒のMovie Makerモードでも、フェードの長さは600ミリ秒のままである。Bの点くフェードは20から25コマ目、消えるフェードは40から45コマ目にある。
-- 開発機には`ffmpeg`がない。そのため、PNGのコマをPythonの標準ライブラリだけでAPNGにつないだ。
+- コマは、ファイルの名前で呼ぶ。Bのファイルの番号は0から数える。
+- Aの点くフェードは`b2100`から`b2600`、消えるフェードは`b4100`から`b4600`である。Bの点くフェードは`f00000020`から`f00000025`、消えるフェードは`f00000040`から`f00000045`である。どれも6コマである。
+- 仮想の時間を決めたChromeは、しばしばフェードの前の状態のコマを撮る。2026-12-10に上の`for`を1回動かすと、14枚のうち半分を超えるコマがそうなった。コマを撮るたびに見て、合わないコマは同じコマンドで撮り直した。そのため、動画のAのコマは、何回かの実行から選んだものである。
+- Bは、フレームの時間の和で照明を進める。そのため、10コマ毎秒のMovie Makerモードでも、フェードの長さは600ミリ秒のままである。
+- 開発機には`ffmpeg`がない。そのため、PNGのコマをPythonの標準ライブラリだけでAPNGにつないだ。`apng.py`は、最初のコマの色の情報（`sRGB`、`gAMA`、`cHRM`など）を動画に写す。
 
 <details><summary>apng.py</summary>
 
 ```python
 # Usage: python3 apng.py <out.png> <frame.png>:<delay_ms> ...
 # Joins PNG frames of one size and format into one animated PNG that loops.
+# The color chunks of the first frame go to the output; other ancillary chunks do not.
 import sys, struct, zlib
+COLOR = (b'PLTE', b'tRNS', b'sRGB', b'gAMA', b'cHRM', b'iCCP')
 def chunks(path):
     d = open(path, 'rb').read(); pos = 8
     while pos < len(d):
         n, t = struct.unpack('>I4s', d[pos:pos + 8]); yield t, d[pos + 8:pos + 8 + n]; pos += 12 + n
 def chunk(t, body):
     return struct.pack('>I', len(body)) + t + body + struct.pack('>I', zlib.crc32(t + body))
+if len(sys.argv) < 3: sys.exit('usage: apng.py <out.png> <frame.png>:<delay_ms> ...')
 out, frames = sys.argv[1], [a.rsplit(':', 1) for a in sys.argv[2:]]
-ihdr = None; seq = 0; body = b''
+ihdr = None; color = b''; seq = 0; body = b''
 for i, (path, ms) in enumerate(frames):
+    if not ms.isdigit() or not 0 < int(ms) <= 65535: sys.exit('delay must be 1 to 65535 ms: ' + path)
     cs = list(chunks(path)); h = dict(cs)[b'IHDR']
-    if ihdr is None: ihdr = h
+    if ihdr is None:
+        ihdr = h; color = b''.join(chunk(t, data) for t, data in cs if t in COLOR)
     if h != ihdr: sys.exit('frame differs in size or format: ' + path)
     w, hh = struct.unpack('>II', h[:8])
     body += chunk(b'fcTL', struct.pack('>IIIIIHHBB', seq, w, hh, 0, 0, int(ms), 1000, 0, 0)); seq += 1
@@ -219,7 +245,7 @@ for i, (path, ms) in enumerate(frames):
         if t != b'IDAT': continue
         if i == 0: body += chunk(b'IDAT', data)
         else: body += chunk(b'fdAT', struct.pack('>I', seq) + data); seq += 1
-open(out, 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', ihdr) + chunk(b'acTL', struct.pack('>II', len(frames), 0)) + body + chunk(b'IEND', b''))
+open(out, 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', ihdr) + chunk(b'acTL', struct.pack('>II', len(frames), 0)) + color + body + chunk(b'IEND', b''))
 ```
 
 </details>
