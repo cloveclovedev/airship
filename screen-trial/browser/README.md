@@ -49,7 +49,7 @@ Two options in the URL help with screenshots, videos, and measurements:
 | Option | Meaning |
 |---|---|
 | `?lights=on` | Both lights start on, with no fade. |
-| `?toggle-every=<ms>` | Both lights turn on and off every `<ms>` milliseconds. `<ms>` is a whole number from 1 to 2147483647. |
+| `?toggle-every=<ms>` | Both lights turn on and off together every `<ms>` milliseconds, also after a click. `<ms>` is a whole number from 1 to 2147483647. |
 
 The page ignores any other value, for example `?lights=1` or `?toggle-every=0`. The two options work together: `?lights=on&toggle-every=2000`.
 
@@ -76,7 +76,7 @@ Each frame copies the scene and paints the layers of the lights over it. The pag
 - An orthogonal projection maps each plane by an affine matrix. `faceMatrix` returns that matrix for `setTransform`, so each texture lies exactly on its plane.
 - The draw order puts each thing after every thing behind it that it overlaps on the screen. The camera looks from the larger x and the larger y. So a thing is behind another when its whole footprint has a smaller x or a smaller y. A door or a window comes after its wall.
 - The mask of a room paints the scene again in the draw order: white for the parts of the room, black for the rest. So a thing in front of the room hides the room in the mask too.
-- The layers of a light are "dark", the night color on the mask, and "lit", the scene on the mask, multiplied by the warm light. Each face of the room gets a radial gradient on its own plane, from its distance to the item.
+- The layers of a light are "dark", the night color on the mask, and "lit", the scene on the mask, multiplied by the warm light. Each face of the room gets a radial gradient on its own plane, from its distance to the item. Each layer covers only the box around its room, about 1 MB (megabyte) each.
 - A frame paints "dark" with less alpha as the brightness rises, then adds "lit" with the composite operation `lighter` and the brightness as alpha.
 - The hit test maps the pixel back to the plane of the ceiling. A click hits an item when the point is within the radius `r` of the item.
 
