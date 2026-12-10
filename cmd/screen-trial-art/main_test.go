@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/cloveclovedev/airship/internal/screentrial"
@@ -61,6 +62,10 @@ func TestTexturesMatchTheScene(t *testing.T) {
 	}
 	var got []string
 	for _, e := range entries {
+		// git tracks no hidden file here, such as the .DS_Store of Finder.
+		if strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
 		got = append(got, e.Name())
 	}
 	sort.Strings(got)
