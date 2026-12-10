@@ -21,6 +21,15 @@ const DOOR_TOP_GAP_CM := 0.3
 ## The size of one pixel of the dog sprite in cm.
 const DOG_PIXEL_CM := 0.5
 const CYLINDER_SEGMENTS := 32
+## The depth of field of the camera, in cm along the view. The scene is sharp
+## within DOF_SHARP_CM in front of and behind the focus point of scene.json.
+## The near blur grows over DOF_NEAR_TRANSITION_CM toward the camera, and the
+## far blur grows over DOF_FAR_TRANSITION_CM away from it.
+const DOF_SHARP_CM := 40.0
+const DOF_NEAR_TRANSITION_CM := 60.0
+const DOF_FAR_TRANSITION_CM := 60.0
+## The size of the full blur, the dof_blur_amount of CameraAttributesPractical.
+const DOF_BLUR_AMOUNT := 0.1
 
 enum UV { SURFACE, FURNITURE, DOOR }
 
@@ -88,7 +97,30 @@ static func make_camera(camera: Dictionary, screen: Dictionary) -> Camera3D:
 	cam.far = distance * 2.0
 	cam.transform = Transform3D(Basis(right, -down, -forward), right * u + down * v - forward * distance)
 	cam.current = true
+	var f: Dictionary = camera.focus
+	cam.attributes = make_depth_of_field(focus_depth(cam, point(float(f.x), float(f.y), float(f.z))))
 	return cam
+
+
+## Returns the distance from cam to the point p along the view of cam. The
+## depth of field of Godot blurs by this distance.
+static func focus_depth(cam: Camera3D, p: Vector3) -> float:
+	return -(cam.transform.affine_inverse() * p).z
+
+
+## Makes the depth of field of the camera with the focus at the distance
+## focus_cm along the view: a near blur in front of the focus and a far blur
+## behind it, with a sharp zone of DOF_SHARP_CM on each side.
+static func make_depth_of_field(focus_cm: float) -> CameraAttributesPractical:
+	var attributes := CameraAttributesPractical.new()
+	attributes.dof_blur_near_enabled = true
+	attributes.dof_blur_near_distance = focus_cm - DOF_SHARP_CM
+	attributes.dof_blur_near_transition = DOF_NEAR_TRANSITION_CM
+	attributes.dof_blur_far_enabled = true
+	attributes.dof_blur_far_distance = focus_cm + DOF_SHARP_CM
+	attributes.dof_blur_far_transition = DOF_FAR_TRANSITION_CM
+	attributes.dof_blur_amount = DOF_BLUR_AMOUNT
+	return attributes
 
 
 ## Builds the whole scene under parent: the camera, the light of the world,

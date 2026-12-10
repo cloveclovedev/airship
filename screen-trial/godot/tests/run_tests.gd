@@ -49,6 +49,7 @@ func _process(_delta: float) -> bool:
 	if _scene != null:
 		_test_scene_has_a_node_for_each_item()
 		_test_camera_maps_each_case_to_its_pixel()
+		_test_camera_blurs_in_front_of_and_behind_the_focus()
 		_test_click_changes_only_that_light()
 		_test_light_and_emission_follow_the_brightness()
 		_test_toggle_every_turns_both_lights()
@@ -158,6 +159,58 @@ func _test_camera_maps_each_case_to_its_pixel() -> void:
 		var want := Vector2(float(c.pixel.x), float(c.pixel.y))
 		var got := camera.unproject_position(Room.point(float(p.x), float(p.y), float(p.z)))
 		_expect_true(got.distance_to(want) <= PIXEL_TOLERANCE, "point %s: pixel %s, want %s" % [p, got, want])
+
+
+func _test_camera_blurs_in_front_of_and_behind_the_focus() -> void:
+	var camera := _scene.get_node_or_null("Camera") as Camera3D
+	_expect_true(camera != null, "node Camera exists for the depth of field")
+	if camera == null:
+		return
+	var attributes := camera.attributes as CameraAttributesPractical
+	_expect_true(attributes != null, "the camera holds a CameraAttributesPractical")
+	if attributes == null:
+		return
+	_expect_true(attributes.dof_blur_near_enabled, "the near blur is on")
+	_expect_true(attributes.dof_blur_far_enabled, "the far blur is on")
+	# The distance to the focus point along the view of the camera, the
+	# distance by which the depth of field blurs. The test computes it on its
+	# own, so that it also checks Room.focus_depth.
+	var f: Dictionary = _data.camera.focus
+	var focus_point := Room.point(float(f.x), float(f.y), float(f.z))
+	var focus := _view_depth(camera, focus_point)
+	_expect_true(is_equal_approx(Room.focus_depth(camera, focus_point), focus), "Room.focus_depth %s, want %s" % [Room.focus_depth(camera, focus_point), focus])
+	var near := attributes.dof_blur_near_distance
+	var far := attributes.dof_blur_far_distance
+	_expect_true(near < focus, "near blur distance %s is below the focus distance %s" % [near, focus])
+	_expect_true(far > focus, "far blur distance %s is above the focus distance %s" % [far, focus])
+	_expect_true(absf(near - (focus - Room.DOF_SHARP_CM)) < 0.01, "near blur distance %s, want the focus distance minus %s" % [near, Room.DOF_SHARP_CM])
+	_expect_true(absf(far - (focus + Room.DOF_SHARP_CM)) < 0.01, "far blur distance %s, want the focus distance plus %s" % [far, Room.DOF_SHARP_CM])
+	# Each light item stays sharp: the top and the bottom of its lamp lie
+	# between the near blur and the far blur.
+	for l in _data.lights:
+		for z in [float(l.z), float(l.z) - Light.LAMP_CM]:
+			var depth := _view_depth(camera, Room.point(float(l.x), float(l.y), z))
+			_expect_true(depth > near and depth < far, "%s at z %s: view depth %s is in the sharp zone %s to %s" % [l.name, z, depth, near, far])
+	# The center of the bed lies in the full near blur, and the center of the
+	# entrance door in the full far blur.
+	var beds: Array = _data.furniture.filter(func(i): return i.name == "bed")
+	var doors: Array = _data.doors.filter(func(i): return i.name == "entrance_door")
+	_expect_equal([beds.size(), doors.size()], [1, 1], "scene.json has one bed and one entrance_door")
+	for b in beds:
+		var depth := _view_depth(camera, Room.point(float(b.x) + float(b.w) / 2.0, float(b.y) + float(b.d) / 2.0, float(b.h) / 2.0))
+		_expect_true(depth < near - attributes.dof_blur_near_transition, "bed: view depth %s is in the full near blur" % depth)
+	for d in doors:
+		var depth := _view_depth(camera, Room.point((float(d.x1) + float(d.x2)) / 2.0, (float(d.y1) + float(d.y2)) / 2.0, (float(d.bottom) + float(d.top)) / 2.0))
+		_expect_true(depth > far + attributes.dof_blur_far_transition, "entrance_door: view depth %s is in the full far blur" % depth)
+	_expect_equal(attributes.dof_blur_near_transition, Room.DOF_NEAR_TRANSITION_CM, "near blur transition")
+	_expect_equal(attributes.dof_blur_far_transition, Room.DOF_FAR_TRANSITION_CM, "far blur transition")
+	# The property holds a 32-bit float, so the test compares it approximately.
+	_expect_true(is_equal_approx(attributes.dof_blur_amount, Room.DOF_BLUR_AMOUNT), "blur amount %s, want %s" % [attributes.dof_blur_amount, Room.DOF_BLUR_AMOUNT])
+
+
+## Returns the distance from the camera to p along the view of the camera.
+func _view_depth(camera: Camera3D, p: Vector3) -> float:
+	return -(camera.transform.affine_inverse() * p).z
 
 
 func _test_light_options_from_user_args() -> void:

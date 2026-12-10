@@ -3,7 +3,7 @@
 This Godot project draws the room scene of the expression trial (issue #63) for screen candidate B, the native Godot app.
 It reads the shared art of [`../art/`](../art/README.md) at run time: `scene.json` and `textures/`.
 It builds the scene in 3D space and draws it at 1600×2560: the floors, the walls, the doors, the windows, the balcony railing, the furniture, the dog, and the two light items.
-The depth of field is not drawn yet.
+The camera blurs what is in front of and behind the two light items with its depth of field.
 The project is apart from the clock project [`../../godot/`](../../godot/README.md), so the export of the clock does not hold the scene.
 It needs Godot 4.7.2 as the command `godot`. It uses no add-on.
 
@@ -68,7 +68,7 @@ godot --path screen-trial/godot --write-movie /tmp/scene-b/f.png --quit-after 10
 godot --path screen-trial/godot --write-movie /tmp/scene-b/on.png --quit-after 10 -- --lights=on
 ```
 
-The frames are `/tmp/scene-b/f00000000.png` to `/tmp/scene-b/f00000009.png`, each 1600×2560.
+The frames show the depth of field. The frames are `/tmp/scene-b/f00000000.png` to `/tmp/scene-b/f00000009.png`, each 1600×2560.
 Movie Maker mode also writes the sound to `/tmp/scene-b/f.wav`.
 
 ## How the app draws
@@ -88,7 +88,29 @@ Movie Maker mode also writes the sound to `/tmp/scene-b/f.wav`.
 - A wall node is one box. So a long wall with one side in the room, such as `inner_powder_room_hall`, also gets the light on its faces in the next room, within the range of 260 cm.
 - A patch of base floor (`<room>_floor_patch`) covers the strip between a room floor and the center lines of its walls, so the strip darkens and lights with the room. The patch never crosses a wall.
 - While a light is off, the albedo of its room floor, its patch, its furniture, and its walls that face no other room is multiplied by a dark tint, so the room is darker than the rooms with no light item.
+- The camera holds a `CameraAttributesPractical` with the near blur and the far blur on. See "Depth of field" below.
 - A click casts a ray from the camera. The ray hits an item when it crosses the top or the bottom plane of the lamp within the radius `r` of the item.
+
+## Depth of field
+
+The depth of field of Godot blurs by the distance along the view of the camera, in cm here.
+The focus distance is that distance from the camera to `focus` of the camera of `scene.json`: the ceiling point halfway between the two light items.
+The scene is sharp from `DOF_SHARP_CM` in front of the focus to `DOF_SHARP_CM` behind the focus.
+So the two light items, about 25 cm from the focus along the view, stay sharp.
+The bed in front and the entrance door behind are blurred.
+The floors of the toilet and the powder room are also at full blur. Their centers are about 130 cm to 200 cm behind the focus, and the full blur starts 100 cm behind it.
+So only the lamps and the tops of the walls near them stay sharp. The light and the dark of the two rooms show on blurred floors.
+
+The constants are in `room.gd`. They are not configuration:
+
+| Constant | Value | Property of `CameraAttributesPractical` |
+|---|---|---|
+| `DOF_SHARP_CM` | 40 | `dof_blur_near_distance` is the focus distance minus 40, and `dof_blur_far_distance` is the focus distance plus 40 |
+| `DOF_NEAR_TRANSITION_CM` | 60 | `dof_blur_near_transition`: the near blur grows to the full blur over 60 cm toward the camera |
+| `DOF_FAR_TRANSITION_CM` | 60 | `dof_blur_far_transition`: the far blur grows to the full blur over 60 cm away from the camera |
+| `DOF_BLUR_AMOUNT` | 0.1 | `dof_blur_amount`: the size of the full blur, the default of Godot |
+
+The depth of field works only in the Forward+ and Mobile renderers, so it needs the Forward+ renderer of `project.godot`.
 
 ## Run the tests
 
@@ -97,7 +119,7 @@ scripts/test-godot.sh
 ```
 
 The script tests the clock project first, then this project, with the same rules; see "Run the tests" in [`../../godot/README.md`](../../godot/README.md).
-The tests of this project check `project.godot`, the argument `--art`, the cut of an opening, one textured node for each item of `scene.json`, the camera against each case of `../art/projection-cases.json`, within 2 pixels, and the light items: the click, the fade with a given time, the turn of a fade, the light energy and the emission, and the arguments `--lights` and `--toggle-every`.
+The tests of this project check `project.godot`, the argument `--art`, the cut of an opening, one textured node for each item of `scene.json`, the camera against each case of `../art/projection-cases.json`, within 2 pixels, the depth of field of the camera around the focus distance, and the light items: the click, the fade with a given time, the turn of a fade, the light energy and the emission, and the arguments `--lights` and `--toggle-every`.
 
 ## Files
 
