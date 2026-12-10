@@ -82,12 +82,9 @@ Movie Maker mode also writes the sound to `/tmp/scene-b/f.wav`.
 - Each texture uses the nearest filter, so the pixel art keeps hard pixels. A surface tile repeats every 64 cm, so one texel is 1 cm.
 - A wall, a door, and a window are boxes along their line. A wall box reaches 2 cm past each end of its line, so corners close.
 - A door or a window on a cut wall ends at the height of its wall. An opening with no height left is not drawn, and the app logs an error.
-- An ambient light and one soft directional light show the faces of each box. The environment has glow, so only bright parts, such as a lit lamp, glow.
+- The environment has glow, so only bright parts, such as a lit lamp, glow.
 - `light.gd` builds the light items under the node `Lights`. Each item is a thin emissive cylinder (`toilet_light`, `powder_room_light`) under the ceiling, with the whole lamp picture on its top, and an `OmniLight3D` (`<name>_glow`) just under it.
-- The 3D light of an item lights only the nodes of its own room: the floor, the furniture whose center is in the room, and the walls and doors with a side in the room. These nodes are on a render layer of their own, and the light's cull mask names only that layer.
-- A wall node is one box. So a long wall with one side in the room, such as `inner_powder_room_hall`, also gets the light on its faces in the next room, within the range of 260 cm.
-- A patch of base floor (`<room>_floor_patch`) covers the strip between a room floor and the center lines of its walls, so the strip darkens and lights with the room. The patch never crosses a wall.
-- While a light is off, the albedo of its room floor, its patch, its furniture, and its walls that face no other room is multiplied by a dark tint, so the room is darker than the rooms with no light item.
+- See "Light and shadow" below for the light of the scene.
 - The camera holds a `CameraAttributesPractical` with the near blur and the far blur on. See "Depth of field" below.
 - A click casts a ray from the camera. The ray hits an item when it crosses the top or the bottom plane of the lamp within the radius `r` of the item.
 
@@ -112,6 +109,27 @@ The constants are in `room.gd`. They are not configuration:
 
 The depth of field works only in the Forward+ and Mobile renderers, so it needs the Forward+ renderer of `project.godot`.
 
+## Light and shadow
+
+The two light items are the only light of the scene. There is no `DirectionalLight3D`.
+
+- A dim ambient light, `AMBIENT_ENERGY` (0.15) of `room.gd`, keeps a room with no light dark, and not black. The furniture stays visible.
+- The `OmniLight3D` of a light item casts shadows (`shadow_enabled`) and lights every render layer. Its color follows `color` of `scene.json`, and its energy follows `brightness`. An unknown `color` logs an error and gives `warm_white`.
+- The lamp glows at the same emission for every `brightness`, so that each lit lamp stays above the glow threshold.
+- The furniture casts shadows. The lamp casts none, because it hangs above its light.
+- Each wall and each door holds a child `Shadow`: a thin box (`SHADOW_CM`, 1 cm) on its center line, of the full `wall_height`, that casts only a shadow (`SHADOW_CASTING_SETTING_SHADOWS_ONLY`). So the light of a room stays in that room, also behind an inner wall of 60 cm. The visible wall and door cast no shadow of their own. The box is thin, so the half of the top of a cut wall on the side of a lamp gets the light.
+- Some edges of a room have no wall, for example the edge of the toilet toward the hall nook. `light.gd` closes each such gap around the room of a light item with a node `<room>_seal_<k>` that casts only a shadow. The gaps are the parts of the box between the center lines of the walls around the room that no wall or door covers.
+- The albedo of a material never changes with the brightness. A room is dark only because its light is off.
+
+The shadow constants are in `light.gd`:
+
+| Constant | Value | Property of `Light3D` |
+|---|---|---|
+| `SHADOW_BIAS` | 0.2 | `shadow_bias`, twice the default 0.1. At 0.1, the tops of the washing machines show stripes of shadow acne |
+| `SHADOW_NORMAL_BIAS` | 1.0 | `shadow_normal_bias`, the default |
+
+The shadow filter is the default of the project, `soft_shadow_filter_quality` 2 (soft low).
+
 ## Run the tests
 
 ```sh
@@ -119,7 +137,7 @@ scripts/test-godot.sh
 ```
 
 The script tests the clock project first, then this project, with the same rules; see "Run the tests" in [`../../godot/README.md`](../../godot/README.md).
-The tests of this project check `project.godot`, the argument `--art`, the cut of an opening, one textured node for each item of `scene.json`, the camera against each case of `../art/projection-cases.json`, within 2 pixels, the depth of field of the camera around the focus distance, and the light items: the click, the fade with a given time, the turn of a fade, the light energy and the emission, and the arguments `--lights` and `--toggle-every`.
+The tests of this project check `project.godot`, the argument `--art`, the cut of an opening, one textured node for each item of `scene.json`, the camera against each case of `../art/projection-cases.json`, within 2 pixels, the depth of field of the camera around the focus distance, and the light items: the click, the fade with a given time, the turn of a fade, the light energy and the emission, and the arguments `--lights` and `--toggle-every`, and the light of the scene: no directional light, a dim ambient light, the shadows of the lights, the shadow node of each wall and door, one albedo at each brightness, and a light that reaches no point of another room.
 
 ## Files
 
