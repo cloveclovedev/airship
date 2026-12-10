@@ -49,6 +49,7 @@ func _process(_delta: float) -> bool:
 	if _scene != null:
 		_test_scene_has_a_node_for_each_item()
 		_test_camera_maps_each_case_to_its_pixel()
+		_test_camera_blurs_in_front_of_and_behind_the_focus()
 		_test_click_changes_only_that_light()
 		_test_light_and_emission_follow_the_brightness()
 		_test_toggle_every_turns_both_lights()
@@ -158,6 +159,29 @@ func _test_camera_maps_each_case_to_its_pixel() -> void:
 		var want := Vector2(float(c.pixel.x), float(c.pixel.y))
 		var got := camera.unproject_position(Room.point(float(p.x), float(p.y), float(p.z)))
 		_expect_true(got.distance_to(want) <= PIXEL_TOLERANCE, "point %s: pixel %s, want %s" % [p, got, want])
+
+
+func _test_camera_blurs_in_front_of_and_behind_the_focus() -> void:
+	var camera := _scene.get_node_or_null("Camera") as Camera3D
+	_expect_true(camera != null, "node Camera exists for the depth of field")
+	if camera == null:
+		return
+	var attributes := camera.attributes as CameraAttributesPractical
+	_expect_true(attributes != null, "the camera holds a CameraAttributesPractical")
+	if attributes == null:
+		return
+	_expect_true(attributes.dof_blur_near_enabled, "the near blur is on")
+	_expect_true(attributes.dof_blur_far_enabled, "the far blur is on")
+	# The distance to the focus point along the view of the camera, the
+	# distance by which the depth of field blurs.
+	var f: Dictionary = _data.camera.focus
+	var focus := -(camera.global_transform.affine_inverse() * Room.point(float(f.x), float(f.y), float(f.z))).z
+	_expect_true(attributes.dof_blur_near_distance < focus, "near blur distance %s is below the focus distance %s" % [attributes.dof_blur_near_distance, focus])
+	_expect_true(attributes.dof_blur_far_distance > focus, "far blur distance %s is above the focus distance %s" % [attributes.dof_blur_far_distance, focus])
+	_expect_equal(attributes.dof_blur_near_transition, Room.DOF_NEAR_TRANSITION_CM, "near blur transition")
+	_expect_equal(attributes.dof_blur_far_transition, Room.DOF_FAR_TRANSITION_CM, "far blur transition")
+	# The property holds a 32-bit float, so the test compares it approximately.
+	_expect_true(is_equal_approx(attributes.dof_blur_amount, Room.DOF_BLUR_AMOUNT), "blur amount %s, want %s" % [attributes.dof_blur_amount, Room.DOF_BLUR_AMOUNT])
 
 
 func _test_light_options_from_user_args() -> void:
