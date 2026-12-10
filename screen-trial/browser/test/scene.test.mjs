@@ -6,17 +6,19 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { behind, drawOrder, faceMatrix, project, screenBox, things } from "../scene.js";
+import { behind, drawOrder, faceMatrix, project, screenBox, spriteRect, things } from "../scene.js";
 
 const scene = JSON.parse(readFileSync(new URL("../../art/scene.json", import.meta.url), "utf8"));
 const cases = JSON.parse(readFileSync(new URL("../../art/projection-cases.json", import.meta.url), "utf8"));
 
-test("project returns the pixel of each case of projection-cases.json within 1 pixel", () => {
+test("project returns the pixel of each case of projection-cases.json within tolerance_px", () => {
   assert.ok(cases.cases.length > 0);
+  // tolerance_px is far below the 1 pixel of the issue.
+  assert.ok(cases.tolerance_px > 0 && cases.tolerance_px <= 1);
   for (const c of cases.cases) {
     const got = project(scene.camera, c.point);
-    assert.ok(Math.abs(got.x - c.pixel.x) <= 1, `x of ${JSON.stringify(c.point)}: ${got.x}, want ${c.pixel.x}`);
-    assert.ok(Math.abs(got.y - c.pixel.y) <= 1, `y of ${JSON.stringify(c.point)}: ${got.y}, want ${c.pixel.y}`);
+    assert.ok(Math.abs(got.x - c.pixel.x) <= cases.tolerance_px, `x of ${JSON.stringify(c.point)}: ${got.x}, want ${c.pixel.x}`);
+    assert.ok(Math.abs(got.y - c.pixel.y) <= cases.tolerance_px, `y of ${JSON.stringify(c.point)}: ${got.y}, want ${c.pixel.y}`);
   }
 });
 
@@ -81,4 +83,22 @@ test("a door on a cut wall stops at the height of the wall", () => {
   const byName = new Map(things(scene).map((t) => [t.name, t]));
   assert.equal(byName.get("bathroom_door").height, scene.inner_wall_height);
   assert.equal(byName.get("entrance_door").height, 200);
+});
+
+test("a window on a cut wall stops at the height of the wall, and a window on an absent wall keeps its top", () => {
+  const cut = { name: "made_up_window", x1: 160, y1: 354.0, x2: 200, y2: 354.0, bottom: 30, top: 120, texture: "window_glass" };
+  const withCut = { ...scene, windows: [...scene.windows, cut] };
+  const byName = new Map(things(withCut).map((t) => [t.name, t]));
+  assert.equal(byName.get("made_up_window").height, scene.inner_wall_height);
+  assert.equal(byName.get("side_window").height, 180);
+  assert.equal(byName.get("balcony_window").height, 200);
+});
+
+test("the screen box of the dog holds the whole sprite", () => {
+  const c = scene.camera;
+  const dog = things(scene).find((t) => t.kind === "dog");
+  const box = screenBox(c, dog);
+  const r = spriteRect(c, scene.dog);
+  assert.ok(box.minX <= r.x && r.x + r.size <= box.maxX, JSON.stringify({ box, r }));
+  assert.ok(box.minY <= r.y && r.y + r.size <= box.maxY, JSON.stringify({ box, r }));
 });
