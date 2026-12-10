@@ -2,7 +2,7 @@
 
 These files hold the scene of the room trial (issue #63): the home that both screen candidates draw.
 Both candidates read the same files, so that the comparison is about rendering, not about art.
-No screen reads them yet.
+Candidate A reads them in [`../browser/`](../browser/README.md).
 
 | File | Content |
 |---|---|
