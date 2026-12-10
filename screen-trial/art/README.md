@@ -55,7 +55,7 @@ The fields of a light:
 | `brightness` | Above 0. A ceiling light has 1, and the other kinds are smaller. `go test ./internal/screentrial/` checks this rule, and that each `z` is above 0 and at most `wall_height`. |
 | `on` | Only on a fixed light, and required there: the usual state. Only `washbasin_light` is usually off. |
 
-No screen reads `fixed_lights`, `kind`, or `on` yet. Only the browser page reads `color` and `brightness`, of the two light items.
+Only the browser page reads `fixed_lights`, `kind`, `on`, `color`, and `brightness`, of the light items and of the fixed lights. The Godot app reads none of them yet.
 
 ## What the scene leaves out
 
