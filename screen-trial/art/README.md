@@ -25,7 +25,7 @@ The Go types, `Load`, and `Project` are in `internal/screentrial/domain.go`.
 
 `scene.json` is one JSON object. Every name is English, in lower case, and unique in the file.
 `Load` fails on an unknown key, on data after the object, on units other than cm, on a projection other than orthogonal, on a size or a height that is not positive, on an empty or repeated name, on an unknown wall `kind`, item `shape`, light `kind`, or light `color`, on a light `brightness` that is not positive, and on a light or a fixed light whose `room` names no room.
-It also fails on a light item of the kind `"bar"`, on a fixed light with no `on`, on a bar whose `w` or `d` is not positive, and on a round fixed light whose `r` is not positive or that has `w` or `d`.
+It also fails on a light item of the kind `"bar"`, on a fixed light with no `on`, on a fixed light whose `z` is not above 0 and at most `wall_height`, on a bar whose `w` or `d` is not positive or that has `r`, and on a round fixed light whose `r` is not positive or that has `w` or `d`.
 
 | Key | Content |
 |---|---|
