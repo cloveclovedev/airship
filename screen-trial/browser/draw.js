@@ -1,12 +1,27 @@
 // The painting of the room scene of candidate A with Canvas 2D. Each plane
 // of the scene gets the affine matrix of faceMatrix, so a texture lies on
 // the plane with no distortion. drawScene paints the floors first, then each
-// thing in the order of drawOrder. drawLights paints the light of each light
-// item over the scene. With a blur of createBlur, each part of the scene
+// thing in the order of drawOrder. drawNight paints the dark layer and the
+// light of the fixed lights once. drawLights paints the light of each light
+// item and the lamps over that. With a blur of createBlur, each part of the scene
 // gets the blur of its distance to the focus plane.
 
 import { blurLevels, blurRadius, focusDistance, maxBlur } from "./blur.js";
-import { layerAlpha, lightStrength, lightTint, pieceInRoom, planeFoot, wallSpans } from "./light.js";
+import {
+  faceCut,
+  fixedLevel,
+  layerAlpha,
+  lightCenter,
+  lightStrength,
+  lightTint,
+  litFixedLights,
+  pieceInRoom,
+  planeFoot,
+  pointStrength,
+  reaches,
+  roomShare,
+  wallSpans,
+} from "./light.js";
 import { drawOrder, faceMatrix, openingTop, project, screenBox, spriteRect } from "./scene.js";
 
 // tileCM is the length in cm of one 64-pixel tile of a surface texture.
@@ -126,7 +141,9 @@ function drawWindow(ctx, c, scene, o, img, frame) {
 // along y, the three faces that the camera sees. A furniture texture
 // (64×128) has the top in its upper half and the side in its lower half. A
 // surface texture (64×64) repeats on every face.
-function drawBox(ctx, c, p, img) {
+// The optional bottom is the height in cm of the underside of the box, for a
+// box that does not stand on the floor.
+function drawBox(ctx, c, p, img, bottom = 0) {
   const surface = img.height <= img.width;
   const paint = (w, h, sy) => {
     if (surface) {
@@ -139,12 +156,13 @@ function drawBox(ctx, c, p, img) {
   };
   setFace(ctx, c, { x: p.x, y: p.y, z: p.h }, { x: 1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 });
   paint(p.w, p.d, 0);
+  const h = p.h - bottom;
   setFace(ctx, c, { x: p.x, y: p.y + p.d, z: p.h }, { x: 1, y: 0, z: 0 }, down);
-  paint(p.w, p.h, 64);
-  shade(ctx, p.w, p.h, shadeAlongX);
+  paint(p.w, h, 64);
+  shade(ctx, p.w, h, shadeAlongX);
   setFace(ctx, c, { x: p.x + p.w, y: p.y + p.d, z: p.h }, { x: 0, y: -1, z: 0 }, down);
-  paint(p.d, p.h, 64);
-  shade(ctx, p.d, p.h, shadeAlongY);
+  paint(p.d, h, 64);
+  shade(ctx, p.d, h, shadeAlongY);
 }
 
 // drawCylinder paints the cylinder p: the side, then the top. An orthogonal
@@ -512,7 +530,7 @@ function drawThing(ctx, scene, t, img, paint, spansOf) {
 // textureNames returns each texture name that scene uses, once.
 export function textureNames(scene) {
   const names = new Set();
-  for (const list of [scene.base_floors, scene.rooms, scene.walls, scene.doors, scene.windows, scene.furniture, scene.railings, [scene.dog], scene.lights]) {
+  for (const list of [scene.base_floors, scene.rooms, scene.walls, scene.doors, scene.windows, scene.furniture, scene.railings, [scene.dog], scene.lights, scene.fixed_lights ?? []]) {
     for (const item of list) {
       names.add(item.texture);
     }
@@ -522,15 +540,15 @@ export function textureNames(scene) {
 
 // The look of the light. One dark layer covers the whole scene: night at
 // the alpha darkOff. The lights are the only source of brightness. A light
-// item that is on lightens the dark layer on its room toward the alpha
-// darkOn, and adds its room again, tinted by the color of the light: each
-// face of the room gets the strength of lightStrength at its distance to
-// the item. The light of an item stays in its own room, because Canvas 2D
-// cannot stop light at a wall.
+// item or a fixed light that is on lightens the dark layer on its room
+// toward the alpha darkOn, and adds its room again, tinted by the color of
+// the light: each face of the room gets the strength of lightStrength at
+// its distance to the light. The light stays in its own room, because
+// Canvas 2D cannot stop light at a wall. A bar faces down: the faces at and
+// above its height get none of its light.
 const darkOff = 0.72;
 const darkOn = 0.25;
 const night = "#0b0a18";
-const warm = lightTint("warm_white");
 // lightGain is the strength of the tinted light at full strength.
 const lightGain = 0.7;
 // gradientReach is the radius in cm of the gradient of the light on one
@@ -540,9 +558,10 @@ const gradientStops = 16;
 // glowRadius is the radius of the glow around an item, in item radii.
 const glowRadius = 6;
 
-// warmColor returns the warm color at the strength k from 0 to 1.
-function warmColor(k, alpha = 1) {
-  const [r, g, b] = warm.map((v) => Math.round(v * k));
+// glowColor returns the color of the glow of the light l at the strength k
+// from 0 to 1: the tint of its color.
+function glowColor(l, k, alpha = 1) {
+  const [r, g, b] = lightTint(l.color).map((v) => Math.round(v * k));
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
@@ -550,8 +569,13 @@ function warmColor(k, alpha = 1) {
 // surface at the distance d in cm: the tint of its color at the strength of
 // its brightness and d.
 function lightColor(l, d) {
-  const k = lightGain * lightStrength(1, l.brightness, d);
-  const [r, g, b] = lightTint(l.color).map((v) => Math.min(255, Math.round(v * k)));
+  return strengthColor(l, lightStrength(1, l.brightness, d));
+}
+
+// strengthColor returns the color of the light of the item l at the
+// strength k: the tint of its color, times lightGain and k.
+function strengthColor(l, k) {
+  const [r, g, b] = lightTint(l.color).map((v) => Math.min(255, Math.round(v * lightGain * k)));
   return `rgb(${r}, ${g}, ${b})`;
 }
 
@@ -647,9 +671,9 @@ function roomMask(scene, room, dogImage, makeCanvas, blur) {
 
 // lightStyle returns the gradient of the light of the item l on the
 // plane at origin with the unit axes du and dv, in the local axes of that
-// plane.
+// plane. The gradient is round around the foot of lightCenter of l.
 function lightStyle(ctx, l, origin, du, dv) {
-  const foot = planeFoot(l, origin, du, dv);
+  const foot = planeFoot(lightCenter(l), origin, du, dv);
   const g = ctx.createRadialGradient(foot.x, foot.y, 0, foot.x, foot.y, gradientReach);
   for (let i = 0; i <= gradientStops; i++) {
     // More stops near the foot, where the light changes fastest.
@@ -661,18 +685,27 @@ function lightStyle(ctx, l, origin, du, dv) {
 
 // lightFace fills the rectangles rects, each [x, y, w, h] in the local axes,
 // of the plane at origin with the unit axes du and dv, with the light of l.
+// On a vertical plane (dv is down), each rectangle is cut at faceCut of l,
+// so that the part that l does not reach gets no light.
 function lightFace(ctx, c, l, origin, du, dv, rects) {
   setFace(ctx, c, origin, du, dv);
   ctx.fillStyle = lightStyle(ctx, l, origin, du, dv);
-  for (const r of rects) {
-    ctx.fillRect(...r);
+  const cut = dv === down ? faceCut(l, origin.z) : 0;
+  for (const [x, y, w, h] of rects) {
+    const y0 = Math.max(y, cut);
+    if (y + h > y0) {
+      ctx.fillRect(x, y0, w, y + h - y0);
+    }
   }
 }
 
-// pointLight returns the color of the light of the item l at the point p
-// in cm.
+// noLight is the color of no light, for the multiply of the layer "lit".
+const noLight = "rgb(0, 0, 0)";
+
+// pointLight returns the color of the light of the item l at full fade at
+// the point p in cm.
 function pointLight(l, p) {
-  return lightColor(l, Math.hypot(p.x - l.x, p.y - l.y, p.z - l.z));
+  return strengthColor(l, pointStrength(l, 1, p));
 }
 
 // fillCylinder fills the outline of the cylinder p, as drawCylinder paints
@@ -707,7 +740,9 @@ function lightField(scene, l, room, dogImage, makeCanvas, blur) {
   const { width, height } = scene.screen;
   const field = makeCanvas(width, height);
   const ctx = field.getContext("2d");
-  ctx.fillStyle = lightColor(l, gradientReach);
+  // A light that reaches the top of the walls gives its far light to each
+  // other pixel. The bar faces down, so its other pixels get no light.
+  ctx.fillStyle = reaches(l, scene.wall_height) ? lightColor(l, gradientReach) : noLight;
   ctx.fillRect(0, 0, width, height);
   const ex = { x: 1, y: 0, z: 0 };
   const ey = { x: 0, y: 1, z: 0 };
@@ -738,7 +773,9 @@ function lightField(scene, l, room, dogImage, makeCanvas, blur) {
         paintPart(ctx, c, blur, thingPart(c, t), (ctx) => fillCylinder(ctx, c, p, pointLight(l, { x: p.cx, y: p.cy, z: p.h })));
       } else if (p.shape === "box" && pieceInRoom(room, p)) {
         paintPart(ctx, c, blur, thingPart(c, t), (ctx) => {
-          lightFace(ctx, c, l, { x: p.x, y: p.y, z: p.h }, ex, ey, [[0, 0, p.w, p.d]]);
+          if (reaches(l, p.h)) {
+            lightFace(ctx, c, l, { x: p.x, y: p.y, z: p.h }, ex, ey, [[0, 0, p.w, p.d]]);
+          }
           lightFace(ctx, c, l, { x: p.x, y: p.y + p.d, z: p.h }, ex, down, [[0, 0, p.w, p.h]]);
           lightFace(ctx, c, l, { x: p.x + p.w, y: p.y + p.d, z: p.h }, { x: 0, y: -1, z: 0 }, down, [[0, 0, p.d, p.h]]);
         });
@@ -761,22 +798,27 @@ function lightField(scene, l, room, dogImage, makeCanvas, blur) {
   return field;
 }
 
-// buildLightLayers returns, for each light of scene in order, the two
-// canvases that drawLights uses, and the box { x, y, width, height } in
-// pixels that they cover: dim, the scene of base on the room of the light
-// under night at the alpha darkOn, and lit, the scene of base on that room,
-// tinted by the light. Each
-// canvas covers only the box around the room, to save memory. base is a
-// canvas that drawScene painted, and images maps each texture name to a
-// decoded image. makeCanvas(width, height) returns a new canvas. The
-// optional blur of createBlur blurs the mask and the light as drawScene
-// blurs the scene, so the light on the room gets the blur of the things
-// that it lies on.
-export function buildLightLayers(scene, base, images, makeCanvas, blur) {
+// buildLightLayers returns, for each light of lights in order, the two
+// canvases that drawLights and drawNight use, and the box
+// { x, y, width, height } in pixels that they cover: dim, the scene of base
+// on the room of the light under night at the alpha darkOn, and lit, the
+// scene of base on that room, tinted by the light. Each canvas covers only
+// the box around the room, to save memory. lights is a list of light items
+// or fixed lights of scene, the light items by default. base is a canvas
+// that drawScene painted, and images maps each texture name to a decoded
+// image. makeCanvas(width, height) returns a new canvas. The optional blur
+// of createBlur blurs the mask and the light as drawScene blurs the scene,
+// so the light on the room gets the blur of the things that it lies on.
+export function buildLightLayers(scene, base, images, makeCanvas, blur, lights = scene.lights) {
   const dogImage = images.get(scene.dog.texture);
-  return scene.lights.map((light) => {
+  // Two lights in one room share the mask of the room.
+  const masks = new Map();
+  return lights.map((light) => {
     const room = scene.rooms.find((r) => r.name === light.room);
-    const { mask, box } = roomMask(scene, room, dogImage, makeCanvas, blur);
+    if (!masks.has(room.name)) {
+      masks.set(room.name, roomMask(scene, room, dogImage, makeCanvas, blur));
+    }
+    const { mask, box } = masks.get(room.name);
 
     const dim = makeCanvas(box.width, box.height);
     const dctx = dim.getContext("2d");
@@ -799,10 +841,70 @@ export function buildLightLayers(scene, base, images, makeCanvas, blur) {
   });
 }
 
-// drawLamp paints the light item l as its texture img on its disc on the
-// ceiling, with the glow of the brightness level. The item and its glow get
-// the blur of the distance of the item to the focus plane.
-function drawLamp(ctx, c, l, img, level) {
+// paintLayers paints on ctx the layers of buildLightLayers with the alpha of
+// layerAlpha for each level of levels, in order: first every dim layer,
+// then every lit layer with "lighter". So a dim layer never covers the lit
+// layer of another light in the same room. The optional shares holds a
+// factor of the alpha of each lit layer, 1 by default.
+function paintLayers(ctx, layers, levels, shares = levels.map(() => 1)) {
+  for (const pass of ["dim", "lit"]) {
+    layers.forEach((layer, i) => {
+      if (levels[i] > 0) {
+        ctx.save();
+        // From the dark layer at darkOff toward darkOn, by the level.
+        ctx.globalAlpha = layerAlpha(levels[i]);
+        if (pass === "lit") {
+          ctx.globalAlpha *= shares[i];
+          ctx.globalCompositeOperation = "lighter";
+        }
+        ctx.drawImage(layer[pass], layer.box.x, layer.box.y);
+        ctx.restore();
+      }
+    });
+  }
+}
+
+// drawNight paints, once, the dark layer and the light of the fixed lights
+// over a scene that drawScene painted on ctx: the whole scene is dark, and
+// each fixed light that is on lights its room at full strength. A fixed
+// light never changes, so each frame copies this canvas. Then it paints the
+// lamp of each fixed light at fixedLevel, except a lamp that underLayers
+// finds: buildLampLayer paints that one. base is the canvas of
+// drawScene, and itemLayers are the layers of the light items of
+// buildLightLayers. The other arguments are those of buildLightLayers.
+export function drawNight(ctx, scene, base, itemLayers, images, makeCanvas, blur) {
+  const { width, height } = scene.screen;
+  const fixed = litFixedLights(scene);
+  const layers = buildLightLayers(scene, base, images, makeCanvas, blur, fixed);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(base, 0, 0);
+  ctx.save();
+  ctx.globalAlpha = darkOff;
+  ctx.fillStyle = night;
+  ctx.fillRect(0, 0, width, height);
+  ctx.restore();
+  const lights = [...scene.lights, ...fixed];
+  paintLayers(ctx, layers, fixed.map(fixedLevel), fixed.map((f) => roomShare(lights, f)));
+  for (const f of scene.fixed_lights ?? []) {
+    if (!underLayers(scene.camera, f, itemLayers)) {
+      drawFixedLamp(ctx, scene.camera, f, images);
+    }
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+}
+
+// drawFixedLamp paints the lamp of the fixed light f at fixedLevel: a round
+// lamp, or the bar. It adds the glow to glowCtx, ctx by default.
+function drawFixedLamp(ctx, c, f, images, glowCtx = ctx) {
+  const draw = f.kind === "bar" ? drawBar : drawLamp;
+  draw(ctx, c, f, images.get(f.texture), fixedLevel(f), glowCtx);
+}
+
+// drawLamp paints the round lamp l as its texture img on its disc on the
+// ceiling, with the glow of the brightness level in the tint of its color.
+// The lamp and its glow get the blur of the distance of the lamp to the
+// focus plane.
+function drawLamp(ctx, c, l, img, level, glowCtx = ctx) {
   const radius = blurRadius(focusDistance(c, l));
   ctx.save();
   if (radius > 0) {
@@ -814,58 +916,136 @@ function drawLamp(ctx, c, l, img, level) {
   ctx.arc(l.r, l.r, l.r, 0, 2 * Math.PI);
   ctx.clip();
   ctx.drawImage(img, 0, 0, 2 * l.r, 2 * l.r);
-  // An item that is off is grey; an item that is on is warm.
+  // A lamp that is off is grey; a lamp that is on has the tint of its color.
   ctx.fillStyle = `rgba(40, 36, 50, ${0.45 * (1 - level)})`;
   ctx.fill();
   if (level > 0) {
     ctx.globalCompositeOperation = "lighter";
-    ctx.fillStyle = warmColor(1, 0.55 * level);
+    ctx.fillStyle = glowColor(l, 1, 0.55 * level);
     ctx.fill();
   }
   ctx.restore();
   if (level > 0) {
-    const p = project(c, l);
-    const glow = c.scale * l.r * glowRadius;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.save();
-    ctx.globalCompositeOperation = "lighter";
-    ctx.globalAlpha = level;
-    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, glow);
-    g.addColorStop(0, warmColor(1, 0.9));
-    g.addColorStop(0.25, warmColor(0.9, 0.45));
-    g.addColorStop(1, warmColor(0.6, 0));
-    ctx.fillStyle = g;
-    ctx.fillRect(p.x - glow, p.y - glow, 2 * glow, 2 * glow);
-    ctx.restore();
+    drawGlow(glowCtx, project(c, l), c.scale * l.r * glowRadius, l, level, radius);
   }
   ctx.restore();
 }
 
-// drawLights paints the light over a scene that drawScene painted on ctx.
-// layers comes from buildLightLayers, and levels holds the brightness of
-// each light of scene in order, from 0 (off) to 1 (on). The whole scene is
-// dark; a light that is on lights its room and glows. The layers hold the
-// light at full fade, painted with the alpha of layerAlpha for the level.
-export function drawLights(ctx, scene, layers, levels, images) {
-  const c = scene.camera;
-  const { width, height } = scene.screen;
+// drawGlow adds the round glow of the light l at the brightness level to
+// ctx, with the radius glow in pixels around the pixel p, and the blur
+// radius blur in pixels.
+function drawGlow(ctx, p, glow, l, level, blur) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.save();
-  ctx.globalAlpha = darkOff;
-  ctx.fillStyle = night;
-  ctx.fillRect(0, 0, width, height);
+  if (blur > 0) {
+    ctx.filter = `blur(${blur}px)`;
+  }
+  ctx.globalCompositeOperation = "lighter";
+  ctx.globalAlpha = level;
+  const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, glow);
+  g.addColorStop(0, glowColor(l, 1, 0.9));
+  g.addColorStop(0.25, glowColor(l, 0.9, 0.45));
+  g.addColorStop(1, glowColor(l, 0.6, 0));
+  ctx.fillStyle = g;
+  ctx.fillRect(p.x - glow, p.y - glow, 2 * glow, 2 * glow);
   ctx.restore();
-  scene.lights.forEach((l, i) => {
-    if (levels[i] > 0) {
-      ctx.save();
-      // From the dark layer at darkOff toward darkOn, by the level.
-      ctx.globalAlpha = layerAlpha(levels[i]);
-      ctx.drawImage(layers[i].dim, layers[i].box.x, layers[i].box.y);
-      ctx.globalCompositeOperation = "lighter";
-      ctx.drawImage(layers[i].lit, layers[i].box.x, layers[i].box.y);
-      ctx.restore();
-    }
-  });
+}
+
+// barHeight is the thickness in cm of the box of a bar, above its height z.
+const barHeight = 3;
+
+// drawBar paints the bar l as a box of its texture img, from its height z
+// up by barHeight, over the desk. A bar that is on glows below its center.
+// The bar and its glow get the blur of the distance of its center to the
+// focus plane.
+function drawBar(ctx, c, l, img, level, glowCtx = ctx) {
+  const center = lightCenter(l);
+  const radius = blurRadius(focusDistance(c, center));
+  ctx.save();
+  if (radius > 0) {
+    ctx.filter = `blur(${radius}px)`;
+  }
+  drawBox(ctx, c, { x: l.x, y: l.y, w: l.w, d: l.d, h: l.z + barHeight }, img, l.z);
+  if (level > 0) {
+    drawGlow(glowCtx, project(c, center), (c.scale * l.w) / 2, l, 0.6 * level, radius);
+  }
+  ctx.restore();
+}
+
+// lampBox returns the box { x, y, width, height } in pixels that the lamp
+// of the fixed light f and its glow cover, with the margin of the blur.
+function lampBox(c, f) {
+  const p = project(c, lightCenter(f));
+  const radius = (f.kind === "bar" ? (c.scale * f.w) / 2 : c.scale * f.r * glowRadius) + blurMargin;
+  return { x: p.x - radius, y: p.y - radius, width: 2 * radius, height: 2 * radius };
+}
+
+// overlaps reports whether the boxes a and b, each { x, y, width, height },
+// overlap.
+function overlaps(a, b) {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+// underLayers reports whether the lamp box of the fixed light f overlaps
+// the box of one of the layers of the light items. Such a layer covers the
+// lamp, so the lamp is painted after the layers in every frame.
+function underLayers(c, f, itemLayers) {
+  return itemLayers.some((layer) => overlaps(lampBox(c, f), layer.box));
+}
+
+// buildLampLayer returns two canvases with the lamps of the fixed lights
+// that underLayers finds, painted once at fixedLevel, and the box
+// { x, y, width, height } in pixels that they cover: the box around those
+// lamps. lamps holds the lamps, and glows their glows. Each frame copies
+// lamps, then adds glows with "lighter", over the layers of the light
+// items, so the layers never cover a lamp. A glow is light, so it is added
+// as drawLamp adds it. The arguments are those of drawNight.
+export function buildLampLayer(scene, itemLayers, images, makeCanvas) {
+  const c = scene.camera;
+  const { width, height } = scene.screen;
+  const covered = (scene.fixed_lights ?? []).filter((f) => underLayers(c, f, itemLayers));
+  if (covered.length === 0) {
+    return { lamps: makeCanvas(1, 1), glows: makeCanvas(1, 1), box: { x: 0, y: 0, width: 1, height: 1 } };
+  }
+  const full = makeCanvas(width, height);
+  const fullGlows = makeCanvas(width, height);
+  const ctx = full.getContext("2d");
+  for (const f of covered) {
+    drawFixedLamp(ctx, c, f, images, fullGlows.getContext("2d"));
+  }
+  const boxes = covered.map((f) => lampBox(c, f));
+  const x = Math.max(0, Math.floor(Math.min(...boxes.map((b) => b.x))));
+  const y = Math.max(0, Math.floor(Math.min(...boxes.map((b) => b.y))));
+  const right = Math.min(width, Math.ceil(Math.max(...boxes.map((b) => b.x + b.width))));
+  const bottom = Math.min(height, Math.ceil(Math.max(...boxes.map((b) => b.y + b.height))));
+  const box = { x, y, width: Math.max(1, right - x), height: Math.max(1, bottom - y) };
+  const crop = (canvas) => {
+    const part = makeCanvas(box.width, box.height);
+    part.getContext("2d").drawImage(canvas, -box.x, -box.y);
+    return part;
+  };
+  return { lamps: crop(full), glows: crop(fullGlows), box };
+}
+
+// drawLights paints the light items over a canvas that drawNight painted on
+// ctx, and then the lamps: lampLayer of buildLampLayer, then the light
+// items. layers comes from
+// buildLightLayers, and levels holds the brightness of each light item of
+// scene in order, from 0 (off) to 1 (on). A light item that is on lights its
+// room and glows. The layers hold the light at full fade, painted with the
+// alpha of layerAlpha for the level, and with roomShare among the light
+// items and the fixed lights that are on.
+export function drawLights(ctx, scene, layers, levels, images, lampLayer) {
+  const c = scene.camera;
+  const lights = [...scene.lights, ...litFixedLights(scene)];
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  paintLayers(ctx, layers, levels, scene.lights.map((l) => roomShare(lights, l)));
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(lampLayer.lamps, lampLayer.box.x, lampLayer.box.y);
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.drawImage(lampLayer.glows, lampLayer.box.x, lampLayer.box.y);
+  ctx.restore();
   scene.lights.forEach((l, i) => drawLamp(ctx, c, l, images.get(l.texture), levels[i]));
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 }

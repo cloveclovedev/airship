@@ -1,4 +1,5 @@
-// Tests of the light items of the room scene: the fade, the hit test of a click, and the options in the URL. Run them with all the kiosk tests:
+// Tests of the light items of the room scene: the fade, the hit test of a click, and the options in the URL.
+// Also tests of the fixed lights: no click, and the strength of their light. Run them with all the kiosk tests:
 //   scripts/test-kiosk.sh
 // or alone with:
 //   node --test screen-trial/browser/test/light.test.mjs
@@ -12,14 +13,21 @@ import {
   clickLight,
   createLights,
   falloff,
+  faceCut,
+  fixedLevel,
   lightAt,
   layerAlpha,
+  lightCenter,
   lightState,
   lightStrength,
   lightTint,
+  litFixedLights,
   parseOptions,
   pieceInRoom,
   planeFoot,
+  pointStrength,
+  reaches,
+  roomShare,
   startToggling,
   toFloor,
   toggled,
@@ -287,4 +295,117 @@ test("the alpha of the light layers is 0 at the fade level 0, 1 at the level 1, 
       assert.ok(Math.abs(got - want) < 1e-12, `${got} for ${want} at ${level}, ${b}, ${d} cm`);
     }
   }
+});
+
+test("scene.json lists fixed lights that are on and off, and one bar", () => {
+  const fixed = scene.fixed_lights;
+  assert.ok(fixed.some((f) => f.on));
+  assert.ok(fixed.some((f) => !f.on));
+  assert.equal(fixed.filter((f) => f.kind === "bar").length, 1);
+});
+
+for (const f of scene.fixed_lights) {
+  test(`a click on the pixel of the fixed light ${f.name} returns no item and changes no state`, () => {
+    for (const options of [off, parseOptions("?lights=on")]) {
+      const states = createLights(scene, options, 0);
+      const before = structuredClone([...states]);
+      const pixel = project(scene.camera, lightCenter(f));
+      assert.equal(lightAt(scene, pixel), null);
+      assert.equal(clickLight(scene, states, pixel, 100), null);
+      assert.deepEqual([...states], before);
+    }
+  });
+}
+
+test("lights=on and toggle-every change only the light items, not the fixed lights", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "Date"] });
+  const states = createLights(scene, parseOptions("?lights=on&toggle-every=2000"), Date.now());
+  const items = scene.lights.map((l) => l.name);
+  assert.deepEqual([...states.keys()], items);
+  const id = startToggling(scene, states, 2000, Date.now, () => {});
+  t.mock.timers.tick(2000);
+  assert.deepEqual([...states.keys()], items);
+  clearInterval(id);
+});
+
+test("a fixed light that is off has the strength 0, and one that is on has a strength above 0", () => {
+  // The page lights a room only with litFixedLights, at fixedLevel.
+  assert.deepEqual(
+    litFixedLights(scene).map((f) => f.name),
+    scene.fixed_lights.filter((f) => f.on).map((f) => f.name),
+  );
+  assert.deepEqual(litFixedLights({ ...scene, fixed_lights: undefined }), []);
+  for (const f of scene.fixed_lights) {
+    const lit = { ...f, on: true };
+    const unlit = { ...f, on: false };
+    assert.equal(fixedLevel(unlit), 0, f.name);
+    assert.equal(fixedLevel(lit), 1, f.name);
+    assert.equal(litFixedLights({ fixed_lights: [unlit] }).length, 0, f.name);
+    assert.equal(litFixedLights({ fixed_lights: [lit] }).length, 1, f.name);
+    // A point under the center of the light, and one on the floor beside it.
+    const points = [
+      { ...lightCenter(f), z: 0 },
+      { x: lightCenter(f).x + 50, y: lightCenter(f).y, z: 30 },
+    ];
+    for (const p of points) {
+      assert.equal(pointStrength(unlit, fixedLevel(unlit), p), 0, `${f.name} off at ${JSON.stringify(p)}`);
+      assert.ok(pointStrength(lit, fixedLevel(lit), p) > 0, `${f.name} on at ${JSON.stringify(p)}`);
+      assert.equal(pointStrength(f, fixedLevel(f), p) > 0, f.on, `${f.name} as scene.json has it`);
+    }
+  }
+});
+
+test("a point above the bar gets no light of the bar, and the desk top under the bar gets light", () => {
+  const bar = scene.fixed_lights.find((f) => f.kind === "bar");
+  const desk = byName(scene.furniture, "desk");
+  const rack = byName(scene.furniture, "rack");
+  const center = lightCenter(bar);
+  // The desk top is under the bar.
+  assert.ok(pieceInRoom(byName(scene.rooms, bar.room), desk));
+  assert.ok(reaches(bar, desk.h));
+  for (const x of [bar.x, center.x, bar.x + bar.w]) {
+    const top = { x: Math.min(x, desk.x + desk.w), y: center.y, z: desk.h };
+    assert.ok(top.x >= desk.x && top.y >= desk.y && top.y <= desk.y + desk.d, JSON.stringify(top));
+    assert.ok(pointStrength(bar, 1, top) > 0, `desk top ${JSON.stringify(top)}`);
+  }
+  // A top at the height of the bar, such as the rack, gets no light.
+  assert.equal(rack.h, bar.z);
+  assert.equal(reaches(bar, rack.h), false);
+  for (const z of [bar.z, bar.z + 1, 200, scene.wall_height]) {
+    assert.equal(reaches(bar, z), false, `${z} cm`);
+    assert.equal(pointStrength(bar, 1, { ...center, z }), 0, `${z} cm`);
+    assert.equal(pointStrength(bar, 1, { x: center.x - 100, y: center.y, z }), 0, `${z} cm, beside the bar`);
+  }
+  // On a wall, the light of the bar starts at its height: the cut from the
+  // top of the wall is the part above the bar.
+  assert.equal(faceCut(bar, scene.wall_height), scene.wall_height - bar.z);
+  assert.equal(faceCut(bar, bar.z), 0);
+  assert.equal(faceCut(bar, desk.h), 0);
+  // A round lamp reaches every height, and lights a point above the bar.
+  const lamp = byName(scene.fixed_lights, "main_room_light_2");
+  assert.equal(faceCut(lamp, scene.wall_height), 0);
+  assert.ok(reaches(lamp, scene.wall_height));
+  assert.ok(pointStrength(lamp, 1, { ...center, z: 200 }) > 0);
+});
+
+test("the lit layers of the lights in one room add up to the light of brightness 1 at most", () => {
+  const lights = [...scene.lights, ...litFixedLights(scene)];
+  const rooms = new Set(lights.map((l) => l.room));
+  for (const room of rooms) {
+    const inRoom = lights.filter((l) => l.room === room);
+    const sum = inRoom.reduce((total, l) => total + l.brightness * roomShare(lights, l), 0);
+    const plain = inRoom.reduce((total, l) => total + l.brightness, 0);
+    assert.ok(Math.abs(sum - Math.min(1, plain)) < 1e-12, `${room}: ${sum}`);
+    for (const l of inRoom) {
+      const share = roomShare(lights, l);
+      assert.ok(share > 0 && share <= 1, `${l.name}: ${share}`);
+    }
+  }
+  // The hall holds three lights that are on, and the toilet one light item.
+  assert.equal(roomShare(lights, byName(scene.fixed_lights, "hall_light_1")), 1 / 2.4);
+  assert.equal(roomShare(lights, byName(scene.lights, "toilet_light")), 1);
+  // A light item counts with a fixed light that is on in its room.
+  const washbasin = { ...byName(scene.fixed_lights, "washbasin_light"), on: true };
+  const withWashbasin = [...scene.lights, ...litFixedLights({ fixed_lights: [washbasin] })];
+  assert.equal(roomShare(withWashbasin, byName(scene.lights, "powder_room_light")), 1 / 1.3);
 });
