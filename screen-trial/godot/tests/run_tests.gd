@@ -7,6 +7,7 @@ extends SceneTree
 ## scripts/test-godot.sh also needs a line "<n> checks, 0 failures".
 
 const Room = preload("res://room.gd")
+const Light = preload("res://light.gd")
 
 ## The greatest distance in pixels between a projected point and the pixel of
 ## its case.
@@ -24,6 +25,9 @@ func _initialize() -> void:
 	_test_art_dir_from_user_args()
 	_test_load_scene_rejects_an_empty_file()
 	_test_opening_ends_under_a_cut_wall()
+	_test_light_options_from_user_args()
+	_test_fade_rises_over_fade_ms()
+	_test_click_during_a_fade_turns_it_around()
 	_data = Room.load_scene(_art_dir())
 	_expect_true(not _data.is_empty(), "scene.json loads")
 	if _data.is_empty():
@@ -45,6 +49,9 @@ func _process(_delta: float) -> bool:
 	if _scene != null:
 		_test_scene_has_a_node_for_each_item()
 		_test_camera_maps_each_case_to_its_pixel()
+		_test_click_changes_only_that_light()
+		_test_light_and_emission_follow_the_brightness()
+		_test_toggle_every_turns_both_lights()
 	print("%d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 	return true
@@ -151,6 +158,102 @@ func _test_camera_maps_each_case_to_its_pixel() -> void:
 		var want := Vector2(float(c.pixel.x), float(c.pixel.y))
 		var got := camera.unproject_position(Room.point(float(p.x), float(p.y), float(p.z)))
 		_expect_true(got.distance_to(want) <= PIXEL_TOLERANCE, "point %s: pixel %s, want %s" % [p, got, want])
+
+
+func _test_light_options_from_user_args() -> void:
+	var none := Light.options(PackedStringArray())
+	_expect_equal(none, {"lights_on": false, "toggle_every_ms": Light.NO_TOGGLE}, "no option")
+	_expect_equal(Light.options(PackedStringArray(["--lights=on"])).lights_on, true, "--lights=on")
+	_expect_equal(Light.options(PackedStringArray(["--lights=on", "--lights=off"])).lights_on, false, "the last --lights wins")
+	_expect_equal(Light.options(PackedStringArray(["--toggle-every=2000"])).toggle_every_ms, 2000, "--toggle-every=2000")
+	_expect_equal(Light.options(PackedStringArray(["--lights=on", "--toggle-every=2000"])), {"lights_on": true, "toggle_every_ms": 2000}, "both options")
+	for bad in ["--lights=", "--lights=ON", "--lights=1", "--lights=yes", "--toggle-every=", "--toggle-every=0", "--toggle-every=-5", "--toggle-every=+5", "--toggle-every=1.5", "--toggle-every=abc", "--toggle-every=2000ms"]:
+		_expect_equal(Light.options(PackedStringArray([bad])), none, "%s changes nothing" % bad)
+
+
+func _test_fade_rises_over_fade_ms() -> void:
+	var fade_ms := 600
+	var start := 10000
+	var fade := Light.aim(Light.rest(false), true, start, fade_ms)
+	_expect_equal(Light.brightness(fade, start, fade_ms), 0.0, "brightness at the click")
+	_expect_true(is_equal_approx(Light.brightness(fade, start + 300, fade_ms), 0.5), "brightness halfway through the fade")
+	_expect_equal(Light.brightness(fade, start + fade_ms, fade_ms), 1.0, "brightness at the end of the fade")
+	_expect_equal(Light.brightness(fade, start + 5000, fade_ms), 1.0, "brightness after the fade")
+	var last := -1.0
+	var rising := true
+	for t in range(start, start + fade_ms + 1, 10):
+		var b := Light.brightness(fade, t, fade_ms)
+		rising = rising and b >= last
+		last = b
+	_expect_true(rising, "the brightness never decreases during the fade")
+
+
+func _test_click_during_a_fade_turns_it_around() -> void:
+	var fade_ms := 600
+	var fade := Light.toggle(Light.rest(false), 1000, fade_ms)
+	var before := Light.brightness(fade, 1150, fade_ms)
+	var back := Light.toggle(fade, 1150, fade_ms)
+	_expect_equal(back.on, false, "the second click aims at off")
+	_expect_true(is_equal_approx(Light.brightness(back, 1150, fade_ms), before), "no jump at the second click: %s" % before)
+	_expect_true(Light.brightness(back, 1160, fade_ms) < before, "the brightness falls after the second click")
+	_expect_equal(Light.brightness(back, 1150 + 150, fade_ms), 0.0, "the fade back ends after the same time")
+
+
+func _test_click_changes_only_that_light() -> void:
+	var camera := _scene.get_node_or_null("Camera") as Camera3D
+	if camera == null:
+		return
+	_scene.start(Light.options(PackedStringArray()), 0)
+	var lights: Array = _data.lights
+	_expect_equal(lights.size(), 2, "two light items")
+	for i in lights.size():
+		var l: Dictionary = lights[i]
+		var pixel := camera.unproject_position(Room.point(float(l.x), float(l.y), float(l.z)))
+		var before: Array = _scene.fades.duplicate(true)
+		_expect_equal(_scene.click_at(pixel, 1000), i, "a click at the pixel of %s hits it" % l.name)
+		for k in lights.size():
+			_expect_equal(_scene.fades[k].on, before[k].on != (k == i), "after a click on %s, light %s" % [l.name, lights[k].name])
+	var others: Array = _scene.fades.duplicate(true)
+	_expect_equal(_scene.click_at(Vector2(10, 10), 2000), -1, "a click on no item hits nothing")
+	_expect_equal(_scene.fades, others, "a click on no item changes no light")
+
+
+func _test_light_and_emission_follow_the_brightness() -> void:
+	for l in _data.lights:
+		var lamp := _scene.get_node_or_null("Lights/%s" % l.name) as MeshInstance3D
+		var glow := _scene.get_node_or_null("Lights/%s_glow" % l.name) as OmniLight3D
+		_expect_true(lamp != null and glow != null, "%s has a lamp and a 3D light" % l.name)
+		if lamp == null or glow == null:
+			continue
+		var material := lamp.material_override as StandardMaterial3D
+		_expect_true(material.emission_enabled, "the lamp of %s is emissive" % l.name)
+		_scene.start({"lights_on": false, "toggle_every_ms": Light.NO_TOGGLE}, 0)
+		_expect_equal(glow.light_energy, 0.0, "light energy of %s at brightness 0" % l.name)
+		_expect_equal(material.emission_energy_multiplier, 0.0, "emission of %s at brightness 0" % l.name)
+		_scene.start({"lights_on": true, "toggle_every_ms": Light.NO_TOGGLE}, 0)
+		_expect_true(glow.light_energy > 0.0, "light energy of %s at brightness 1" % l.name)
+		_expect_true(material.emission_energy_multiplier > 0.0, "emission of %s at brightness 1" % l.name)
+	var floor_node := _scene.get_node_or_null("Rooms/toilet") as MeshInstance3D
+	var hall := _scene.get_node_or_null("Rooms/hall") as MeshInstance3D
+	_scene.start({"lights_on": false, "toggle_every_ms": Light.NO_TOGGLE}, 0)
+	_expect_equal(floor_node.material_override.albedo_color, Light.DARK_TINT, "the toilet floor is dark while its light is off")
+	_expect_equal(hall.material_override.albedo_color, Color.WHITE, "the hall floor keeps its color")
+
+
+func _test_toggle_every_turns_both_lights() -> void:
+	var fade_ms := int(_data.fade_ms)
+	_scene.start(Light.options(PackedStringArray(["--toggle-every=2000"])), 0)
+	_scene.step(1999)
+	_expect_equal(_scene.fades.map(func(f): return f.on), [false, false], "both lights off before the first turn")
+	_scene.step(2000)
+	_expect_equal(_scene.fades.map(func(f): return f.on), [true, true], "both lights on at 2000 ms")
+	_scene.step(2000 + fade_ms)
+	_expect_equal(_scene.fades.map(func(f): return Light.brightness(f, 2000 + fade_ms, fade_ms)), [1.0, 1.0], "both lights at full brightness after the fade")
+	_scene.step(4000)
+	_expect_equal(_scene.fades.map(func(f): return f.on), [false, false], "both lights off at 4000 ms")
+	_scene.start(Light.options(PackedStringArray(["--toggle-every=abc"])), 0)
+	_scene.step(10000)
+	_expect_equal(_scene.fades.map(func(f): return f.on), [false, false], "an invalid interval turns no light")
 
 
 func _expect_equal(actual: Variant, expected: Variant, name: String) -> void:
