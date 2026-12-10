@@ -183,22 +183,24 @@ function drawSprite(ctx, c, p, img) {
   ctx.drawImage(img, r.x, r.y, r.size, r.size);
 }
 
-// createBlur returns the blur that drawScene and buildLightLayers take: a
-// canvas of the size of the screen, on which each part is painted sharp
-// before it is copied blurred. makeCanvas(width, height) returns a new
-// canvas.
+// createBlur returns the blur that drawScene and buildLightLayers take: two
+// canvases of the size of the screen. Each part is painted sharp on the
+// first, and its blurred strips are added on the second.
+// makeCanvas(width, height) returns a new canvas.
 export function createBlur(scene, makeCanvas) {
   const scratch = makeCanvas(scene.screen.width, scene.screen.height);
-  return { scratch, ctx: scratch.getContext("2d") };
+  const sum = makeCanvas(scene.screen.width, scene.screen.height);
+  return { scratch, ctx: scratch.getContext("2d"), sum, sumCtx: sum.getContext("2d") };
 }
 
 // blurMargin is the width in pixels around a part that its blur reaches:
 // three standard deviations of the largest radius.
 const blurMargin = Math.ceil(3 * maxBlur) + 2;
 
-// stripOverlap is the length in cm by which two strips of a plane overlap,
-// so that no seam shows between them.
-const stripOverlap = 1;
+// stripReach is the length in cm by which the nearest and the farthest
+// strip of a plane run past the part, so that they hold its blur halo past
+// its corners.
+const stripReach = 1000;
 
 // floorPart returns the part of the floor polygons polys, each a list of
 // [x, y] points, for paintPart.
@@ -246,13 +248,15 @@ function pointsBox(c, points) {
   };
 }
 
-// strips returns the strips of the plane of part, each with its radius and
-// its polygons in the local axes of the plane: the parts of the plane where
-// blurRadius rounds to that radius. A part with no plane gets one radius and
-// no polygon.
+// strips returns the strips of the part, one for each radius, each with its
+// polygons in the local axes of the plane of the part and its box in
+// pixels: the parts of the plane where blurRadius rounds to that radius, in
+// front of the focus plane and behind it. Two strips touch along a line of
+// equal distance. A part with no plane gets one strip with no polygon, over
+// the whole part.
 function strips(c, part) {
   if (part.point) {
-    return [{ radius: blurRadius(focusDistance(c, part.point)), polygons: null }];
+    return [{ radius: blurRadius(focusDistance(c, part.point)), polygons: null, box: part.box }];
   }
   const { origin, du, dv } = part.plane;
   // The distance on the plane is d0 + i gi + j gj at the point (i, j).
@@ -261,87 +265,176 @@ function strips(c, part) {
   const gj = focusDistance(c, { x: c.focus.x + dv.x, y: c.focus.y + dv.y, z: c.focus.z + dv.z });
   const g2 = gi * gi + gj * gj;
   if (g2 < 1e-12) {
-    return [{ radius: blurRadius(d0), polygons: null }];
+    return [{ radius: blurRadius(d0), polygons: null, box: part.box }];
   }
   const ds = part.corners.map((p) => focusDistance(c, p));
-  const low = Math.min(...ds) - stripOverlap;
-  const high = Math.max(...ds) + stripOverlap;
-  // far is a length in cm beyond every part of the scene.
-  const far = 10000;
+  const low = Math.min(...ds);
+  const high = Math.max(...ds);
+  const segments = [];
+  for (const level of blurLevels()) {
+    // The level covers the distances from..to in front of the plane, and
+    // -to..-from behind it.
+    for (const [lo, hi] of [[level.from, level.to], [-level.to, -level.from]]) {
+      const a = Math.max(lo, low);
+      const b = Math.min(hi, high);
+      if (a < b) {
+        segments.push({ radius: level.radius, lo: a, hi: b });
+      }
+    }
+  }
+  segments.sort((p, q) => p.lo - q.lo);
+  // The rectangle of the part in the local axes of the plane.
+  const local = part.corners.map((p) => {
+    const v = { x: p.x - origin.x, y: p.y - origin.y, z: p.z - origin.z };
+    return [v.x * du.x + v.y * du.y + v.z * du.z, v.x * dv.x + v.y * dv.y + v.z * dv.z];
+  });
+  const is = local.map(([x]) => x);
+  const js = local.map(([, y]) => y);
+  const rect = [
+    [Math.min(...is), Math.min(...js)],
+    [Math.max(...is), Math.min(...js)],
+    [Math.max(...is), Math.max(...js)],
+    [Math.min(...is), Math.max(...js)],
+  ];
+  const distance = ([x, y]) => d0 + x * gi + y * gj;
+  const m = faceMatrix(c, origin, du, dv);
   const g = Math.sqrt(g2);
   const t = { x: -gj / g, y: gi / g };
   const at = (d) => ({ x: ((d - d0) / g2) * gi, y: ((d - d0) / g2) * gj });
-  const strip = (lo, hi) => {
+  const pieces = segments.map((seg, k) => {
+    // The box in pixels of the part of the rectangle in the strip.
+    const inside = cutPolygon(cutPolygon(rect, (q) => distance(q) - seg.lo), (q) => seg.hi - distance(q));
+    const box = {
+      minX: Math.min(...inside.map(([x, y]) => m[0] * x + m[2] * y + m[4])),
+      maxX: Math.max(...inside.map(([x, y]) => m[0] * x + m[2] * y + m[4])),
+      minY: Math.min(...inside.map(([x, y]) => m[1] * x + m[3] * y + m[5])),
+      maxY: Math.max(...inside.map(([x, y]) => m[1] * x + m[3] * y + m[5])),
+    };
+    const lo = k === 0 ? seg.lo - stripReach : seg.lo;
+    const hi = k === segments.length - 1 ? seg.hi + stripReach : seg.hi;
     const p = at(lo);
     const q = at(hi);
-    return [
+    // far is a length in cm along the strip beyond every part of the scene.
+    const far = 10000;
+    const polygon = [
       [p.x + far * t.x, p.y + far * t.y],
       [q.x + far * t.x, q.y + far * t.y],
       [q.x - far * t.x, q.y - far * t.y],
       [p.x - far * t.x, p.y - far * t.y],
     ];
-  };
-  const list = [];
-  for (const level of blurLevels()) {
-    const polygons = [];
-    // The level covers the distances from..to in front of the plane, and
-    // -to..-from behind it.
-    for (const [lo, hi] of [[level.from, level.to], [-level.to, -level.from]]) {
-      const a = Math.max(lo - stripOverlap, low);
-      const b = Math.min(hi + stripOverlap, high);
-      if (a < b) {
-        polygons.push(strip(a, b));
-      }
-    }
-    if (polygons.length > 0) {
-      list.push({ radius: level.radius, polygons });
+    return { radius: seg.radius, polygon, box };
+  });
+  // One strip for each radius: one clip and one copy hold both sides.
+  const byRadius = new Map();
+  for (const piece of pieces) {
+    const strip = byRadius.get(piece.radius);
+    if (strip) {
+      strip.polygons.push(piece.polygon);
+      strip.box = {
+        minX: Math.min(strip.box.minX, piece.box.minX),
+        maxX: Math.max(strip.box.maxX, piece.box.maxX),
+        minY: Math.min(strip.box.minY, piece.box.minY),
+        maxY: Math.max(strip.box.maxY, piece.box.maxY),
+      };
+    } else {
+      byRadius.set(piece.radius, { radius: piece.radius, polygons: [piece.polygon], box: piece.box });
     }
   }
-  return list;
+  return [...byRadius.values()];
+}
+
+// cutPolygon returns the part of the polygon poly, a list of [x, y] points,
+// where side(point) is 0 or more.
+function cutPolygon(poly, side) {
+  const out = [];
+  poly.forEach((p, k) => {
+    const q = poly[(k + 1) % poly.length];
+    const sp = side(p);
+    const sq = side(q);
+    if (sp >= 0) {
+      out.push(p);
+    }
+    if ((sp >= 0) !== (sq >= 0)) {
+      const f = sp / (sp - sq);
+      out.push([p[0] + f * (q[0] - p[0]), p[1] + f * (q[1] - p[1])]);
+    }
+  });
+  return out.length > 0 ? out : poly.slice(0, 1);
+}
+
+// region returns the rectangle { x, y, w, h } of whole pixels around the box
+// in pixels, with the margin of the blur, within the canvas of the blur.
+function region(blur, box) {
+  const { width, height } = blur.scratch;
+  const x = Math.max(0, Math.floor(box.minX) - blurMargin);
+  const y = Math.max(0, Math.floor(box.minY) - blurMargin);
+  const w = Math.min(width, Math.ceil(box.maxX) + blurMargin) - x;
+  const h = Math.min(height, Math.ceil(box.maxY) + blurMargin) - y;
+  return { x, y, w, h };
 }
 
 // paintPart paints with draw(ctx) one part of the scene: the floors or one
 // thing. With no blur, draw paints on ctx. With a blur of createBlur, draw
-// paints sharp on the canvas of the blur, and each strip of the part is
-// copied to ctx with the canvas filter blur() of its radius.
+// paints sharp on the first canvas of the blur. Each strip of the part is
+// copied with the canvas filter blur() of its radius, within the clip of
+// the strip, and added with "lighter" on the second canvas. The clips of
+// two strips touch, so their partly covered edge pixels add up to the whole
+// pixel, with no seam. Then the sum goes on ctx.
 function paintPart(ctx, c, blur, part, draw) {
   if (!blur) {
     draw(ctx);
     return;
   }
-  const { width, height } = blur.scratch;
-  const x = Math.max(0, Math.floor(part.box.minX) - blurMargin);
-  const y = Math.max(0, Math.floor(part.box.minY) - blurMargin);
-  const w = Math.min(width, Math.ceil(part.box.maxX) + blurMargin) - x;
-  const h = Math.min(height, Math.ceil(part.box.maxY) + blurMargin) - y;
-  if (w <= 0 || h <= 0) {
+  const all = region(blur, part.box);
+  if (all.w <= 0 || all.h <= 0) {
     return;
   }
   const s = blur.ctx;
   s.setTransform(1, 0, 0, 1, 0, 0);
-  s.clearRect(x, y, w, h);
+  s.clearRect(all.x, all.y, all.w, all.h);
   s.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
   draw(s);
   s.setTransform(1, 0, 0, 1, 0, 0);
-  for (const { radius, polygons } of strips(c, part)) {
+  const list = strips(c, part);
+  if (list.length === 1 && list[0].polygons === null) {
     ctx.save();
-    if (polygons) {
-      const { origin, du, dv } = part.plane;
-      setFace(ctx, c, origin, du, dv);
-      ctx.beginPath();
-      for (const poly of polygons) {
-        poly.forEach(([i, j], k) => (k === 0 ? ctx.moveTo(i, j) : ctx.lineTo(i, j)));
-        ctx.closePath();
-      }
-      ctx.clip();
-    }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    if (radius > 0) {
-      ctx.filter = `blur(${radius}px)`;
+    if (list[0].radius > 0) {
+      ctx.filter = `blur(${list[0].radius}px)`;
     }
-    ctx.drawImage(blur.scratch, x, y, w, h, x, y, w, h);
+    ctx.drawImage(blur.scratch, all.x, all.y, all.w, all.h, all.x, all.y, all.w, all.h);
     ctx.restore();
+    return;
   }
+  const sum = blur.sumCtx;
+  sum.setTransform(1, 0, 0, 1, 0, 0);
+  sum.clearRect(all.x, all.y, all.w, all.h);
+  const { origin, du, dv } = part.plane;
+  for (const { radius, polygons, box } of list) {
+    const r = region(blur, box);
+    if (r.w <= 0 || r.h <= 0) {
+      continue;
+    }
+    sum.save();
+    setFace(sum, c, origin, du, dv);
+    sum.beginPath();
+    for (const polygon of polygons) {
+      polygon.forEach(([i, j], k) => (k === 0 ? sum.moveTo(i, j) : sum.lineTo(i, j)));
+      sum.closePath();
+    }
+    sum.clip();
+    sum.setTransform(1, 0, 0, 1, 0, 0);
+    sum.globalCompositeOperation = "lighter";
+    if (radius > 0) {
+      sum.filter = `blur(${radius}px)`;
+    }
+    sum.drawImage(blur.scratch, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h);
+    sum.restore();
+  }
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(blur.sum, all.x, all.y, all.w, all.h, all.x, all.y, all.w, all.h);
+  ctx.restore();
 }
 
 // paintSpans fills with color the parts spans, a list of [from, to] in cm,

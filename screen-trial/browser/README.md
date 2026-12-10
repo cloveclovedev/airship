@@ -80,7 +80,9 @@ The radius is the standard deviation of the canvas filter `blur()`.
 
 - A piece of furniture and the dog get one radius, from the center of their box.
 - The floors, the walls, the doors, the windows, and the railing are large planes. Each one is blurred in strips: one strip for each step of the radius, cut along the lines of equal distance on the plane.
-- The page paints each part sharp on a canvas in memory, then copies it with `ctx.filter = "blur(<radius>px)"` within the clip of each strip.
+- The page paints each part sharp on a canvas in memory. It copies each strip with `ctx.filter = "blur(<radius>px)"`, within the clip of the strip, and only the box of the strip.
+- Two strips touch with no overlap. The page adds the strips on a second canvas with the composite operation `lighter`, so the partly covered pixels at a strip edge add up to one whole pixel, with no seam. Then it copies the sum to the scene.
+- The nearest and the farthest strip of a plane run past the plane, so they hold its blur halo past its corners.
 - The mask and the light of each room get the same blur, so the light on a room gets the blur of the things that it lies on. The edge of a blurred mask is partly transparent.
 - A light item and its glow get the radius of the item, so they are sharp.
 
