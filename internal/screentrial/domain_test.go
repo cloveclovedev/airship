@@ -54,6 +54,9 @@ func names(s Scene) map[string]int {
 	for _, l := range s.Lights {
 		n[l.Name]++
 	}
+	for _, l := range s.FixedLights {
+		n[l.Name]++
+	}
 	return n
 }
 
@@ -65,6 +68,8 @@ func TestSceneNamesEachThingOnce(t *testing.T) {
 		"closet", "dog_house", "dog_toilet", "dog_water", "sofa", "coffee_table", "desk",
 		"chair", "rack", "bed", "pillar",
 		"dog", "balcony_railing", "toilet_light", "powder_room_light",
+		"entrance_light", "hall_light_1", "kitchen_light", "hall_light_2", "washbasin_light",
+		"bathroom_light", "main_room_light_1", "main_room_light_2", "display_bar",
 	}
 	got := names(s)
 	for _, name := range want {
@@ -90,6 +95,11 @@ func TestSceneNamesEachThingOnce(t *testing.T) {
 	for _, l := range s.Lights {
 		if !rooms[l.Room] {
 			t.Errorf("the light %q names the room %q, which the scene does not have", l.Name, l.Room)
+		}
+	}
+	for _, l := range s.FixedLights {
+		if !rooms[l.Room] {
+			t.Errorf("the fixed light %q names the room %q, which the scene does not have", l.Name, l.Room)
 		}
 	}
 }
@@ -259,6 +269,97 @@ func TestSceneFollowsFloorPlan(t *testing.T) {
 	}
 }
 
+// fixedLightMarks returns each mark of a fixed light of floor-plan.svg, in
+// the order of the file.
+func fixedLightMarks(t *testing.T) []svgShape {
+	t.Helper()
+	var marks []svgShape
+	for _, sh := range readFloorPlan(t) {
+		if sh.attrs["stroke"] == "#e0601a" {
+			marks = append(marks, sh)
+		}
+	}
+	return marks
+}
+
+func TestSceneKeepsTheTwoLightItems(t *testing.T) {
+	s := loadScene(t)
+	want := []string{"toilet_light", "powder_room_light"}
+	var got []string
+	for _, l := range s.Lights {
+		got = append(got, l.Name)
+	}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("the light items are %v, want %v", got, want)
+	}
+}
+
+func TestSceneFixedLightsFollowFloorPlan(t *testing.T) {
+	s := loadScene(t)
+	marks := fixedLightMarks(t)
+	if len(marks) != len(s.FixedLights) {
+		t.Fatalf("the floor plan has %d fixed lights and the scene has %d", len(marks), len(s.FixedLights))
+	}
+	for k, sh := range marks {
+		l := s.FixedLights[k]
+		switch sh.kind {
+		case "circle":
+			if l.Kind == "bar" || !near(l.X, attr(t, sh, "cx")) || !near(l.Y, attr(t, sh, "cy")) || !near(l.R, attr(t, sh, "r")) {
+				t.Errorf("the fixed light %d is %+v, the floor plan has a circle at %v", k, l, sh.attrs)
+			}
+		case "rect":
+			if l.Kind != "bar" || !near(l.X, attr(t, sh, "x")) || !near(l.Y, attr(t, sh, "y")) || !near(l.W, attr(t, sh, "width")) || !near(l.D, attr(t, sh, "height")) {
+				t.Errorf("the fixed light %d is %+v, the floor plan has a rectangle at %v", k, l, sh.attrs)
+			}
+		default:
+			t.Errorf("the floor plan has a fixed light as a %s", sh.kind)
+		}
+	}
+}
+
+func TestSceneFixedLightsKeepTheirUsualState(t *testing.T) {
+	s := loadScene(t)
+	marks := fixedLightMarks(t)
+	if len(marks) != len(s.FixedLights) {
+		t.Fatalf("the floor plan has %d fixed lights and the scene has %d", len(marks), len(s.FixedLights))
+	}
+	off := 0
+	for k, sh := range marks {
+		l := s.FixedLights[k]
+		dashed := sh.attrs["stroke-dasharray"] != ""
+		if dashed {
+			off++
+		}
+		if l.On == dashed {
+			t.Errorf("the fixed light %q has on %v, the floor plan mark is dashed: %v", l.Name, l.On, dashed)
+		}
+	}
+	if off != 1 {
+		t.Errorf("the floor plan has %d dashed marks, want 1", off)
+	}
+	sinks := 0
+	for _, l := range append(append([]Light{}, s.Lights...), lightsOf(s.FixedLights)...) {
+		if l.Kind == "sink" {
+			sinks++
+		}
+		if (l.Color == "white") != (l.Kind == "sink") {
+			t.Errorf("the light %q of the kind %q has the color %q", l.Name, l.Kind, l.Color)
+		}
+	}
+	if sinks != 2 {
+		t.Errorf("the scene has %d sink lights, want 2", sinks)
+	}
+}
+
+// lightsOf returns the Light of each fixed light.
+func lightsOf(fixed []FixedLight) []Light {
+	var l []Light
+	for _, f := range fixed {
+		l = append(l, f.Light)
+	}
+	return l
+}
+
 func TestSceneLeavesOutTheNearWalls(t *testing.T) {
 	s := loadScene(t)
 	inner := 0
@@ -386,7 +487,8 @@ const validScene = `{
   "walls": [{"name": "wall", "kind": "inner", "height": 60}],
   "furniture": [{"name": "desk", "shape": "box", "h": 70}],
   "dog": {"name": "dog", "shape": "box", "h": 28},
-  "lights": [{"name": "light", "room": "hall"}]
+  "lights": [{"name": "light", "room": "hall", "kind": "ceiling", "color": "warm_white", "brightness": 1}],
+  "fixed_lights": [{"name": "lamp", "room": "hall", "kind": "bar", "color": "white", "brightness": 0.5, "on": true, "w": 50, "d": 5}]
 }`
 
 func TestLoadAcceptsAValidScene(t *testing.T) {
@@ -397,21 +499,28 @@ func TestLoadAcceptsAValidScene(t *testing.T) {
 
 func TestLoadRejectsABadScene(t *testing.T) {
 	for name, change := range map[string][2]string{
-		"unknown key":       {`"units": "cm",`, `"units": "cm", "extra": 1,`},
-		"other units":       {`"units": "cm"`, `"units": "m"`},
-		"perspective":       {`"orthogonal"`, `"perspective"`},
-		"empty screen":      {`"width": 10`, `"width": 0`},
-		"zero scale":        {`"scale": 1`, `"scale": 0`},
-		"zero wall height":  {`"wall_height": 240`, `"wall_height": 0`},
-		"unknown wall kind": {`"kind": "inner"`, `"kind": "middle"`},
-		"zero wall":         {`"kind": "inner", "height": 60`, `"kind": "inner", "height": 0`},
-		"unknown shape":     {`"shape": "box", "h": 70`, `"shape": "cone", "h": 70`},
-		"zero item":         {`"h": 70`, `"h": 0`},
-		"light in no room":  {`"room": "hall"`, `"room": "attic"`},
-		"duplicate name":    {`"name": "desk"`, `"name": "dog"`},
-		"empty name":        {`"name": "desk"`, `"name": ""`},
-		"data after":        {"]\n}", "]\n}{\"units\": \"m\"}"},
-		"not json":          {`{`, `units: cm`},
+		"unknown key":               {`"units": "cm",`, `"units": "cm", "extra": 1,`},
+		"other units":               {`"units": "cm"`, `"units": "m"`},
+		"perspective":               {`"orthogonal"`, `"perspective"`},
+		"empty screen":              {`"width": 10`, `"width": 0`},
+		"zero scale":                {`"scale": 1`, `"scale": 0`},
+		"zero wall height":          {`"wall_height": 240`, `"wall_height": 0`},
+		"unknown wall kind":         {`"kind": "inner"`, `"kind": "middle"`},
+		"zero wall":                 {`"kind": "inner", "height": 60`, `"kind": "inner", "height": 0`},
+		"unknown shape":             {`"shape": "box", "h": 70`, `"shape": "cone", "h": 70`},
+		"zero item":                 {`"h": 70`, `"h": 0`},
+		"light in no room":          {`"room": "hall"`, `"room": "attic"`},
+		"unknown light kind":        {`"kind": "ceiling"`, `"kind": "floor"`},
+		"unknown fixed light kind":  {`"kind": "bar"`, `"kind": "lamp"`},
+		"unknown light color":       {`"color": "warm_white"`, `"color": "red"`},
+		"unknown fixed light color": {`"color": "white"`, `"color": "blue"`},
+		"zero brightness":           {`"brightness": 1`, `"brightness": 0`},
+		"negative brightness":       {`"brightness": 0.5`, `"brightness": -0.5`},
+		"fixed light in no room":    {`"name": "lamp", "room": "hall"`, `"name": "lamp", "room": "attic"`},
+		"duplicate name":            {`"name": "desk"`, `"name": "dog"`},
+		"empty name":                {`"name": "desk"`, `"name": ""`},
+		"data after":                {"]\n}", "]\n}{\"units\": \"m\"}"},
+		"not json":                  {`{`, `units: cm`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			body := strings.Replace(validScene, change[0], change[1], 1)

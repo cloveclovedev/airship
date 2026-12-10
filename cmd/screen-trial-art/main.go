@@ -150,6 +150,9 @@ func textureNames(s screentrial.Scene) []string {
 	for _, l := range s.Lights {
 		add(l.Texture)
 	}
+	for _, l := range s.FixedLights {
+		add(l.Texture)
+	}
 	names := make([]string, 0, len(seen))
 	for name := range seen {
 		names = append(names, name)
