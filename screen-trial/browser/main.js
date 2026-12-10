@@ -1,10 +1,12 @@
 // The start of the room scene page of candidate A. The page reads the shared
 // scene and its textures from ../art/, then paints the scene once on a
-// canvas that stays in memory, blurred by the depth of field. Each frame copies that canvas and paints the
-// light over it. The page paints a frame only after a change, and while a
+// canvas that stays in memory, blurred by the depth of field. It paints the
+// dark layer and the light of the fixed lights once over that scene, on a
+// second canvas in memory. Each frame copies the second canvas and paints
+// the light of the light items over it. The page paints a frame only after a change, and while a
 // light fades.
 
-import { buildLightLayers, createBlur, drawLights, drawScene, textureNames } from "./draw.js";
+import { buildLightLayers, createBlur, drawLights, drawNight, drawScene, textureNames } from "./draw.js";
 import { brightness, canvasPixel, clickLight, createLights, fading, lightAt, parseOptions, startToggling } from "./light.js";
 
 // artURL is the address of the shared art, relative to this page.
@@ -39,6 +41,8 @@ async function start() {
   const blur = createBlur(scene, makeCanvas);
   drawScene(base.getContext("2d"), scene, images, { blur });
   const layers = buildLightLayers(scene, base, images, makeCanvas, blur);
+  const nightBase = makeCanvas(width, height);
+  drawNight(nightBase.getContext("2d"), scene, base, images, makeCanvas, blur);
 
   const canvas = document.getElementById("scene");
   canvas.width = width;
@@ -53,7 +57,7 @@ async function start() {
     pending = false;
     const t = now();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(base, 0, 0);
+    ctx.drawImage(nightBase, 0, 0);
     drawLights(ctx, scene, layers, scene.lights.map((l) => brightness(states.get(l.name), t, scene.fade_ms)), images);
     if ([...states.values()].some((s) => fading(s, t, scene.fade_ms))) {
       schedule();

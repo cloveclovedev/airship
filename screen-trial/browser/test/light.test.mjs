@@ -1,4 +1,5 @@
-// Tests of the light items of the room scene: the fade, the hit test of a click, and the options in the URL. Run them with all the kiosk tests:
+// Tests of the light items of the room scene: the fade, the hit test of a click, and the options in the URL.
+// Also tests of the fixed lights: no click, and the strength of their light. Run them with all the kiosk tests:
 //   scripts/test-kiosk.sh
 // or alone with:
 //   node --test screen-trial/browser/test/light.test.mjs
@@ -12,8 +13,10 @@ import {
   clickLight,
   createLights,
   falloff,
+  fixedStrength,
   lightAt,
   layerAlpha,
+  lightCenter,
   lightState,
   lightStrength,
   lightTint,
@@ -287,4 +290,71 @@ test("the alpha of the light layers is 0 at the fade level 0, 1 at the level 1, 
       assert.ok(Math.abs(got - want) < 1e-12, `${got} for ${want} at ${level}, ${b}, ${d} cm`);
     }
   }
+});
+
+test("scene.json lists fixed lights that are on and off, and one bar", () => {
+  const fixed = scene.fixed_lights;
+  assert.ok(fixed.some((f) => f.on));
+  assert.ok(fixed.some((f) => !f.on));
+  assert.equal(fixed.filter((f) => f.kind === "bar").length, 1);
+});
+
+for (const f of scene.fixed_lights) {
+  test(`a click on the pixel of the fixed light ${f.name} returns no item and changes no state`, () => {
+    for (const options of [off, parseOptions("?lights=on")]) {
+      const states = createLights(scene, options, 0);
+      const before = structuredClone([...states]);
+      const pixel = project(scene.camera, lightCenter(f));
+      assert.equal(lightAt(scene, pixel), null);
+      assert.equal(clickLight(scene, states, pixel, 100), null);
+      assert.deepEqual([...states], before);
+    }
+  });
+}
+
+test("lights=on and toggle-every change only the light items, not the fixed lights", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "Date"] });
+  const states = createLights(scene, parseOptions("?lights=on&toggle-every=2000"), Date.now());
+  const items = scene.lights.map((l) => l.name);
+  assert.deepEqual([...states.keys()], items);
+  const id = startToggling(scene, states, 2000, Date.now, () => {});
+  t.mock.timers.tick(2000);
+  assert.deepEqual([...states.keys()], items);
+  clearInterval(id);
+});
+
+test("a fixed light that is off has the strength 0, and one that is on has a strength above 0", () => {
+  for (const f of scene.fixed_lights) {
+    // A point under the center of the light, and one on the floor beside it.
+    const points = [
+      { ...lightCenter(f), z: 0 },
+      { x: lightCenter(f).x + 50, y: lightCenter(f).y, z: 30 },
+    ];
+    for (const p of points) {
+      assert.equal(fixedStrength({ ...f, on: false }, p), 0, `${f.name} off at ${JSON.stringify(p)}`);
+      assert.ok(fixedStrength({ ...f, on: true }, p) > 0, `${f.name} on at ${JSON.stringify(p)}`);
+      assert.equal(fixedStrength(f, p) > 0, f.on, `${f.name} as scene.json has it`);
+    }
+  }
+});
+
+test("a point above the bar gets no light of the bar, and the desk top under the bar gets light", () => {
+  const bar = scene.fixed_lights.find((f) => f.kind === "bar");
+  const desk = byName(scene.furniture, "desk");
+  const center = lightCenter(bar);
+  // The desk top is under the bar.
+  assert.ok(desk.h < bar.z);
+  assert.ok(pieceInRoom(byName(scene.rooms, bar.room), desk));
+  for (const x of [bar.x, center.x, bar.x + bar.w]) {
+    const top = { x: Math.min(x, desk.x + desk.w), y: center.y, z: desk.h };
+    assert.ok(top.x >= desk.x && top.y >= desk.y && top.y <= desk.y + desk.d, JSON.stringify(top));
+    assert.ok(fixedStrength(bar, top) > 0, `desk top ${JSON.stringify(top)}`);
+  }
+  for (const z of [bar.z, bar.z + 1, 200, scene.wall_height]) {
+    assert.equal(fixedStrength(bar, { ...center, z }), 0, `${z} cm`);
+    assert.equal(fixedStrength(bar, { x: center.x - 100, y: center.y, z }), 0, `${z} cm, beside the bar`);
+  }
+  // A round lamp lights a point above the height of the bar.
+  const lamp = byName(scene.fixed_lights, "main_room_light_2");
+  assert.ok(fixedStrength(lamp, { ...center, z: 200 }) > 0);
 });

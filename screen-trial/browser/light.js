@@ -262,3 +262,43 @@ export function lightStrength(level, brightness, d) {
 export function layerAlpha(level) {
   return lightStrength(level, 1, 0) / lightStrength(1, 1, 0);
 }
+
+// lightCenter returns the point { x, y, z } in cm from which the light l
+// shines: the center of a round lamp, or the middle of the underside of a
+// bar.
+export function lightCenter(l) {
+  if (l.kind === "bar") {
+    return { x: l.x + l.w / 2, y: l.y + l.d / 2, z: l.z };
+  }
+  return { x: l.x, y: l.y, z: l.z };
+}
+
+// lightTop returns the height in cm at and above which the light l gives no
+// light. A bar faces down, so its light stops at its own height. A round
+// lamp lights every height.
+export function lightTop(l) {
+  return l.kind === "bar" ? l.z : Infinity;
+}
+
+// lightDistance returns the distance in cm from the light l to the point p
+// in cm. The light of a bar comes from the nearest point of its footprint
+// at its height.
+export function lightDistance(l, p) {
+  if (l.kind === "bar") {
+    const x = Math.min(l.x + l.w, Math.max(l.x, p.x));
+    const y = Math.min(l.y + l.d, Math.max(l.y, p.y));
+    return Math.hypot(p.x - x, p.y - y, p.z - l.z);
+  }
+  return Math.hypot(p.x - l.x, p.y - l.y, p.z - l.z);
+}
+
+// fixedStrength returns the strength of the light of the fixed light f of
+// scene.json at the point p in cm. A fixed light never fades: it is 0 when
+// f is off, and the full strength of its brightness at the distance to p
+// when f is on. A point at or above lightTop of f gets 0.
+export function fixedStrength(f, p) {
+  if (!f.on || p.z >= lightTop(f)) {
+    return 0;
+  }
+  return lightStrength(1, f.brightness, lightDistance(f, p));
+}
