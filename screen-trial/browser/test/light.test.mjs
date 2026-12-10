@@ -142,6 +142,34 @@ test("toggle-every=2000 turns both lights on and off every 2000 ms", (t) => {
   clearInterval(id);
 });
 
+test("toggle-every turns both lights to the same state after a click between two turns", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "Date"], now: 0 });
+  const states = createLights(scene, off, Date.now());
+  const id = startToggling(scene, states, 2000, () => Date.now(), () => {});
+  t.mock.timers.tick(2000);
+  t.mock.timers.tick(fadeMs);
+  assert.deepEqual(levels(states, Date.now()), { toilet_light: 1, powder_room_light: 1 });
+  // A click turns only the toilet light off.
+  clickLight(scene, states, project(scene.camera, byName(scene.lights, "toilet_light")), Date.now());
+  t.mock.timers.tick(2000 - fadeMs);
+  t.mock.timers.tick(fadeMs);
+  assert.deepEqual(levels(states, Date.now()), { toilet_light: 0, powder_room_light: 0 });
+  t.mock.timers.tick(2000 - fadeMs);
+  t.mock.timers.tick(fadeMs);
+  assert.deepEqual(levels(states, Date.now()), { toilet_light: 1, powder_room_light: 1 });
+  clearInterval(id);
+});
+
+test("toggle-every with lights=on turns both lights off first", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "Date"], now: 0 });
+  const states = createLights(scene, parseOptions("?lights=on&toggle-every=2000"), Date.now());
+  const id = startToggling(scene, states, 2000, () => Date.now(), () => {});
+  t.mock.timers.tick(2000);
+  t.mock.timers.tick(fadeMs);
+  assert.deepEqual(levels(states, Date.now()), { toilet_light: 0, powder_room_light: 0 });
+  clearInterval(id);
+});
+
 const invalid = [
   "?lights=ON",
   "?lights=1",

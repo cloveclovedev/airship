@@ -105,14 +105,21 @@ export function clickLight(scene, states, pixel, now) {
   return name;
 }
 
-// startToggling turns every light of states on or off every everyMs
-// milliseconds, with the clock now, and calls changed after each turn. It
-// returns the id of setInterval.
+// startToggling turns every light of states on or off together every
+// everyMs milliseconds, with the clock now, and calls changed after each
+// turn. Each turn sets every light to one shared state, the other state of
+// the turn before, so that a click between two turns puts the lights out of
+// step only until the next turn. The first turn turns every light on,
+// unless every light is on already. It returns the id of setInterval.
 export function startToggling(scene, states, everyMs, now, changed) {
+  let on = [...states.values()].every((s) => s.on);
   return setInterval(() => {
     const t = now();
+    on = !on;
     for (const [name, s] of states) {
-      states.set(name, toggled(s, t, scene.fade_ms));
+      if (s.on !== on) {
+        states.set(name, toggled(s, t, scene.fade_ms));
+      }
     }
     changed();
   }, everyMs);

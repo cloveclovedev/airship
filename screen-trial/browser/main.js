@@ -37,7 +37,7 @@ async function start() {
   };
   const base = makeCanvas(width, height);
   drawScene(base.getContext("2d"), scene, images);
-  const layers = buildLightLayers(scene, base, makeCanvas);
+  const layers = buildLightLayers(scene, base, images, makeCanvas);
 
   const canvas = document.getElementById("scene");
   canvas.width = width;

@@ -99,9 +99,13 @@ function drawDoor(ctx, c, scene, o, img) {
   ctx.restore();
 }
 
+// frameColor is the color of the frame of a window.
+const frameColor = "#f4efe6";
+
 // drawWindow paints the window o: the glass texture from its bottom to its
-// top, in a white frame, cut at the height of its wall as a door.
-function drawWindow(ctx, c, scene, o, img) {
+// top, in a frame of the color frame, cut at the height of its wall as a
+// door.
+function drawWindow(ctx, c, scene, o, img, frame) {
   const height = o.top - o.bottom;
   const visible = openingTop(scene, o) - o.bottom;
   if (visible <= 0) {
@@ -111,7 +115,7 @@ function drawWindow(ctx, c, scene, o, img) {
   ctx.beginPath();
   ctx.rect(0, height - visible, len, visible);
   fillTiles(ctx, img);
-  ctx.strokeStyle = "#f4efe6";
+  ctx.strokeStyle = frame;
   ctx.lineWidth = 4;
   ctx.strokeRect(0, height - visible, len, visible);
 }
@@ -193,9 +197,10 @@ function paintSpans(ctx, c, l, top, bottom, spans, color) {
 // drawScene paints the whole scene on ctx, a 2D context of a canvas of the
 // size of scene.screen. images maps each texture name to a decoded image.
 // The optional paint changes what the scene looks like, for a mask:
-// imageOf(item) returns the image of each floor and thing, and
-// spansOf(item) returns the parts of each wall, door, and window to fill
-// with spanColor after the image.
+// imageOf(item) returns the image of each floor and thing, spansOf(item)
+// returns the parts of each wall, door, and window to fill with spanColor
+// after the image, and frameColor is the color of the frames of the
+// windows.
 export function drawScene(ctx, scene, images, paint = {}) {
   const c = scene.camera;
   const imageOf = paint.imageOf ?? ((item) => images.get(item.texture));
@@ -220,7 +225,7 @@ export function drawScene(ctx, scene, images, paint = {}) {
         paintSpans(ctx, c, t.item, openingTop(scene, t.item), t.item.bottom, spansOf(t.item), paint.spanColor);
         break;
       case "window":
-        drawWindow(ctx, c, scene, t.item, img);
+        drawWindow(ctx, c, scene, t.item, img, paint.frameColor ?? frameColor);
         paintSpans(ctx, c, t.item, openingTop(scene, t.item), t.item.bottom, spansOf(t.item), paint.spanColor);
         break;
       case "furniture":
@@ -282,33 +287,74 @@ function solid(makeCanvas, color) {
   return canvas;
 }
 
-// roomMask returns a canvas that is opaque white where the screen shows the
-// floor, the faces of the walls, and the furniture of room, and transparent
-// elsewhere. It paints the scene in the same order as drawScene, so a thing
-// in front of the room hides the room.
-function roomMask(scene, room, makeCanvas) {
+// tinted returns a canvas of the size of the image img, in the color color
+// where img is opaque and transparent elsewhere.
+function tinted(makeCanvas, img, color) {
+  const canvas = makeCanvas(img.width, img.height);
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(img, 0, 0);
+  ctx.globalCompositeOperation = "source-in";
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, img.width, img.height);
+  return canvas;
+}
+
+// roomMask returns the mask of room: a canvas that is opaque white where the
+// screen shows the floor, the faces of the walls, and the furniture of
+// room, and transparent elsewhere. The canvas covers only the box
+// { x, y, width, height } in pixels around the room, which it also returns.
+// It paints the scene in the same order as drawScene, so a thing in front
+// of the room hides the room. dogImage is the sprite of the dog.
+function roomMask(scene, room, dogImage, makeCanvas) {
   const { width, height } = scene.screen;
   const white = solid(makeCanvas, "#ffffff");
   const black = solid(makeCanvas, "#000000");
-  const mask = makeCanvas(width, height);
-  const ctx = mask.getContext("2d");
+  const dog = tinted(makeCanvas, dogImage, pieceInRoom(room, scene.dog) ? "#ffffff" : "#000000");
+  const full = makeCanvas(width, height);
+  const ctx = full.getContext("2d");
   drawScene(ctx, scene, null, {
-    imageOf: (item) => (item === room || (item.shape !== undefined && pieceInRoom(room, item)) ? white : black),
+    imageOf: (item) => {
+      if (item === scene.dog) {
+        return dog;
+      }
+      return item === room || (item.shape !== undefined && pieceInRoom(room, item)) ? white : black;
+    },
     spansOf: (item) => wallSpans(scene.camera, room, item),
     spanColor: "#ffffff",
+    frameColor: "#000000",
   });
-  // Keep each pixel that is more white than black: the shade of a side face
-  // stays in the room, and the dark top line of a wall stays out.
+  // Keep each pixel that is more white than black, so the shade of a side
+  // face stays in the room. The dark top line of a wall stays out, except
+  // the half of the line that the parts of the room paint over.
   const img = ctx.getImageData(0, 0, width, height);
   const d = img.data;
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
   for (let i = 0; i < d.length; i += 4) {
-    d[i + 3] = d[i] >= 128 ? 255 : 0;
+    const inside = d[i] >= 128;
+    d[i + 3] = inside ? 255 : 0;
     d[i] = 255;
     d[i + 1] = 255;
     d[i + 2] = 255;
+    if (inside) {
+      const x = (i / 4) % width;
+      const y = Math.floor(i / 4 / width);
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
+    }
+  }
+  if (maxX < 0) {
+    return { mask: makeCanvas(1, 1), box: { x: 0, y: 0, width: 1, height: 1 } };
   }
   ctx.putImageData(img, 0, 0);
-  return mask;
+  const box = { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 };
+  const mask = makeCanvas(box.width, box.height);
+  mask.getContext("2d").drawImage(full, -box.x, -box.y);
+  return { mask, box };
 }
 
 // lightStyle returns the gradient of the warm light of the item l on the
@@ -335,11 +381,39 @@ function lightFace(ctx, c, l, origin, du, dv, rects) {
   }
 }
 
+// pointLight returns the warm color of the light of the item l at the
+// point p in cm.
+function pointLight(l, p) {
+  return warmColor(lightGain * falloff(Math.hypot(p.x - l.x, p.y - l.y, p.z - l.z)));
+}
+
+// fillCylinder fills the outline of the cylinder p, as drawCylinder paints
+// it, with color.
+function fillCylinder(ctx, c, p, color) {
+  const rx = c.scale * p.r;
+  const ry = c.scale * p.r * Math.sin((c.elevation_deg * Math.PI) / 180);
+  const bottom = project(c, { x: p.cx, y: p.cy, z: 0 });
+  const top = project(c, { x: p.cx, y: p.cy, z: p.h });
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.ellipse(bottom.x, bottom.y, rx, ry, 0, 0, Math.PI);
+  ctx.lineTo(top.x - rx, top.y);
+  ctx.lineTo(top.x + rx, top.y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(top.x, top.y, rx, ry, 0, 0, 2 * Math.PI);
+  ctx.fill();
+}
+
 // lightField returns a canvas with the warm light of the item l on each
 // face of room: the floor, the parts of the walls, doors, and windows that
-// face the room, and the faces of its boxes, in the draw order. Each other
-// pixel gets the light far from the item.
-function lightField(scene, l, room, makeCanvas) {
+// face the room, and the faces of its boxes, in the draw order. A cylinder
+// and the dog get one light, of the top center and of the center. Each
+// other pixel gets the light far from the item. dogImage is the sprite of
+// the dog.
+function lightField(scene, l, room, dogImage, makeCanvas) {
   const c = scene.camera;
   const { width, height } = scene.screen;
   const field = makeCanvas(width, height);
@@ -357,8 +431,19 @@ function lightField(scene, l, room, makeCanvas) {
   ctx.fill();
   for (const t of drawOrder(scene)) {
     const p = t.item;
-    if (t.kind === "furniture" || t.kind === "dog") {
-      if (p.shape === "box" && pieceInRoom(room, p)) {
+    if (t.kind === "dog") {
+      if (pieceInRoom(room, p)) {
+        const r = spriteRect(c, p);
+        const color = pointLight(l, { x: p.x + p.w / 2, y: p.y + p.d / 2, z: p.h / 2 });
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.drawImage(tinted(makeCanvas, dogImage, color), r.x, r.y, r.size, r.size);
+      }
+      continue;
+    }
+    if (t.kind === "furniture") {
+      if (p.shape === "cylinder" && pieceInRoom(room, p)) {
+        fillCylinder(ctx, c, p, pointLight(l, { x: p.cx, y: p.cy, z: p.h }));
+      } else if (p.shape === "box" && pieceInRoom(room, p)) {
         lightFace(ctx, c, l, { x: p.x, y: p.y, z: p.h }, ex, ey, [[0, 0, p.w, p.d]]);
         lightFace(ctx, c, l, { x: p.x, y: p.y + p.d, z: p.h }, ex, down, [[0, 0, p.w, p.h]]);
         lightFace(ctx, c, l, { x: p.x + p.w, y: p.y + p.d, z: p.h }, { x: 0, y: -1, z: 0 }, down, [[0, 0, p.d, p.h]]);
@@ -380,31 +465,33 @@ function lightField(scene, l, room, makeCanvas) {
 }
 
 // buildLightLayers returns, for each light of scene in order, the two
-// canvases that drawLights uses: dark, the night color on the room of the
-// light, and lit, the scene of base on that room, tinted by the warm light.
-// base is a canvas that drawScene painted. makeCanvas(width, height) returns
-// a new canvas.
-export function buildLightLayers(scene, base, makeCanvas) {
-  const { width, height } = scene.screen;
+// canvases that drawLights uses, and the box { x, y, width, height } in
+// pixels that they cover: dark, the night color on the room of the light,
+// and lit, the scene of base on that room, tinted by the warm light. Each
+// canvas covers only the box around the room, to save memory. base is a
+// canvas that drawScene painted, and images maps each texture name to a
+// decoded image. makeCanvas(width, height) returns a new canvas.
+export function buildLightLayers(scene, base, images, makeCanvas) {
+  const dogImage = images.get(scene.dog.texture);
   return scene.lights.map((light) => {
     const room = scene.rooms.find((r) => r.name === light.room);
-    const mask = roomMask(scene, room, makeCanvas);
+    const { mask, box } = roomMask(scene, room, dogImage, makeCanvas);
 
-    const dark = makeCanvas(width, height);
+    const dark = makeCanvas(box.width, box.height);
     const dctx = dark.getContext("2d");
     dctx.fillStyle = night;
-    dctx.fillRect(0, 0, width, height);
+    dctx.fillRect(0, 0, box.width, box.height);
     dctx.globalCompositeOperation = "destination-in";
     dctx.drawImage(mask, 0, 0);
 
-    const lit = makeCanvas(width, height);
+    const lit = makeCanvas(box.width, box.height);
     const lctx = lit.getContext("2d");
-    lctx.drawImage(base, 0, 0);
+    lctx.drawImage(base, -box.x, -box.y);
     lctx.globalCompositeOperation = "multiply";
-    lctx.drawImage(lightField(scene, light, room, makeCanvas), 0, 0);
+    lctx.drawImage(lightField(scene, light, room, dogImage, makeCanvas), -box.x, -box.y);
     lctx.globalCompositeOperation = "destination-in";
     lctx.drawImage(mask, 0, 0);
-    return { dark, lit };
+    return { dark, lit, box };
   });
 }
 
@@ -453,11 +540,11 @@ export function drawLights(ctx, scene, layers, levels, images) {
   scene.lights.forEach((l, i) => {
     ctx.save();
     ctx.globalAlpha = darkOff + (darkOn - darkOff) * levels[i];
-    ctx.drawImage(layers[i].dark, 0, 0);
+    ctx.drawImage(layers[i].dark, layers[i].box.x, layers[i].box.y);
     if (levels[i] > 0) {
       ctx.globalCompositeOperation = "lighter";
       ctx.globalAlpha = levels[i];
-      ctx.drawImage(layers[i].lit, 0, 0);
+      ctx.drawImage(layers[i].lit, layers[i].box.x, layers[i].box.y);
     }
     ctx.restore();
   });
