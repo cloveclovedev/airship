@@ -19,7 +19,8 @@ const (
 	// and the railing.
 	surface kind = iota
 	// furniture is a tile×2·tile image. The upper half is the top of a
-	// piece of furniture and the lower half is its side.
+	// piece of furniture and the lower half is its side. A screen stretches
+	// each half over the whole face.
 	furniture
 	// door is a tile×2·tile door leaf, from the top of the door down to the
 	// floor.
@@ -145,14 +146,15 @@ func wave(x, amp, seed int) int {
 	return int(math.Round(float64(amp) * math.Sin(2*math.Pi*float64(x)/tile+phase)))
 }
 
-// grain draws wood with dark lines along x and fine dots.
+// grain draws wood with dark lines along x and fine dots. The lines are 8
+// pixels apart, a divisor of tile, so that they meet at the edges of a tile.
 func grain(base color.NRGBA, seed int) func(x, y int) color.NRGBA {
 	return func(x, y int) color.NRGBA {
-		v := (y + wave(x, 2, seed) + tile) % 6
+		v := (y + wave(x, 2, seed) + tile) % 8
 		switch {
 		case v == 0:
 			return shade(base, 0.82)
-		case v == 3 && noise(x/4, y, seed)%3 == 0:
+		case v == 4 && noise(x/4, y, seed)%3 == 0:
 			return shade(base, 0.9)
 		case noise(x, y, seed)%11 == 0:
 			return shade(base, 1.06)
