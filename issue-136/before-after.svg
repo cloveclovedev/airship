@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="360" viewBox="0 0 760 360" font-family="Helvetica, Arial, sans-serif" font-size="14">
+  <rect width="760" height="360" fill="#ffffff"/>
+  <text x="190" y="28" text-anchor="middle" font-size="18" font-weight="600">Before</text>
+  <text x="570" y="28" text-anchor="middle" font-size="18" font-weight="600">After</text>
+  <line x1="380" y1="16" x2="380" y2="344" stroke="#999999" stroke-dasharray="4 4"/>
+  <!-- Before: the scene -->
+  <rect x="30" y="48" width="320" height="200" fill="#f3ead8" stroke="#555555"/>
+  <text x="44" y="68" fill="#333333">Scene (base, blurred)</text>
+  <rect x="50" y="84" width="120" height="70" fill="#f3ead8" stroke="#555555"/>
+  <text x="110" y="114" text-anchor="middle">other rooms</text>
+  <text x="110" y="132" text-anchor="middle">fully bright</text>
+  <rect x="200" y="84" width="130" height="70" fill="#4a4660" stroke="#555555"/>
+  <text x="265" y="108" text-anchor="middle" fill="#ffffff">toilet, powder room</text>
+  <text x="265" y="126" text-anchor="middle" fill="#ffffff">dark per room</text>
+  <text x="265" y="144" text-anchor="middle" fill="#ffffff">(0.72 off, 0.25 on)</text>
+  <rect x="50" y="170" width="280" height="60" fill="#e8dcc4" stroke="#555555"/>
+  <text x="190" y="196" text-anchor="middle">balcony and background</text>
+  <text x="190" y="214" text-anchor="middle">no dark layer</text>
+  <text x="30" y="280">A light that is on adds a warm light</text>
+  <text x="30" y="300">to its room: falloff by distance only.</text>
+  <text x="30" y="320">Every light is warm; brightness and color unused.</text>
+  <!-- After: one dark layer -->
+  <rect x="410" y="48" width="320" height="200" fill="#3a3650" stroke="#d62728" stroke-width="4"/>
+  <text x="424" y="68" fill="#ff9896">One dark layer over the whole scene (0.72)</text>
+  <rect x="430" y="84" width="120" height="70" fill="#4a4660" stroke="#888888"/>
+  <text x="490" y="114" text-anchor="middle" fill="#ffffff">other rooms</text>
+  <text x="490" y="132" text-anchor="middle" fill="#ffffff">dark, not black</text>
+  <rect x="580" y="84" width="130" height="70" fill="#ffe2b0" stroke="#d62728" stroke-width="3"/>
+  <text x="645" y="108" text-anchor="middle">light on: room</text>
+  <text x="645" y="126" text-anchor="middle">lightened to 0.25</text>
+  <text x="645" y="144" text-anchor="middle">plus tinted light</text>
+  <rect x="430" y="170" width="280" height="60" fill="#4a4660" stroke="#888888"/>
+  <text x="570" y="196" text-anchor="middle" fill="#ffffff">balcony and background</text>
+  <text x="570" y="214" text-anchor="middle" fill="#ffffff">dark too</text>
+  <text x="410" y="280" fill="#d62728">lightStrength(level, brightness, distance)</text>
+  <text x="410" y="300" fill="#d62728">lightTint(color): warm_white or white</text>
+  <text x="410" y="320">The light stays in its own room (room of scene.json).</text>
+</svg>
