@@ -127,12 +127,21 @@ jobs:
 
       # The script downloads Godot and its export templates, checks their
       # SHA-256, and exports godot/ with the preset of godot/export_presets.cfg.
+      # The same cache as screens.yml: the downloads stay the same until
+      # scripts/export-godot.sh changes, and the script checks their SHA-256.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/godot/*.zip
+            ${{ runner.temp }}/godot/*.tpz
+          key: godot-${{ hashFiles('scripts/export-godot.sh') }}
+
       - name: Export the Godot app
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p out
-          scripts/export-godot.sh out/airship-screen
+          AIRSHIP_GODOT_DIR="$RUNNER_TEMP/godot" scripts/export-godot.sh out/airship-screen
           file out/airship-screen
 
       - name: Pack the artifact

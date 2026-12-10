@@ -2,13 +2,27 @@ name: screens
 
 # Runs the tests of the two screen candidates: the JavaScript tests of the
 # kiosk browser page (A) and the Godot tests of the native Godot app (B).
-# No path filter on pull_request, for the same reason as go.yml: a skipped
-# workflow leaves a required check pending.
+# Neither check is required, so the workflow runs only when a pull request
+# changes a file that the tests read.
 on:
   pull_request:
+    paths:
+      - "internal/kiosk/**"
+      - "godot/**"
+      - "screen-trial/**"
+      - "docs/ja/designs/screen-trial/floor-plan.svg"
+      - "scripts/test-kiosk.sh"
+      - "scripts/test-godot.sh"
+      - "scripts/export-godot.sh"
+      - ".github/workflows/screens.yml"
 
 permissions:
   contents: read
+
+# A new push to the same pull request cancels the run that is still going.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   kiosk:
@@ -39,6 +53,14 @@ jobs:
       # scripts/export-godot.sh is the one place that downloads Godot 4.7.2
       # and checks its SHA-256. It leaves the editor in AIRSHIP_GODOT_DIR, and
       # the export also proves that the project still exports.
+      # The downloads are the same until scripts/export-godot.sh changes, and
+      # the script checks their SHA-256 before it uses them.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/godot/*.zip
+            ${{ runner.temp }}/godot/*.tpz
+          key: godot-${{ hashFiles('scripts/export-godot.sh') }}
       - name: Download Godot and export the app
         shell: bash
         run: |
