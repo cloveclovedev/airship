@@ -11,7 +11,7 @@ No screen reads them yet.
 
 The layout follows [`docs/ja/designs/screen-trial/floor-plan.md`](../../docs/ja/designs/screen-trial/floor-plan.md) and its `floor-plan.svg`.
 The Go types, `Load`, and `Project` are in `internal/screentrial/domain.go`.
-`go test ./internal/screentrial/` checks the scene against `floor-plan.svg` and checks the cases.
+`go test ./internal/screentrial/` compares the scene with `floor-plan.svg`: the outline, the balcony outline, the labelled rectangles, the pillar, the chair, the lights, the walls, the doors, and the windows. It also checks the cases.
 
 ## Units and axes
 
@@ -23,6 +23,7 @@ The Go types, `Load`, and `Project` are in `internal/screentrial/domain.go`.
 ## Format
 
 `scene.json` is one JSON object. Every name is English, in lower case, and unique in the file.
+`Load` fails on an unknown key, on data after the object, on units other than cm, on a projection other than orthogonal, on a size or a height that is not positive, on an empty or repeated name, on an unknown wall `kind` or item `shape`, and on a light whose `room` names no room.
 
 | Key | Content |
 |---|---|
@@ -31,6 +32,7 @@ The Go types, `Load`, and `Project` are in `internal/screentrial/domain.go`.
 | `fade_ms` | The length of the fade between the two states of a light. |
 | `wall_height` | The full height of the outer walls and of the ceiling. |
 | `inner_wall_height` | The one cut height of every inner wall, so that each room shows. |
+| `base_floors` | The floors under the rooms: `home_floor` (the outline of the home) and `balcony_floor` (the dashed balcony outline). Each has `name`, `polygon`, and `texture`. A screen draws them first, so that the strips between the rooms and the walls have a floor. |
 | `rooms` | Each room: `name`, the floor as a `polygon` of `[x, y]` points, and the floor `texture`. |
 | `walls` | Each wall: `name`, `kind` (`"outer"` or `"inner"`), the line `x1`, `y1`, `x2`, `y2`, `height`, and `texture`. |
 | `doors`, `windows` | Each opening: `name`, the line `x1`, `y1`, `x2`, `y2` on its wall, the heights `bottom` and `top`, and `texture`. |
@@ -47,7 +49,10 @@ The camera looks from the lower right corner, so the walls that face it are left
 
 - The outer right walls: x = 279.8, and x = 174.8 beside the entrance.
 - The outer near wall: y = 842.2, on the balcony side. The balcony window stays.
+- Each window on an absent wall stays as a frame with glass, on the line of the absent wall, from `bottom` to `top`.
 - The pillar (PS) has the cut height of the inner walls, so that it does not hide the desk.
+
+The outer far wall `outer_far_toilet` keeps the full height, so it hides the right part of the shoe cabinet and of the entrance floor.
 
 A door on a cut wall is taller than its wall. A screen draws such a door only up to the height of its wall.
 

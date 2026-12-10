@@ -12,6 +12,10 @@
   "fade_ms": 600,
   "wall_height": 240,
   "inner_wall_height": 60,
+  "base_floors": [
+    { "name": "home_floor", "polygon": [[62.2, 0.0], [174.8, 0.0], [174.8, 116.2], [279.8, 116.2], [279.8, 842.2], [0.0, 842.2], [0.0, 95.2], [62.2, 95.2]], "texture": "floor_wood" },
+    { "name": "balcony_floor", "polygon": [[0.0, 851.2], [279.8, 851.2], [279.8, 942.8], [0.0, 942.8]], "texture": "floor_concrete" }
+  ],
   "rooms": [
     { "name": "entrance", "polygon": [[63.0, 1.5], [150.8, 1.5], [150.8, 93.8], [63.0, 93.8]], "texture": "floor_tile" },
     { "name": "hall", "polygon": [[0.0, 95.2], [174.8, 95.2], [174.8, 116.2], [150.0, 116.2], [150.0, 192.8], [154.5, 192.8], [154.5, 352.5], [0.0, 352.5]], "texture": "floor_wood" },

@@ -35,7 +35,7 @@ func loadScene(t *testing.T) Scene {
 // appears.
 func names(s Scene) map[string]int {
 	n := map[string]int{}
-	for _, r := range s.Rooms {
+	for _, r := range append(append([]Room{}, s.BaseFloors...), s.Rooms...) {
 		n[r.Name]++
 	}
 	for _, w := range s.Walls {
@@ -94,7 +94,7 @@ func TestSceneNamesEachThingOnce(t *testing.T) {
 	}
 }
 
-// svgShape is one rect, circle, or text of floor-plan.svg, in the order of
+// svgShape is one rect, circle, line, polygon, or text of floor-plan.svg, in the order of
 // the file.
 type svgShape struct {
 	kind  string
@@ -128,7 +128,7 @@ func readFloorPlan(t *testing.T) []svgShape {
 			sh.attrs[a.Name.Local] = a.Value
 		}
 		switch sh.kind {
-		case "rect", "circle":
+		case "rect", "circle", "line", "polygon":
 		case "text":
 			var body string
 			if err := dec.DecodeElement(&body, &start); err != nil {
@@ -296,7 +296,7 @@ func bounds(s Scene) (minX, minY, maxX, maxY float64) {
 		minX, maxX = math.Min(minX, x), math.Max(maxX, x)
 		minY, maxY = math.Min(minY, y), math.Max(maxY, y)
 	}
-	for _, r := range s.Rooms {
+	for _, r := range append(append([]Room{}, s.BaseFloors...), s.Rooms...) {
 		for _, p := range r.Polygon {
 			add(p[0], p[1])
 		}
@@ -375,19 +375,184 @@ func TestProjectMatchesTheCases(t *testing.T) {
 	}
 }
 
+// validScene is the smallest scene that Load accepts.
+const validScene = `{
+  "units": "cm",
+  "screen": {"width": 10, "height": 10},
+  "camera": {"projection": "orthogonal", "scale": 1},
+  "wall_height": 240,
+  "inner_wall_height": 60,
+  "rooms": [{"name": "hall"}],
+  "walls": [{"name": "wall", "kind": "inner", "height": 60}],
+  "furniture": [{"name": "desk", "shape": "box", "h": 70}],
+  "dog": {"name": "dog", "shape": "box", "h": 28},
+  "lights": [{"name": "light", "room": "hall"}]
+}`
+
+func TestLoadAcceptsAValidScene(t *testing.T) {
+	if _, err := Load(strings.NewReader(validScene)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestLoadRejectsABadScene(t *testing.T) {
-	for name, body := range map[string]string{
-		"unknown key":  `{"units":"cm","screen":{"width":1,"height":1},"camera":{"projection":"orthogonal","scale":1},"extra":1}`,
-		"other units":  `{"units":"m","screen":{"width":1,"height":1},"camera":{"projection":"orthogonal","scale":1}}`,
-		"perspective":  `{"units":"cm","screen":{"width":1,"height":1},"camera":{"projection":"perspective","scale":1}}`,
-		"empty screen": `{"units":"cm","screen":{"width":0,"height":1},"camera":{"projection":"orthogonal","scale":1}}`,
-		"zero scale":   `{"units":"cm","screen":{"width":1,"height":1},"camera":{"projection":"orthogonal","scale":0}}`,
-		"not json":     `units: cm`,
+	for name, change := range map[string][2]string{
+		"unknown key":       {`"units": "cm",`, `"units": "cm", "extra": 1,`},
+		"other units":       {`"units": "cm"`, `"units": "m"`},
+		"perspective":       {`"orthogonal"`, `"perspective"`},
+		"empty screen":      {`"width": 10`, `"width": 0`},
+		"zero scale":        {`"scale": 1`, `"scale": 0`},
+		"zero wall height":  {`"wall_height": 240`, `"wall_height": 0`},
+		"unknown wall kind": {`"kind": "inner"`, `"kind": "middle"`},
+		"zero wall":         {`"kind": "inner", "height": 60`, `"kind": "inner", "height": 0`},
+		"unknown shape":     {`"shape": "box", "h": 70`, `"shape": "cone", "h": 70`},
+		"zero item":         {`"h": 70`, `"h": 0`},
+		"light in no room":  {`"room": "hall"`, `"room": "attic"`},
+		"duplicate name":    {`"name": "desk"`, `"name": "dog"`},
+		"empty name":        {`"name": "desk"`, `"name": ""`},
+		"data after":        {"]\n}", "]\n}{\"units\": \"m\"}"},
+		"not json":          {`{`, `units: cm`},
 	} {
 		t.Run(name, func(t *testing.T) {
+			body := strings.Replace(validScene, change[0], change[1], 1)
+			if body == validScene {
+				t.Fatalf("the change %q does not apply", change[0])
+			}
 			if _, err := Load(strings.NewReader(body)); err == nil {
 				t.Error("Load returned no error")
 			}
 		})
+	}
+}
+
+// segment is a line from (x1, y1) to (x2, y2).
+type segment [4]float64
+
+func sameSegment(a, b segment) bool {
+	return (near(a[0], b[0]) && near(a[1], b[1]) && near(a[2], b[2]) && near(a[3], b[3])) ||
+		(near(a[0], b[2]) && near(a[1], b[3]) && near(a[2], b[0]) && near(a[3], b[1]))
+}
+
+func svgSegment(t *testing.T, sh svgShape) segment {
+	t.Helper()
+	return segment{attr(t, sh, "x1"), attr(t, sh, "y1"), attr(t, sh, "x2"), attr(t, sh, "y2")}
+}
+
+// matchOnce reports an error unless want matches exactly one segment of
+// got.
+func matchOnce(t *testing.T, what string, want segment, got []segment) {
+	t.Helper()
+	n := 0
+	for _, g := range got {
+		if sameSegment(want, g) {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("the %s %v of the floor plan matches %d things of the scene, want 1", what, want, n)
+	}
+}
+
+func parsePoints(t *testing.T, list string) [][2]float64 {
+	t.Helper()
+	var pts [][2]float64
+	for _, pair := range strings.Fields(list) {
+		xy := strings.Split(pair, ",")
+		if len(xy) != 2 {
+			t.Fatalf("the floor plan has the point %q", pair)
+		}
+		x, errX := strconv.ParseFloat(xy[0], 64)
+		y, errY := strconv.ParseFloat(xy[1], 64)
+		if errX != nil || errY != nil {
+			t.Fatalf("the floor plan has the point %q", pair)
+		}
+		pts = append(pts, [2]float64{x, y})
+	}
+	return pts
+}
+
+func samePolygon(a, b [][2]float64) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k := range a {
+		if !near(a[k][0], b[k][0]) || !near(a[k][1], b[k][1]) {
+			return false
+		}
+	}
+	return true
+}
+
+func TestSceneFollowsFloorPlanLines(t *testing.T) {
+	s := loadScene(t)
+	var inner, outer, doors, windows []segment
+	for _, w := range s.Walls {
+		if w.Kind == "inner" {
+			inner = append(inner, segment{w.X1, w.Y1, w.X2, w.Y2})
+		} else {
+			outer = append(outer, segment{w.X1, w.Y1, w.X2, w.Y2})
+		}
+	}
+	for _, d := range s.Doors {
+		doors = append(doors, segment{d.X1, d.Y1, d.X2, d.Y2})
+	}
+	for _, w := range s.Windows {
+		windows = append(windows, segment{w.X1, w.Y1, w.X2, w.Y2})
+	}
+	floors := map[string][][2]float64{}
+	for _, f := range s.BaseFloors {
+		floors[f.Name] = f.Polygon
+	}
+	counts := map[string]int{}
+	for _, sh := range readFloorPlan(t) {
+		switch {
+		case sh.kind == "line" && sh.attrs["stroke"] == "#333":
+			counts["inner wall"]++
+			matchOnce(t, "inner wall", svgSegment(t, sh), inner)
+		case sh.kind == "line" && sh.attrs["stroke"] == "#d33":
+			counts["door"]++
+			matchOnce(t, "door", svgSegment(t, sh), doors)
+		case sh.kind == "line" && sh.attrs["stroke"] == "#36c":
+			counts["window"]++
+			matchOnce(t, "window", svgSegment(t, sh), windows)
+		case sh.kind == "polygon":
+			counts["outline"]++
+			pts := parsePoints(t, sh.attrs["points"])
+			if !samePolygon(pts, floors["home_floor"]) {
+				t.Errorf("home_floor is %v, the outline of the floor plan is %v", floors["home_floor"], pts)
+			}
+			// The outline runs clockwise on the screen, so (dy, -dx) points
+			// out of the home. The walls that face right or near are
+			// left out.
+			for k := range pts {
+				a, b := pts[k], pts[(k+1)%len(pts)]
+				edge := segment{a[0], a[1], b[0], b[1]}
+				outX, outY := b[1]-a[1], -(b[0] - a[0])
+				if outX > 0 || outY > 0 {
+					for _, o := range outer {
+						if sameSegment(edge, o) {
+							t.Errorf("the scene has the outer wall %v, which faces the camera", o)
+						}
+					}
+					continue
+				}
+				counts["outer wall"]++
+				matchOnce(t, "outer wall", edge, outer)
+			}
+		case sh.kind == "rect" && sh.attrs["stroke-dasharray"] != "":
+			counts["balcony outline"]++
+			x, y := attr(t, sh, "x"), attr(t, sh, "y")
+			w, h := attr(t, sh, "width"), attr(t, sh, "height")
+			want := [][2]float64{{x, y}, {x + w, y}, {x + w, y + h}, {x, y + h}}
+			if !samePolygon(want, floors["balcony_floor"]) {
+				t.Errorf("balcony_floor is %v, the balcony outline of the floor plan is %v", floors["balcony_floor"], want)
+			}
+		}
+	}
+	want := map[string]int{"inner wall": len(inner), "outer wall": len(outer), "door": len(doors), "window": len(windows), "outline": 1, "balcony outline": 1}
+	for what, n := range want {
+		if counts[what] != n {
+			t.Errorf("the floor plan has %d of %q, the scene has %d", counts[what], what, n)
+		}
 	}
 }
