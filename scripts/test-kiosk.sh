@@ -1,7 +1,7 @@
 #!/bin/sh
 # Run the JavaScript tests of screen candidate A (kiosk browser) with the Node.js test runner.
 # Usage:
-#   scripts/test-kiosk.sh   run every internal/kiosk/test/*.test.mjs file, from any directory
+#   scripts/test-kiosk.sh   run every internal/kiosk/test/*.test.mjs and screen-trial/browser/test/*.test.mjs file, from any directory
 # The script ends with status 1 when a test fails, when a test file cannot be loaded,
 # when it finds no test, or when the command node is absent.
 # It needs Node.js 18.15 or later for --test-reporter-destination. It was tested with Node.js 26.14.
@@ -23,9 +23,17 @@ fail() {
 
 command -v node >/dev/null 2>&1 || fail "the command node is absent; install Node.js"
 
-set -- "$root"/internal/kiosk/test/*.test.mjs
-# A pattern that matches no file stays as it is.
-[ -e "$1" ] || fail "no test file matches $root/internal/kiosk/test/*.test.mjs"
+set --
+for pattern in internal/kiosk/test/*.test.mjs screen-trial/browser/test/*.test.mjs; do
+  found=0
+  for file in "$root"/$pattern; do
+    # A pattern that matches no file stays as it is.
+    [ -e "$file" ] || break
+    set -- "$@" "$file"
+    found=1
+  done
+  [ "$found" -eq 1 ] || fail "no test file matches $root/$pattern"
+done
 
 # The spec reporter writes for people on stdout. The TAP reporter writes to a
 # file, so that the script reads the number of tests from its summary line.

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>airship room scene (candidate A)</title>
+<style>
+  html, body {
+    margin: 0;
+    width: 1600px;
+    height: 2560px;
+    overflow: hidden;
+    background: #2a2320;
+  }
+  canvas {
+    display: block;
+    width: 1600px;
+    height: 2560px;
+    image-rendering: pixelated;
+  }
+  #error {
+    position: absolute;
+    top: 0;
+    left: 0;
+    margin: 16px;
+    color: #f4efe6;
+    font: 32px sans-serif;
+  }
+</style>
+</head>
+<body>
+<canvas id="scene" width="1600" height="2560"></canvas>
+<p id="error"></p>
+<script type="module" src="main.js"></script>
+</body>
+</html>
