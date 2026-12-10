@@ -3,7 +3,7 @@
 This page draws the room scene of the expression trial (issue #63) for screen candidate A, the kiosk browser.
 It reads the shared art of [`../art/`](../art/README.md): `scene.json` and `textures/`.
 It draws at 1600×2560 with no scroll bar, and fits the scene to a smaller window: the floors, the walls, the doors, the windows, the balcony railing, the furniture, the dog, and the two light items.
-The blur is not drawn yet.
+Things in front of and behind the focus plane are blurred, as a depth-of-field effect.
 The page is apart from `internal/kiosk`, so the backend image does not serve it.
 
 ## Open the page
@@ -59,18 +59,46 @@ To write the screenshot with both lights on, add the option to the URL of the Ch
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --screenshot=/tmp/scene-a-on.png --window-size=1600,2560 --virtual-time-budget=3000 "http://127.0.0.1:18095/browser/?lights=on"
 ```
 
+## The blur
+
+The focus plane goes through `camera.focus` of `scene.json`, at a right angle to the view direction of the camera.
+Each part of the scene gets a blur radius from its signed distance to that plane:
+
+- Inside the band around the plane, the radius is 0. The two light items are inside the band.
+- Outside the band, the radius grows with the distance, in front of the plane and behind it, up to a maximum.
+
+The constants are in `blur.js`. They are constants of the page, not configuration.
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `focusBand` | 40 cm | The half width of the band where the radius is 0. |
+| `blurSlope` | 0.04 px per cm | The growth of the radius outside the band. |
+| `maxBlur` | 10 px | The largest radius. |
+| `blurStep` | 0.5 px | The step of the radii of the strips of a plane. |
+
+The radius is the standard deviation of the canvas filter `blur()`.
+
+- A piece of furniture and the dog get one radius, from the center of their box.
+- The floors, the walls, the doors, the windows, and the railing are large planes. Each one is blurred in strips: one strip for each step of the radius, cut along the lines of equal distance on the plane.
+- The page paints each part sharp on a canvas in memory. It copies each strip with `ctx.filter = "blur(<radius>px)"`, within the clip of the strip, and only the box of the strip.
+- Two strips touch with no overlap. The page adds the strips on a second canvas with the composite operation `lighter`, so the partly covered pixels at a strip edge add up to one whole pixel, with no seam. Then it copies the sum to the scene.
+- The nearest and the farthest strip of a plane run past the plane, so they hold its blur halo past its corners.
+- The mask and the light of each room get the same blur, so the light on a room gets the blur of the things that it lies on. The edge of a blurred mask is partly transparent.
+- A light item and its glow get the radius of the item, so they are sharp.
+
 ## How the page draws
 
-The page draws with Canvas 2D. After it loads every texture, it paints the scene once on a canvas in memory, and builds two layers for each light.
+The page draws with Canvas 2D. After it loads every texture, it paints the scene once on a canvas in memory with the blur, and builds two layers for each light.
 Each frame copies the scene and paints the layers of the lights over it. The page paints a frame only after a click or a toggle, and while a light fades.
 
 | File | Content |
 |---|---|
 | `index.html` | The page: one canvas of 1600×2560. |
 | `main.js` | Reads `scene.json` and the textures, paints the scene, and handles the clicks, the options, and the frames. |
-| `draw.js` | Paints the floors first, then each thing in the draw order. Builds the layers of each light, and paints the light and the items. |
+| `draw.js` | Paints the floors first, then each thing in the draw order, each blurred by its distance. Builds the layers of each light, and paints the light and the items. |
 | `scene.js` | The projection, the matrix of each plane, and the draw order, with no canvas. |
 | `light.js` | The fade, the hit test of a click, the options in the URL, and the parts of the scene in each room, with no canvas. |
+| `blur.js` | The distance to the focus plane, the blur radius, and its constants, with no canvas. |
 
 - The projection is the formula of [`../art/README.md`](../art/README.md).
 - An orthogonal projection maps each plane by an affine matrix. `faceMatrix` returns that matrix for `setTransform`, so each texture lies exactly on its plane.
@@ -83,5 +111,5 @@ Each frame copies the scene and paints the layers of the lights over it. The pag
 ## Test
 
 `scripts/test-kiosk.sh` runs `test/*.test.mjs` with the other tests of candidate A.
-To run only these tests: `node --test screen-trial/browser/test/scene.test.mjs screen-trial/browser/test/light.test.mjs`.
+To run only these tests: `node --test screen-trial/browser/test/scene.test.mjs screen-trial/browser/test/light.test.mjs screen-trial/browser/test/blur.test.mjs`.
 `go test -race ./cmd/screen-trial/` tests the command.
