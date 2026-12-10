@@ -111,7 +111,7 @@ func TestRunEndsWithStatus2OnBadFlags(t *testing.T) {
 	if got := run([]string{"-unknown"}, io.Discard); got != 2 {
 		t.Errorf("run = %d, want 2", got)
 	}
-	if got := run([]string{"extra"}, io.Discard); got != 1 {
-		t.Errorf("run with an argument = %d, want 1", got)
+	if got := run([]string{"extra"}, io.Discard); got != 2 {
+		t.Errorf("run with an argument = %d, want 2", got)
 	}
 }

@@ -66,7 +66,9 @@ func listen(args []string) (net.Listener, string, error) {
 		return nil, "", errBadFlags
 	}
 	if fs.NArg() > 0 {
-		return nil, "", fmt.Errorf("unexpected arguments %q: name the address with -addr", fs.Args())
+		fmt.Fprintf(fs.Output(), "unexpected arguments %q: name the address with -addr\n", fs.Args())
+		fs.Usage()
+		return nil, "", errBadFlags
 	}
 	if err := checkLoopback(*addr); err != nil {
 		return nil, "", err
@@ -102,6 +104,7 @@ func pageURL(a net.Addr) string {
 }
 
 // serve serves the files of dir on ln until ctx ends, then stops the server.
+// It returns an error when the stop does not end within 5 seconds.
 func serve(ctx context.Context, ln net.Listener, dir string) error {
 	srv := &http.Server{
 		Handler:           http.FileServer(http.Dir(dir)),
@@ -118,6 +121,7 @@ func serve(ctx context.Context, ln net.Listener, dir string) error {
 	defer cancel()
 	if err := srv.Shutdown(stopCtx); err != nil {
 		srv.Close()
+		return fmt.Errorf("stop the HTTP server: %w", err)
 	}
 	return nil
 }
