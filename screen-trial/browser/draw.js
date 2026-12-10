@@ -6,7 +6,7 @@
 // gets the blur of its distance to the focus plane.
 
 import { blurLevels, blurRadius, focusDistance, maxBlur } from "./blur.js";
-import { falloff, pieceInRoom, planeFoot, wallSpans } from "./light.js";
+import { lightStrength, lightTint, pieceInRoom, planeFoot, wallSpans } from "./light.js";
 import { drawOrder, faceMatrix, openingTop, project, screenBox, spriteRect } from "./scene.js";
 
 // tileCM is the length in cm of one 64-pixel tile of a surface texture.
@@ -520,16 +520,18 @@ export function textureNames(scene) {
   return [...names];
 }
 
-// The look of the light. A room with a light item gets night over it, as
-// the alpha darkOff while the light is off and darkOn while it is on. A
-// light that is on adds its room again, tinted warm by falloff and
-// lightGain: each face of the room gets the light of its distance to the
-// item.
+// The look of the light. One dark layer covers the whole scene: night at
+// the alpha darkOff. The lights are the only source of brightness. A light
+// item that is on lightens the dark layer on its room toward the alpha
+// darkOn, and adds its room again, tinted by the color of the light: each
+// face of the room gets the strength of lightStrength at its distance to
+// the item. The light of an item stays in its own room, because Canvas 2D
+// cannot stop light at a wall.
 const darkOff = 0.72;
 const darkOn = 0.25;
 const night = "#0b0a18";
-const warm = [255, 214, 158];
-// lightGain is the strength of the warm light at full falloff.
+const warm = lightTint("warm_white");
+// lightGain is the strength of the tinted light at full strength.
 const lightGain = 0.7;
 // gradientReach is the radius in cm of the gradient of the light on one
 // plane, and gradientStops the number of its color stops.
@@ -542,6 +544,15 @@ const glowRadius = 6;
 function warmColor(k, alpha = 1) {
   const [r, g, b] = warm.map((v) => Math.round(v * k));
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+// lightColor returns the color of the light of the item l at full fade on a
+// surface at the distance d in cm: the tint of its color at the strength of
+// its brightness and d.
+function lightColor(l, d) {
+  const k = lightGain * lightStrength(1, l.brightness, d);
+  const [r, g, b] = lightTint(l.color).map((v) => Math.min(255, Math.round(v * k)));
+  return `rgb(${r}, ${g}, ${b})`;
 }
 
 // solid returns a furniture-sized canvas of one color, for a mask.
@@ -634,7 +645,7 @@ function roomMask(scene, room, dogImage, makeCanvas, blur) {
   return { mask, box };
 }
 
-// lightStyle returns the gradient of the warm light of the item l on the
+// lightStyle returns the gradient of the light of the item l on the
 // plane at origin with the unit axes du and dv, in the local axes of that
 // plane.
 function lightStyle(ctx, l, origin, du, dv) {
@@ -643,7 +654,7 @@ function lightStyle(ctx, l, origin, du, dv) {
   for (let i = 0; i <= gradientStops; i++) {
     // More stops near the foot, where the light changes fastest.
     const at = (i / gradientStops) ** 2;
-    g.addColorStop(at, warmColor(lightGain * falloff(Math.hypot(foot.h, at * gradientReach))));
+    g.addColorStop(at, lightColor(l, Math.hypot(foot.h, at * gradientReach)));
   }
   return g;
 }
@@ -658,10 +669,10 @@ function lightFace(ctx, c, l, origin, du, dv, rects) {
   }
 }
 
-// pointLight returns the warm color of the light of the item l at the
-// point p in cm.
+// pointLight returns the color of the light of the item l at the point p
+// in cm.
 function pointLight(l, p) {
-  return warmColor(lightGain * falloff(Math.hypot(p.x - l.x, p.y - l.y, p.z - l.z)));
+  return lightColor(l, Math.hypot(p.x - l.x, p.y - l.y, p.z - l.z));
 }
 
 // fillCylinder fills the outline of the cylinder p, as drawCylinder paints
@@ -684,7 +695,7 @@ function fillCylinder(ctx, c, p, color) {
   ctx.fill();
 }
 
-// lightField returns a canvas with the warm light of the item l on each
+// lightField returns a canvas with the tinted light of the item l on each
 // face of room: the floor, the parts of the walls, doors, and windows that
 // face the room, and the faces of its boxes, in the draw order. A cylinder
 // and the dog get one light, of the top center and of the center. Each
@@ -696,7 +707,7 @@ function lightField(scene, l, room, dogImage, makeCanvas, blur) {
   const { width, height } = scene.screen;
   const field = makeCanvas(width, height);
   const ctx = field.getContext("2d");
-  ctx.fillStyle = warmColor(lightGain * falloff(gradientReach));
+  ctx.fillStyle = lightColor(l, gradientReach);
   ctx.fillRect(0, 0, width, height);
   const ex = { x: 1, y: 0, z: 0 };
   const ey = { x: 0, y: 1, z: 0 };
@@ -752,8 +763,9 @@ function lightField(scene, l, room, dogImage, makeCanvas, blur) {
 
 // buildLightLayers returns, for each light of scene in order, the two
 // canvases that drawLights uses, and the box { x, y, width, height } in
-// pixels that they cover: dark, the night color on the room of the light,
-// and lit, the scene of base on that room, tinted by the warm light. Each
+// pixels that they cover: dim, the scene of base on the room of the light
+// under night at the alpha darkOn, and lit, the scene of base on that room,
+// tinted by the light. Each
 // canvas covers only the box around the room, to save memory. base is a
 // canvas that drawScene painted, and images maps each texture name to a
 // decoded image. makeCanvas(width, height) returns a new canvas. The
@@ -766,10 +778,13 @@ export function buildLightLayers(scene, base, images, makeCanvas, blur) {
     const room = scene.rooms.find((r) => r.name === light.room);
     const { mask, box } = roomMask(scene, room, dogImage, makeCanvas, blur);
 
-    const dark = makeCanvas(box.width, box.height);
-    const dctx = dark.getContext("2d");
+    const dim = makeCanvas(box.width, box.height);
+    const dctx = dim.getContext("2d");
+    dctx.drawImage(base, -box.x, -box.y);
+    dctx.globalAlpha = darkOn;
     dctx.fillStyle = night;
     dctx.fillRect(0, 0, box.width, box.height);
+    dctx.globalAlpha = 1;
     dctx.globalCompositeOperation = "destination-in";
     dctx.drawImage(mask, 0, 0);
 
@@ -780,7 +795,7 @@ export function buildLightLayers(scene, base, images, makeCanvas, blur) {
     lctx.drawImage(lightField(scene, light, room, dogImage, makeCanvas, blur), -box.x, -box.y);
     lctx.globalCompositeOperation = "destination-in";
     lctx.drawImage(mask, 0, 0);
-    return { dark, lit, box };
+    return { dim, lit, box };
   });
 }
 
@@ -828,21 +843,29 @@ function drawLamp(ctx, c, l, img, level) {
 
 // drawLights paints the light over a scene that drawScene painted on ctx.
 // layers comes from buildLightLayers, and levels holds the brightness of
-// each light of scene in order, from 0 (off) to 1 (on). A room with a light
-// item is dark; a light that is on lights its room and glows.
+// each light of scene in order, from 0 (off) to 1 (on). The whole scene is
+// dark; a light that is on lights its room and glows. The light is
+// lightStrength at full fade, with the level as alpha, so it grows in
+// proportion to the level.
 export function drawLights(ctx, scene, layers, levels, images) {
   const c = scene.camera;
+  const { width, height } = scene.screen;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.save();
+  ctx.globalAlpha = darkOff;
+  ctx.fillStyle = night;
+  ctx.fillRect(0, 0, width, height);
+  ctx.restore();
   scene.lights.forEach((l, i) => {
-    ctx.save();
-    ctx.globalAlpha = darkOff + (darkOn - darkOff) * levels[i];
-    ctx.drawImage(layers[i].dark, layers[i].box.x, layers[i].box.y);
     if (levels[i] > 0) {
-      ctx.globalCompositeOperation = "lighter";
+      ctx.save();
+      // From the dark layer at darkOff toward darkOn, by the level.
       ctx.globalAlpha = levels[i];
+      ctx.drawImage(layers[i].dim, layers[i].box.x, layers[i].box.y);
+      ctx.globalCompositeOperation = "lighter";
       ctx.drawImage(layers[i].lit, layers[i].box.x, layers[i].box.y);
+      ctx.restore();
     }
-    ctx.restore();
   });
   scene.lights.forEach((l, i) => drawLamp(ctx, c, l, images.get(l.texture), levels[i]));
   ctx.setTransform(1, 0, 0, 1, 0, 0);
