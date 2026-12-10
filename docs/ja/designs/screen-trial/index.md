@@ -289,7 +289,7 @@ wc -l $(git ls-files -- screen-trial/art internal/screentrial cmd/screen-trial-a
 
 #### 新しい照明の手直し
 
-[#133](https://github.com/cloveclovedev/airship/issues/133)は、場面の明るさを住まいの照明だけで出すように手直しした。下の表は、手直しのあとのコミット`29c8bd9`で、上の3つの`wc -l`で数えた。部分の分け方も上と同じである。「#133で変えた行」は、#133のPull Requestがその部分で足した行と消した行の和である。
+[#133](https://github.com/cloveclovedev/airship/issues/133)は、場面の明るさを住まいの照明だけで出すように手直しした。下の表は、手直しのあとのコミット`29c8bd9`で、上の3つの`wc -l`で数えた。部分の分け方も上と同じである。「#133で変えた行」は、#133のPull Requestがその部分で足した行の和と、消した行の和である。
 
 | 部分（新しい照明） | ファイル | コード | 試験 | ほか | 合計 | #133で変えた行 |
 |---|---|---|---|---|---|---|
@@ -322,12 +322,12 @@ git log --numstat --format= 5bfe47e..29c8bd9 -- screen-trial/art internal/screen
 |---|---|---|
 | [#147](https://github.com/cloveclovedev/airship/pull/147)（照明の品2つだけで照らす） | A | 約35分。場面全体に暗い層を1枚かぶせ、点いた照明がその部屋だけを明るくする。部屋のマスクで、光をその部屋に留める。1フレームに全画面の`fillRect`が1回増える |
 | [#149](https://github.com/cloveclovedev/airship/pull/149)（住まいのほかの照明を足す） | A | 最初の版で約30分、レビューの1回目で約25分。Canvas 2Dの新しいメンバーは使っていない。起動のときに、部屋のマスク4つ、層の組7つ、照明の絵の層を足した。1フレームでは、照明の絵の層の2回の複写が増える |
-| [#148](https://github.com/cloveclovedev/airship/pull/148)（照明の品2つを影つきで照らす） | B | 時間の記録はない。光と影は、Godotの`Light3D`（`shadow_enabled`など）と`OmniLight3D`にある。`shadow_bias`を既定の0.1から0.2にした。0.1では、洗濯機の上に縞が出た。法線のバイアスとフィルタは既定のままである |
-| [#150](https://github.com/cloveclovedev/airship/pull/150)（住まいのほかの照明を足す） | B | 時間の記録はない。ディスプレイバーは`SpotLight3D`である。影の調整は、0.2の`shadow_bias`のほかに要らなかった。影のある照明11個が、既定の影のアトラス（4096、影88個まで）に入った |
+| [#148](https://github.com/cloveclovedev/airship/pull/148)（照明の品2つを影つきで照らす） | B | 時間の記録はない。光と影は、Godotの`Light3D`（`shadow_enabled`など）と`OmniLight3D`にある。`shadow_bias`を既定の0.1（[Light3D](https://docs.godotengine.org/en/4.7/classes/class_light3d.html)）から0.2にした。0.1では、洗濯機の上に縞が出た。法線のバイアスとフィルタは既定のままである |
+| [#150](https://github.com/cloveclovedev/airship/pull/150)（住まいのほかの照明を足す） | B | 時間の記録はない。ディスプレイバーは`SpotLight3D`である。影の調整は、0.2の`shadow_bias`のほかに要らなかった。影のある照明11個が、既定の影のアトラス（4096、影88個まで。[3D lights and shadows](https://docs.godotengine.org/en/4.7/tutorials/3d/lights_and_shadows.html)）に入った |
 
 Aができなかったこと（#133はAをCanvas 2Dに留め、WebGLとライブラリを使わない）:
 
-- 影: Aは影を描かない。Canvas 2Dの`shadowBlur`は描いた形の落ち影だけで、物が光をさえぎってできる影ではない（#147、#149）。
+- 影: Aは影を描かない。Canvas 2Dの影は、描いた形ごとにつく。そのぼかしは[`shadowBlur`](https://developer.mozilla.org/en-US/docs/Web/API/CanvasRenderingContext2D/shadowBlur)、ずれは[`shadowOffsetX`](https://developer.mozilla.org/en-US/docs/Web/API/CanvasRenderingContext2D/shadowOffsetX)と`shadowOffsetY`で決まり、光の位置では決まらない。そのため、物が光をさえぎってできる影にはならない（#147、#149）。
 - 家具がさえぎる光: Aの光は、壁や家具で止まらない。部屋のマスクが光をその部屋に留めるだけで、部屋の中では光は家具の後ろの家具にも届く（#149）。
 
 Bは、どちらも`Light3D`の影で描く（#148、#150）。
@@ -346,7 +346,7 @@ Bは、どちらも`Light3D`の影で描く（#148、#150）。
 | メモリ（MiB）の平均 | 907.4 | 887.9 | 248.9 | 249.6 |
 | メモリ（MiB）の最大 | 959.7 | 900.9 | 249.0 | 249.6 |
 
-Aは、古い照明の測定と違い、ウィンドウのないChrome（`--headless=new`）で測った。Aの描く速さは前の測定より遅く、AのCPUは前の数字とそのまま比べられない。わけは下の「Aが描いていたことの確かめ方」にある。
+Aは、古い照明の測定と違い、ウィンドウのないChrome（`--headless=new`、[Chrome Headless mode](https://developer.chrome.com/docs/chromium/headless)）で測った。Aの描く速さは前の測定より遅かった。プロセスの組も変わったので、AのCPUとメモリは、どちらも前の数字とそのまま比べられない。わけは下の「Aが描いていたことの確かめ方」にある。
 
 | 項目 | 値 |
 |---|---|
@@ -377,7 +377,7 @@ scripts/measure-idle.sh "godot --path screen-trial/godot" 300
 
 Aが描いていたことの確かめ方:
 
-- 測った開発機のログインは、画面につながったセッションではなく、画面はロックされていた（`ioreg -n Root -d1`の`CGSSessionScreenIsLocked`が`Yes`）。
+- 測った開発機の画面はロックされていた（`ioreg -n Root -d1`の`CGSSessionScreenIsLocked`が`Yes`）。
 - 古い照明の測定のコマンド（`--app=`）では、今回Chromeはページを開かなかった。DevToolsの`/json/list`にページがなく、描画のプロセスもなかった。新しい`--user-data-dir`でも同じだった。DevToolsの`/json/new`で開いたページは`hidden`で、`requestAnimationFrame`は3秒で0回だった。`main.js`は`requestAnimationFrame`でだけ描くので、このページは描かない。
 - `--headless=new`のChromeでは、ページは`visible`だった。2つのフラグ（`--disable-backgrounding-occluded-windows`と`--disable-renderer-backgrounding`）は、古い照明の測定と同じく付けた。どちらも[`content_switches.cc`](https://chromium.googlesource.com/chromium/src/+/main/content/public/common/content_switches.cc)にあるChromiumのフラグである。
 - 各測定の前と後に、Chrome DevTools Protocolの`Runtime.evaluate`で3秒数えた。`requestAnimationFrame`は、何もしないの前に41回と42回、後に33回、フェードの前に38回、後に21回だった（約7から14回毎秒）。古い照明の測定は約59回毎秒だった。フェードの測定の後、ページの`drawImage`は3秒で176回だった（古い照明の測定では808回）。数えたスクリプトは下にある。
@@ -413,8 +413,8 @@ ws.addEventListener("message", (ev) => {
 - CPUとメモリの意味は、時計の節の「数字の読み方」と同じである。100%がCPUの1コアにあたる。
 - 測定は、どちらの状態でも起動の約20秒後に始めた。
 - 測定の間、開発機ではほかのプロセスも動いていた。ロードアベレージ（1分）は、何もしないの前に4.70、後に3.58、フェードの前に4.05、後に2.82だった。
-- ウィンドウの大きさは1600×2560を求めた（Chromeは`--window-size`、Godotは`--resolution`）。開発機のディスプレイは1920×1080で、上のとおりセッションは画面につながっていない。実際のウィンドウの大きさは確かめていない。Godotの`--resolution`と`--print-fps`は、[Command line tutorial](https://docs.godotengine.org/en/stable/tutorials/editor/command_line_tutorial.html)と`godot --help`にある。
-- Aの1フレームは遅く、`requestAnimationFrame`は約7から14回毎秒だった。そのため、AのCPUは、毎秒60回描くときより低く出ている。
+- ウィンドウの大きさは1600×2560を求めた（Chromeは`--window-size`、Godotは`--resolution`）。開発機のディスプレイは1920×1080で、上のとおり画面はロックされていた。実際のウィンドウの大きさは確かめていない。Godotの`--resolution`と`--print-fps`は、[Command line tutorial](https://docs.godotengine.org/en/stable/tutorials/editor/command_line_tutorial.html)と`godot --help`にある。
+- Aの`requestAnimationFrame`は、約7から14回毎秒だった。古い照明の測定（約59回毎秒）より少ないわけは分かっていない。この実行では、新しい照明と`--headless=new`が同時に変わったので、どちらのせいかを分けられない。Aは毎秒の描く回数が少ないので、毎秒60回描くときよりCPUが低く出ていることがある。
 - Bは、照明が動かないときもCPUを約68%使った。`--print-fps`の値は、測定の間、何もしないで1620から1688、フェードで1417から1487フレーム毎秒だった。古い照明の測定では、1985から2250フレーム毎秒だった。画面の更新に合わせる上限が効いておらず、Bはできるだけ速く描き続けた。画面につながったホームサーバでは、値が違うことがある。
 - 場面のプロジェクトは`application/run/low_processor_mode`を設定していない。時計のプロジェクト（`godot/project.godot`）は`true`にしている。[ProjectSettings](https://docs.godotengine.org/en/4.7/classes/class_projectsettings.html#class-projectsettings-property-application-run-low-processor-mode)によると、`true`のとき、エンジンは要るときだけ画面を描き直す。
 
@@ -433,9 +433,9 @@ ws.addEventListener("message", (ev) => {
 | `AIR-DISPLAY-003`（止まったと分かる）の`demo` | 2つのやり方で確かめる。1. バックエンドを止めると帯が出て、起動し直すと消えるか。2. `docker pause`でバックエンドを止めると5秒ほどで帯が出て、`docker unpause`で消えるか。Bは、途絶ごとにログが2行かも見る。起動のたびにも2行（`unreachable (closed)`と`reachable`）が出るので、途絶と数えない |  |  |
 | `AIR-DISPLAY-004`（止まったら知らせる）の`demo` | 画面を止め、Discordに知らせが届くかを見る。ping keyは、このページに書かない |  |  |
 | `AIR-DISPLAY-005`（動かしていないポインタを隠す）の`demo` | 2つのやり方で確かめる。1. モバイルディスプレイに出し、数秒でポインタが消えるかを見る。トラックボールかマウスを動かすと、すぐにポインタが出るかを見る。2. トラックボールもマウスもつながっていないまま画面を起動し、ポインタが出ないかを見る |  |  |
-| 場面のCPU、何もしない | 2つの照明は消えたままで、入力はない。2つの候補を同時に、それぞれ1600×2560で動かし、`scripts/measure-idle.sh <パターン> 300`で測る。パターンは、AはChromeの`--user-data-dir`のディレクトリ、Bは`godot --path screen-trial/godot`である。コマンドの全体（Aのサーバ、Bの`--import`を含む）は、[CPUとメモリ](#cpuとメモリ)のコマンドの「何もしない」と同じである。CPU（%）の平均と最大を書く |  |  |
+| 場面のCPU、何もしない | 2つの照明の品は消えたままで、ほかの照明は普段の状態のままである。入力はない。2つの候補を同時に、それぞれ1600×2560で動かし、`scripts/measure-idle.sh <パターン> 300`で測る。パターンは、AはChromeの`--user-data-dir`のディレクトリ、Bは`godot --path screen-trial/godot`である。コマンドの全体（Aのサーバ、Bの`--import`を含む）は、[CPUとメモリ](#cpuとメモリ)のコマンドの「何もしない」と同じである。ただし、Aは`--headless=new <URL>`の代わりに`--app=<URL>`でウィンドウを出し、モバイルディスプレイに描く。CPU（%）の平均と最大を書く |  |  |
 | 場面のメモリ、何もしない | 上と同じ実行で、メモリ（MiB）の平均と最大を書く |  |  |
-| 場面のCPU、フェード | Aは`?toggle-every=1000`、Bは`-- --toggle-every=1000`で、2つの照明を1000ミリ秒ごとに点けたり消したりする。Bのアプリは`--`のあとの引数だけを読む。2つの候補を同時に、それぞれ1600×2560で動かし、`scripts/measure-idle.sh <パターン> 300`で測る。コマンドの全体は、[CPUとメモリ](#cpuとメモリ)のコマンドの「フェード」と同じである。CPU（%）の平均と最大を書く |  |  |
+| 場面のCPU、フェード | Aは`?toggle-every=1000`、Bは`-- --toggle-every=1000`で、2つの照明の品を1000ミリ秒ごとに点けたり消したりする。ほかの照明は普段の状態のままである。Bのアプリは`--`のあとの引数だけを読む。2つの候補を同時に、それぞれ1600×2560で動かし、`scripts/measure-idle.sh <パターン> 300`で測る。コマンドの全体は、[CPUとメモリ](#cpuとメモリ)のコマンドの「フェード」と同じである。ただし、Aは`--headless=new "<URL>"`の代わりに`"--app=<URL>"`でウィンドウを出し、モバイルディスプレイに描く。CPU（%）の平均と最大を書く |  |  |
 | 場面のメモリ、フェード | 上と同じ実行で、メモリ（MiB）の平均と最大を書く |  |  |
 
 ## 未決事項
