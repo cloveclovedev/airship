@@ -330,8 +330,10 @@ func TestSceneFixedLightsKeepTheirUsualState(t *testing.T) {
 		if dashed {
 			off++
 		}
-		if l.On == dashed {
-			t.Errorf("the fixed light %q has on %v, the floor plan mark is dashed: %v", l.Name, l.On, dashed)
+		if l.On == nil {
+			t.Errorf("the fixed light %q has no on", l.Name)
+		} else if *l.On == dashed {
+			t.Errorf("the fixed light %q has on %v, the floor plan mark is dashed: %v", l.Name, *l.On, dashed)
 		}
 	}
 	if off != 1 {
@@ -348,6 +350,21 @@ func TestSceneFixedLightsKeepTheirUsualState(t *testing.T) {
 	}
 	if sinks != 2 {
 		t.Errorf("the scene has %d sink lights, want 2", sinks)
+	}
+}
+
+func TestSceneLightsHaveTheirBrightnessAndHeight(t *testing.T) {
+	s := loadScene(t)
+	for _, l := range append(append([]Light{}, s.Lights...), lightsOf(s.FixedLights)...) {
+		if l.Kind == "ceiling" && l.Brightness != 1 {
+			t.Errorf("the ceiling light %q has the brightness %v, want 1", l.Name, l.Brightness)
+		}
+		if l.Kind != "ceiling" && l.Brightness >= 1 {
+			t.Errorf("the %s light %q has the brightness %v, want less than 1", l.Kind, l.Name, l.Brightness)
+		}
+		if l.Z <= 0 || l.Z > s.WallHeight {
+			t.Errorf("the light %q has the height %v, want above 0 and at most %v", l.Name, l.Z, s.WallHeight)
+		}
 	}
 }
 
@@ -488,7 +505,8 @@ const validScene = `{
   "furniture": [{"name": "desk", "shape": "box", "h": 70}],
   "dog": {"name": "dog", "shape": "box", "h": 28},
   "lights": [{"name": "light", "room": "hall", "kind": "ceiling", "color": "warm_white", "brightness": 1}],
-  "fixed_lights": [{"name": "lamp", "room": "hall", "kind": "bar", "color": "white", "brightness": 0.5, "on": true, "w": 50, "d": 5}]
+  "fixed_lights": [{"name": "lamp", "room": "hall", "kind": "bar", "color": "white", "brightness": 0.5, "on": true, "w": 50, "d": 5},
+    {"name": "spot", "room": "hall", "kind": "sink", "color": "white", "brightness": 0.5, "on": false, "r": 6}]
 }`
 
 func TestLoadAcceptsAValidScene(t *testing.T) {
@@ -517,6 +535,12 @@ func TestLoadRejectsABadScene(t *testing.T) {
 		"zero brightness":           {`"brightness": 1`, `"brightness": 0`},
 		"negative brightness":       {`"brightness": 0.5`, `"brightness": -0.5`},
 		"fixed light in no room":    {`"name": "lamp", "room": "hall"`, `"name": "lamp", "room": "attic"`},
+		"bar light item":            {`"kind": "ceiling"`, `"kind": "bar"`},
+		"fixed light with no on":    {`"on": true, `, ``},
+		"bar with no width":         {`"w": 50, `, ``},
+		"bar with zero depth":       {`"d": 5`, `"d": 0`},
+		"round light with no r":     {`"r": 6`, `"r": 0`},
+		"round light with a box":    {`"on": false, "r": 6`, `"on": false, "r": 6, "w": 10, "d": 10`},
 		"duplicate name":            {`"name": "desk"`, `"name": "dog"`},
 		"empty name":                {`"name": "desk"`, `"name": ""`},
 		"data after":                {"]\n}", "]\n}{\"units\": \"m\"}"},

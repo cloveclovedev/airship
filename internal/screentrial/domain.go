@@ -167,13 +167,13 @@ type Light struct {
 	Texture    string  `json:"texture"`
 }
 
-// FixedLight is a light that is not a light item. On is its usual state. A
-// "bar" is a box instead of a round light: it covers the rectangle from
-// (X, Y) with the width W along x and the depth D along y, and Z is the
-// height of its lower face.
+// FixedLight is a light that is not a light item. On is its usual state; the
+// key is required. A "bar" is a box instead of a round light: it covers the
+// rectangle from (X, Y) with the width W along x and the depth D along y,
+// and Z is the height of its lower face.
 type FixedLight struct {
 	Light
-	On bool    `json:"on"`
+	On *bool   `json:"on"`
 	W  float64 `json:"w,omitempty"`
 	D  float64 `json:"d,omitempty"`
 }
@@ -199,7 +199,10 @@ func Load(r io.Reader) (Scene, error) {
 // check returns an error when the units are not cm, the projection is not
 // orthogonal, a size or a height is not positive, a name is empty or not
 // unique, a wall kind, an item shape, a light kind, or a light color is
-// unknown, a light brightness is not positive, or a light names no room.
+// unknown, a light brightness is not positive, or a light names no room. It
+// also fails on a light item of the kind "bar", on a fixed light with no
+// usual state, on a bar with a size that is not positive, and on a round
+// fixed light with no radius or with a box size.
 func check(s Scene) error {
 	if s.Units != "cm" {
 		return fmt.Errorf("the scene has the units %q, want \"cm\"", s.Units)
@@ -290,6 +293,23 @@ func check(s Scene) error {
 		}
 		if l.Brightness <= 0 {
 			return fmt.Errorf("the light %q has a brightness that is not positive", l.Name)
+		}
+	}
+	for _, l := range s.Lights {
+		if l.Kind == "bar" {
+			return fmt.Errorf("the light item %q has the kind \"bar\", want a round light", l.Name)
+		}
+	}
+	for _, f := range s.FixedLights {
+		if f.On == nil {
+			return fmt.Errorf("the fixed light %q has no \"on\"", f.Name)
+		}
+		if f.Kind == "bar" {
+			if f.W <= 0 || f.D <= 0 {
+				return fmt.Errorf("the bar %q has a width or a depth that is not positive", f.Name)
+			}
+		} else if f.R <= 0 || f.W != 0 || f.D != 0 {
+			return fmt.Errorf("the round fixed light %q needs a positive \"r\" and no \"w\" or \"d\"", f.Name)
 		}
 	}
 	return nil
