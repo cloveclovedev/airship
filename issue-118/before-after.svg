@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="420" viewBox="0 0 880 420" font-family="Helvetica, Arial, sans-serif" font-size="15">
+  <rect width="880" height="420" fill="#ffffff"/>
+  <defs>
+    <marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker>
+    <marker id="r" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d22"/></marker>
+  </defs>
+  <text x="200" y="30" text-anchor="middle" font-size="18" font-weight="bold">Before</text>
+  <text x="640" y="30" text-anchor="middle" font-size="18" font-weight="bold">After</text>
+  <line x1="420" y1="15" x2="420" y2="405" stroke="#bbb" stroke-dasharray="6 4"/>
+  <!-- before -->
+  <rect x="70" y="60" width="260" height="50" rx="8" fill="#f2f2f2" stroke="#444"/>
+  <text x="200" y="90" text-anchor="middle">paint each part sharp</text>
+  <line x1="200" y1="110" x2="200" y2="150" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+  <rect x="70" y="150" width="260" height="50" rx="8" fill="#f2f2f2" stroke="#444"/>
+  <text x="200" y="172" text-anchor="middle">scene, room masks,</text>
+  <text x="200" y="190" text-anchor="middle">and light layers (once)</text>
+  <line x1="200" y1="200" x2="200" y2="240" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+  <rect x="70" y="240" width="260" height="50" rx="8" fill="#f2f2f2" stroke="#444"/>
+  <text x="200" y="262" text-anchor="middle">each frame: scene + light</text>
+  <text x="200" y="280" text-anchor="middle">+ sharp lamps and glow</text>
+  <!-- after -->
+  <rect x="510" y="60" width="260" height="50" rx="8" fill="#f2f2f2" stroke="#444"/>
+  <text x="640" y="90" text-anchor="middle">paint each part sharp in memory</text>
+  <line x1="640" y1="110" x2="640" y2="150" stroke="#d22" stroke-width="2" marker-end="url(#r)"/>
+  <rect x="470" y="150" width="340" height="80" rx="8" fill="#fde8e8" stroke="#d22" stroke-width="2"/>
+  <text x="640" y="172" text-anchor="middle" fill="#a00">copy it with blur(radius)</text>
+  <text x="640" y="192" text-anchor="middle" fill="#a00">radius from the distance to the focus plane</text>
+  <text x="640" y="212" text-anchor="middle" fill="#a00">planes: one strip for each radius</text>
+  <line x1="640" y1="230" x2="640" y2="260" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+  <rect x="510" y="260" width="260" height="50" rx="8" fill="#f2f2f2" stroke="#444"/>
+  <text x="640" y="282" text-anchor="middle">scene, room masks,</text>
+  <text x="640" y="300" text-anchor="middle">and light layers (once)</text>
+  <line x1="640" y1="310" x2="640" y2="340" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+  <rect x="510" y="340" width="260" height="50" rx="8" fill="#f2f2f2" stroke="#444"/>
+  <text x="640" y="362" text-anchor="middle">each frame: scene + light</text>
+  <text x="640" y="380" text-anchor="middle">+ lamps with their radius (0)</text>
+</svg>
