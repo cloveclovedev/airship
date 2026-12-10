@@ -1,8 +1,10 @@
 // The painting of the room scene of candidate A with Canvas 2D. Each plane
 // of the scene gets the affine matrix of faceMatrix, so a texture lies on
 // the plane with no distortion. drawScene paints the floors first, then each
-// thing in the order of drawOrder.
+// thing in the order of drawOrder. drawLights paints the light of each light
+// item over the scene.
 
+import { falloff, pieceInRoom, planeFoot, wallSpans } from "./light.js";
 import { drawOrder, faceMatrix, openingTop, project, spriteRect } from "./scene.js";
 
 // tileCM is the length in cm of one 64-pixel tile of a surface texture.
@@ -175,29 +177,51 @@ function drawSprite(ctx, c, p, img) {
   ctx.drawImage(img, r.x, r.y, r.size, r.size);
 }
 
+// paintSpans fills with color the parts spans, a list of [from, to] in cm,
+// of the face of the line l, from the height top down to the height bottom.
+function paintSpans(ctx, c, l, top, bottom, spans, color) {
+  if (top <= bottom || spans.length === 0) {
+    return;
+  }
+  lineFrame(ctx, c, l, top);
+  ctx.fillStyle = color;
+  for (const [from, to] of spans) {
+    ctx.fillRect(from, 0, to - from, top - bottom);
+  }
+}
+
 // drawScene paints the whole scene on ctx, a 2D context of a canvas of the
 // size of scene.screen. images maps each texture name to a decoded image.
-export function drawScene(ctx, scene, images) {
+// The optional paint changes what the scene looks like, for a mask:
+// imageOf(item) returns the image of each floor and thing, and
+// spansOf(item) returns the parts of each wall, door, and window to fill
+// with spanColor after the image.
+export function drawScene(ctx, scene, images, paint = {}) {
   const c = scene.camera;
+  const imageOf = paint.imageOf ?? ((item) => images.get(item.texture));
+  const spansOf = paint.spansOf ?? (() => []);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = background;
   ctx.fillRect(0, 0, scene.screen.width, scene.screen.height);
   for (const f of [...scene.base_floors, ...scene.rooms]) {
-    drawFloor(ctx, c, f.polygon, images.get(f.texture));
+    drawFloor(ctx, c, f.polygon, imageOf(f));
   }
   for (const t of drawOrder(scene)) {
-    const img = images.get(t.item.texture);
+    const img = imageOf(t.item);
     switch (t.kind) {
       case "wall":
       case "railing":
         drawWall(ctx, c, t.item, img);
+        paintSpans(ctx, c, t.item, t.item.height, 0, spansOf(t.item), paint.spanColor);
         break;
       case "door":
         drawDoor(ctx, c, scene, t.item, img);
+        paintSpans(ctx, c, t.item, openingTop(scene, t.item), t.item.bottom, spansOf(t.item), paint.spanColor);
         break;
       case "window":
         drawWindow(ctx, c, scene, t.item, img);
+        paintSpans(ctx, c, t.item, openingTop(scene, t.item), t.item.bottom, spansOf(t.item), paint.spanColor);
         break;
       case "furniture":
         if (t.item.shape === "cylinder") {
@@ -217,10 +241,226 @@ export function drawScene(ctx, scene, images) {
 // textureNames returns each texture name that scene uses, once.
 export function textureNames(scene) {
   const names = new Set();
-  for (const list of [scene.base_floors, scene.rooms, scene.walls, scene.doors, scene.windows, scene.furniture, scene.railings, [scene.dog]]) {
+  for (const list of [scene.base_floors, scene.rooms, scene.walls, scene.doors, scene.windows, scene.furniture, scene.railings, [scene.dog], scene.lights]) {
     for (const item of list) {
       names.add(item.texture);
     }
   }
   return [...names];
+}
+
+// The look of the light. A room with a light item gets night over it, as
+// the alpha darkOff while the light is off and darkOn while it is on. A
+// light that is on adds its room again, tinted warm by falloff and
+// lightGain: each face of the room gets the light of its distance to the
+// item.
+const darkOff = 0.72;
+const darkOn = 0.25;
+const night = "#0b0a18";
+const warm = [255, 214, 158];
+// lightGain is the strength of the warm light at full falloff.
+const lightGain = 0.7;
+// gradientReach is the radius in cm of the gradient of the light on one
+// plane, and gradientStops the number of its color stops.
+const gradientReach = 600;
+const gradientStops = 16;
+// glowRadius is the radius of the glow around an item, in item radii.
+const glowRadius = 6;
+
+// warmColor returns the warm color at the strength k from 0 to 1.
+function warmColor(k, alpha = 1) {
+  const [r, g, b] = warm.map((v) => Math.round(v * k));
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+// solid returns a furniture-sized canvas of one color, for a mask.
+function solid(makeCanvas, color) {
+  const canvas = makeCanvas(64, 128);
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, 64, 128);
+  return canvas;
+}
+
+// roomMask returns a canvas that is opaque white where the screen shows the
+// floor, the faces of the walls, and the furniture of room, and transparent
+// elsewhere. It paints the scene in the same order as drawScene, so a thing
+// in front of the room hides the room.
+function roomMask(scene, room, makeCanvas) {
+  const { width, height } = scene.screen;
+  const white = solid(makeCanvas, "#ffffff");
+  const black = solid(makeCanvas, "#000000");
+  const mask = makeCanvas(width, height);
+  const ctx = mask.getContext("2d");
+  drawScene(ctx, scene, null, {
+    imageOf: (item) => (item === room || (item.shape !== undefined && pieceInRoom(room, item)) ? white : black),
+    spansOf: (item) => wallSpans(scene.camera, room, item),
+    spanColor: "#ffffff",
+  });
+  // Keep each pixel that is more white than black: the shade of a side face
+  // stays in the room, and the dark top line of a wall stays out.
+  const img = ctx.getImageData(0, 0, width, height);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    d[i + 3] = d[i] >= 128 ? 255 : 0;
+    d[i] = 255;
+    d[i + 1] = 255;
+    d[i + 2] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  return mask;
+}
+
+// lightStyle returns the gradient of the warm light of the item l on the
+// plane at origin with the unit axes du and dv, in the local axes of that
+// plane.
+function lightStyle(ctx, l, origin, du, dv) {
+  const foot = planeFoot(l, origin, du, dv);
+  const g = ctx.createRadialGradient(foot.x, foot.y, 0, foot.x, foot.y, gradientReach);
+  for (let i = 0; i <= gradientStops; i++) {
+    // More stops near the foot, where the light changes fastest.
+    const at = (i / gradientStops) ** 2;
+    g.addColorStop(at, warmColor(lightGain * falloff(Math.hypot(foot.h, at * gradientReach))));
+  }
+  return g;
+}
+
+// lightFace fills the rectangles rects, each [x, y, w, h] in the local axes,
+// of the plane at origin with the unit axes du and dv, with the light of l.
+function lightFace(ctx, c, l, origin, du, dv, rects) {
+  setFace(ctx, c, origin, du, dv);
+  ctx.fillStyle = lightStyle(ctx, l, origin, du, dv);
+  for (const r of rects) {
+    ctx.fillRect(...r);
+  }
+}
+
+// lightField returns a canvas with the warm light of the item l on each
+// face of room: the floor, the parts of the walls, doors, and windows that
+// face the room, and the faces of its boxes, in the draw order. Each other
+// pixel gets the light far from the item.
+function lightField(scene, l, room, makeCanvas) {
+  const c = scene.camera;
+  const { width, height } = scene.screen;
+  const field = makeCanvas(width, height);
+  const ctx = field.getContext("2d");
+  ctx.fillStyle = warmColor(lightGain * falloff(gradientReach));
+  ctx.fillRect(0, 0, width, height);
+  const ex = { x: 1, y: 0, z: 0 };
+  const ey = { x: 0, y: 1, z: 0 };
+  const floor = { x: 0, y: 0, z: 0 };
+  setFace(ctx, c, floor, ex, ey);
+  ctx.beginPath();
+  room.polygon.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+  ctx.closePath();
+  ctx.fillStyle = lightStyle(ctx, l, floor, ex, ey);
+  ctx.fill();
+  for (const t of drawOrder(scene)) {
+    const p = t.item;
+    if (t.kind === "furniture" || t.kind === "dog") {
+      if (p.shape === "box" && pieceInRoom(room, p)) {
+        lightFace(ctx, c, l, { x: p.x, y: p.y, z: p.h }, ex, ey, [[0, 0, p.w, p.d]]);
+        lightFace(ctx, c, l, { x: p.x, y: p.y + p.d, z: p.h }, ex, down, [[0, 0, p.w, p.h]]);
+        lightFace(ctx, c, l, { x: p.x + p.w, y: p.y + p.d, z: p.h }, { x: 0, y: -1, z: 0 }, down, [[0, 0, p.d, p.h]]);
+      }
+      continue;
+    }
+    const spans = wallSpans(c, room, p);
+    const top = t.kind === "wall" || t.kind === "railing" ? p.height : openingTop(scene, p);
+    const bottom = p.bottom ?? 0;
+    if (spans.length === 0 || top <= bottom) {
+      continue;
+    }
+    const len = Math.hypot(p.x2 - p.x1, p.y2 - p.y1);
+    const du = { x: (p.x2 - p.x1) / len, y: (p.y2 - p.y1) / len, z: 0 };
+    lightFace(ctx, c, l, { x: p.x1, y: p.y1, z: top }, du, down, spans.map(([from, to]) => [from, 0, to - from, top - bottom]));
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  return field;
+}
+
+// buildLightLayers returns, for each light of scene in order, the two
+// canvases that drawLights uses: dark, the night color on the room of the
+// light, and lit, the scene of base on that room, tinted by the warm light.
+// base is a canvas that drawScene painted. makeCanvas(width, height) returns
+// a new canvas.
+export function buildLightLayers(scene, base, makeCanvas) {
+  const { width, height } = scene.screen;
+  return scene.lights.map((light) => {
+    const room = scene.rooms.find((r) => r.name === light.room);
+    const mask = roomMask(scene, room, makeCanvas);
+
+    const dark = makeCanvas(width, height);
+    const dctx = dark.getContext("2d");
+    dctx.fillStyle = night;
+    dctx.fillRect(0, 0, width, height);
+    dctx.globalCompositeOperation = "destination-in";
+    dctx.drawImage(mask, 0, 0);
+
+    const lit = makeCanvas(width, height);
+    const lctx = lit.getContext("2d");
+    lctx.drawImage(base, 0, 0);
+    lctx.globalCompositeOperation = "multiply";
+    lctx.drawImage(lightField(scene, light, room, makeCanvas), 0, 0);
+    lctx.globalCompositeOperation = "destination-in";
+    lctx.drawImage(mask, 0, 0);
+    return { dark, lit };
+  });
+}
+
+// drawLamp paints the light item l as its texture img on its disc on the
+// ceiling, with the glow of the brightness level.
+function drawLamp(ctx, c, l, img, level) {
+  setFace(ctx, c, { x: l.x - l.r, y: l.y - l.r, z: l.z }, { x: 1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 });
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(l.r, l.r, l.r, 0, 2 * Math.PI);
+  ctx.clip();
+  ctx.drawImage(img, 0, 0, 2 * l.r, 2 * l.r);
+  // An item that is off is grey; an item that is on is warm.
+  ctx.fillStyle = `rgba(40, 36, 50, ${0.45 * (1 - level)})`;
+  ctx.fill();
+  if (level > 0) {
+    ctx.globalCompositeOperation = "lighter";
+    ctx.fillStyle = warmColor(1, 0.55 * level);
+    ctx.fill();
+  }
+  ctx.restore();
+  if (level > 0) {
+    const p = project(c, l);
+    const radius = c.scale * l.r * glowRadius;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = level;
+    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, radius);
+    g.addColorStop(0, warmColor(1, 0.9));
+    g.addColorStop(0.25, warmColor(0.9, 0.45));
+    g.addColorStop(1, warmColor(0.6, 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(p.x - radius, p.y - radius, 2 * radius, 2 * radius);
+    ctx.restore();
+  }
+}
+
+// drawLights paints the light over a scene that drawScene painted on ctx.
+// layers comes from buildLightLayers, and levels holds the brightness of
+// each light of scene in order, from 0 (off) to 1 (on). A room with a light
+// item is dark; a light that is on lights its room and glows.
+export function drawLights(ctx, scene, layers, levels, images) {
+  const c = scene.camera;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  scene.lights.forEach((l, i) => {
+    ctx.save();
+    ctx.globalAlpha = darkOff + (darkOn - darkOff) * levels[i];
+    ctx.drawImage(layers[i].dark, 0, 0);
+    if (levels[i] > 0) {
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = levels[i];
+      ctx.drawImage(layers[i].lit, 0, 0);
+    }
+    ctx.restore();
+  });
+  scene.lights.forEach((l, i) => drawLamp(ctx, c, l, images.get(l.texture), levels[i]));
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
