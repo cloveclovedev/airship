@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="420" viewBox="0 0 900 420" font-family="Helvetica, Arial, sans-serif" font-size="14">
+  <defs><marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker>
+  <marker id="r" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c62828"/></marker></defs>
+  <rect width="900" height="420" fill="#fff"/>
+  <text x="200" y="30" text-anchor="middle" font-size="18" font-weight="bold">Before</text>
+  <text x="650" y="30" text-anchor="middle" font-size="18" font-weight="bold">After</text>
+  <line x1="420" y1="10" x2="420" y2="410" stroke="#bbb" stroke-dasharray="6 4"/>
+  <!-- before -->
+  <rect x="110" y="60" width="180" height="44" rx="6" fill="#eee" stroke="#444"/><text x="200" y="87" text-anchor="middle">main.gd _ready</text>
+  <rect x="110" y="150" width="180" height="44" rx="6" fill="#eee" stroke="#444"/><text x="200" y="171" text-anchor="middle">room.gd build</text><text x="200" y="187" text-anchor="middle" font-size="12">rooms, walls, furniture, dog</text>
+  <rect x="110" y="240" width="180" height="44" rx="6" fill="#eee" stroke="#444"/><text x="200" y="267" text-anchor="middle">static scene, no light item</text>
+  <line x1="200" y1="104" x2="200" y2="148" stroke="#444" marker-end="url(#a)"/>
+  <line x1="200" y1="194" x2="200" y2="238" stroke="#444" marker-end="url(#a)"/>
+  <!-- after -->
+  <rect x="460" y="60" width="180" height="44" rx="6" fill="#eee" stroke="#444"/><text x="550" y="87" text-anchor="middle">main.gd _ready</text>
+  <rect x="460" y="150" width="180" height="44" rx="6" fill="#eee" stroke="#444"/><text x="550" y="171" text-anchor="middle">room.gd build</text><text x="550" y="187" text-anchor="middle" font-size="12">+ glow of the environment</text>
+  <rect x="680" y="150" width="200" height="44" rx="6" fill="#ffebee" stroke="#c62828" stroke-width="2"/><text x="780" y="171" text-anchor="middle">light.gd build</text><text x="780" y="187" text-anchor="middle" font-size="12">lamp, OmniLight3D, room layer</text>
+  <rect x="460" y="240" width="180" height="56" rx="6" fill="#ffebee" stroke="#c62828" stroke-width="2"/><text x="550" y="262" text-anchor="middle">fade per light</text><text x="550" y="280" text-anchor="middle" font-size="12">brightness 0 to 1, fade_ms</text>
+  <rect x="680" y="240" width="200" height="56" rx="6" fill="#ffebee" stroke="#c62828" stroke-width="2"/><text x="780" y="262" text-anchor="middle">show each frame</text><text x="780" y="280" text-anchor="middle" font-size="12">energy, emission, dark tint</text>
+  <rect x="460" y="340" width="180" height="56" rx="6" fill="#ffebee" stroke="#c62828" stroke-width="2"/><text x="550" y="362" text-anchor="middle">click: ray hits a lamp</text><text x="550" y="380" text-anchor="middle" font-size="12">or --toggle-every turn</text>
+  <rect x="680" y="340" width="200" height="56" rx="6" fill="#ffebee" stroke="#c62828" stroke-width="2"/><text x="780" y="362" text-anchor="middle">--lights=on</text><text x="780" y="380" text-anchor="middle" font-size="12">start state of both lights</text>
+  <line x1="550" y1="104" x2="550" y2="148" stroke="#444" marker-end="url(#a)"/>
+  <line x1="640" y1="172" x2="678" y2="172" stroke="#c62828" marker-end="url(#r)"/>
+  <line x1="640" y1="268" x2="678" y2="268" stroke="#c62828" marker-end="url(#r)"/>
+  <line x1="550" y1="338" x2="550" y2="298" stroke="#c62828" marker-end="url(#r)"/>
+  <line x1="680" y1="350" x2="642" y2="290" stroke="#c62828" marker-end="url(#r)"/>
+  <line x1="780" y1="196" x2="780" y2="238" stroke="#c62828" marker-end="url(#r)"/>
+</svg>
