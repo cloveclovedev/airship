@@ -114,9 +114,11 @@ The depth of field works only in the Forward+ and Mobile renderers, so it needs 
 The two light items are the only light of the scene. There is no `DirectionalLight3D`.
 
 - A dim ambient light, `AMBIENT_ENERGY` (0.15) of `room.gd`, keeps a room with no light dark, and not black. The furniture stays visible.
-- The `OmniLight3D` of a light item casts shadows (`shadow_enabled`) and lights every render layer. Its color follows `color` of `scene.json`, and its energy follows `brightness`.
+- The `OmniLight3D` of a light item casts shadows (`shadow_enabled`) and lights every render layer. Its color follows `color` of `scene.json`, and its energy follows `brightness`. An unknown `color` logs an error and gives `warm_white`.
+- The lamp glows at the same emission for every `brightness`, so that each lit lamp stays above the glow threshold.
 - The furniture casts shadows. The lamp casts none, because it hangs above its light.
-- Each wall and each door holds a child `Shadow`: a box of the full `wall_height` that casts only a shadow (`SHADOW_CASTING_SETTING_SHADOWS_ONLY`). So the light of a room stays in that room, also behind an inner wall of 60 cm. The visible wall and door cast no shadow of their own.
+- Each wall and each door holds a child `Shadow`: a thin box (`SHADOW_CM`, 1 cm) on its center line, of the full `wall_height`, that casts only a shadow (`SHADOW_CASTING_SETTING_SHADOWS_ONLY`). So the light of a room stays in that room, also behind an inner wall of 60 cm. The visible wall and door cast no shadow of their own. The box is thin, so the half of the top of a cut wall on the side of a lamp gets the light.
+- Some edges of a room have no wall, for example the edge of the toilet toward the hall nook. `light.gd` closes each such gap around the room of a light item with a node `<room>_seal_<k>` that casts only a shadow. The gaps are the parts of the box between the center lines of the walls around the room that no wall or door covers.
 - The albedo of a material never changes with the brightness. A room is dark only because its light is off.
 
 The shadow constants are in `light.gd`:
@@ -135,7 +137,7 @@ scripts/test-godot.sh
 ```
 
 The script tests the clock project first, then this project, with the same rules; see "Run the tests" in [`../../godot/README.md`](../../godot/README.md).
-The tests of this project check `project.godot`, the argument `--art`, the cut of an opening, one textured node for each item of `scene.json`, the camera against each case of `../art/projection-cases.json`, within 2 pixels, the depth of field of the camera around the focus distance, and the light items: the click, the fade with a given time, the turn of a fade, the light energy and the emission, and the arguments `--lights` and `--toggle-every`, and the light of the scene: no directional light, a dim ambient light, the shadows of the lights, the shadow node of each wall and door, and one albedo at each brightness.
+The tests of this project check `project.godot`, the argument `--art`, the cut of an opening, one textured node for each item of `scene.json`, the camera against each case of `../art/projection-cases.json`, within 2 pixels, the depth of field of the camera around the focus distance, and the light items: the click, the fade with a given time, the turn of a fade, the light energy and the emission, and the arguments `--lights` and `--toggle-every`, and the light of the scene: no directional light, a dim ambient light, the shadows of the lights, the shadow node of each wall and door, one albedo at each brightness, and a light that reaches no point of another room.
 
 ## Files
 

@@ -34,6 +34,9 @@ const DOF_BLUR_AMOUNT := 0.1
 const AMBIENT_ENERGY := 0.15
 ## The name of the child of each wall and door that casts only a shadow.
 const SHADOW_NODE := "Shadow"
+## The thickness of a shadow node, in cm. A thin box on the center line leaves
+## the half of the top face of a cut wall on the side of a lamp in the light.
+const SHADOW_CM := 1.0
 
 enum UV { SURFACE, FURNITURE, DOOR }
 
@@ -148,7 +151,7 @@ static func build(parent: Node3D, scene: Dictionary, dir: String) -> void:
 		var wall := _mesh_node(w.name, _line_box(w, WALL_CM, 0.0, float(w.height), UV.SURFACE, 0.0, WALL_CM / 2.0), _material(w.texture, dir, textures))
 		# The shadow node casts the shadow of the wall.
 		wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		wall.add_child(_shadow_node(_line_box(w, WALL_CM, 0.0, float(scene.wall_height), UV.SURFACE, 0.0, WALL_CM / 2.0)))
+		wall.add_child(_shadow_node(_line_box(w, SHADOW_CM, 0.0, float(scene.wall_height), UV.SURFACE, 0.0, WALL_CM / 2.0)))
 		walls.add_child(wall)
 	var doors := _group(parent, "Doors")
 	for d in scene.doors:
@@ -161,7 +164,7 @@ static func build(parent: Node3D, scene: Dictionary, dir: String) -> void:
 		var v_top := (float(d.top) - top) / (float(d.top) - float(d.bottom))
 		var door := _mesh_node(d.name, _line_box(d, DOOR_CM, float(d.bottom), top, UV.DOOR, v_top, 0.0), _material(d.texture, dir, textures))
 		door.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		door.add_child(_shadow_node(_line_box(d, DOOR_CM, 0.0, float(scene.wall_height), UV.SURFACE, 0.0, 0.0)))
+		door.add_child(_shadow_node(_line_box(d, SHADOW_CM, 0.0, float(scene.wall_height), UV.SURFACE, 0.0, 0.0)))
 		doors.add_child(door)
 	var windows := _group(parent, "Windows")
 	for w in scene.windows:
@@ -217,9 +220,9 @@ static func _make_environment() -> Node3D:
 
 ## Makes a node that casts the shadow of mesh and draws nothing. A cut wall is
 ## lower than the light items, so its shadow node keeps the light in its room.
-static func _shadow_node(mesh: ArrayMesh) -> MeshInstance3D:
+static func _shadow_node(mesh: ArrayMesh, node_name: String = SHADOW_NODE) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
-	node.name = SHADOW_NODE
+	node.name = node_name
 	node.mesh = mesh
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	return node

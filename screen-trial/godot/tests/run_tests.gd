@@ -56,6 +56,7 @@ func _process(_delta: float) -> bool:
 		_test_lights_cast_shadows_on_every_layer()
 		_test_each_wall_and_door_casts_a_full_wall_shadow()
 		_test_albedo_stays_at_each_brightness()
+		_test_light_stays_in_its_room()
 		_test_toggle_every_turns_both_lights()
 	print("%d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -308,11 +309,13 @@ func _test_light_and_emission_follow_the_brightness() -> void:
 	var fake := {"lamp": StandardMaterial3D.new(), "light": OmniLight3D.new(), "brightness": 0.4}
 	Light.show(fake, 1.0)
 	_expect_true(is_equal_approx(fake.light.light_energy, Light.LIGHT_ENERGY * 0.4), "light energy of a light of brightness 0.4: %s" % fake.light.light_energy)
-	_expect_true(is_equal_approx(fake.lamp.emission_energy_multiplier, Light.EMISSION_ENERGY * 0.4), "emission of a light of brightness 0.4: %s" % fake.lamp.emission_energy_multiplier)
+	# The lamp glows at full emission, so that it stays above the glow threshold.
+	_expect_true(is_equal_approx(fake.lamp.emission_energy_multiplier, Light.EMISSION_ENERGY), "emission of a light of brightness 0.4: %s" % fake.lamp.emission_energy_multiplier)
 	Light.show(fake, 0.5)
 	_expect_true(is_equal_approx(fake.light.light_energy, Light.LIGHT_ENERGY * 0.2), "light energy of a light of brightness 0.4 at half the fade: %s" % fake.light.light_energy)
 	fake.light.free()
 	_expect_true(Light.color("white") != Light.color("warm_white"), "white and warm_white differ")
+	_expect_equal(Light.color("warm-white"), Light.color("warm_white"), "an unknown color gives warm_white")
 	for l in _data.lights:
 		var glow := _scene.get_node_or_null("Lights/%s_glow" % l.name) as OmniLight3D
 		var lamp := _scene.get_node_or_null("Lights/%s" % l.name) as MeshInstance3D
@@ -331,7 +334,8 @@ func _test_light_items_are_the_only_light() -> void:
 	_expect_equal(worlds.size(), 1, "the scene holds one WorldEnvironment")
 	for w: WorldEnvironment in worlds:
 		_expect_true(w.environment.ambient_light_energy < 0.7, "ambient energy %s is below 0.7" % w.environment.ambient_light_energy)
-		_expect_true(w.environment.ambient_light_energy > 0.0, "ambient energy %s is above 0, so a dark room is not black" % w.environment.ambient_light_energy)
+		_expect_true(is_equal_approx(w.environment.ambient_light_energy, Room.AMBIENT_ENERGY), "ambient energy %s, want %s" % [w.environment.ambient_light_energy, Room.AMBIENT_ENERGY])
+		_expect_true(Room.AMBIENT_ENERGY > 0.0, "the ambient energy is above 0, so a dark room is not black")
 	var lights := _scene.find_children("*", "Light3D", true, false)
 	_expect_equal(lights.size(), _data.lights.size(), "the scene holds one Light3D for each light item")
 
@@ -364,8 +368,58 @@ func _test_each_wall_and_door_casts_a_full_wall_shadow() -> void:
 			_expect_equal(shadow.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY, "the shadow node of %s casts only a shadow" % item.name)
 			var box := shadow.mesh.get_aabb()
 			_expect_true(is_equal_approx(box.position.y, 0.0) and is_equal_approx(box.end.y, wall_height), "the shadow node of %s reaches from the floor to %s: %s" % [item.name, wall_height, box])
+			# The shadow node is thin, on the center line, along the whole line.
 			var own := node.mesh.get_aabb()
-			_expect_true(box.position.x <= own.position.x + 0.01 and box.end.x >= own.end.x - 0.01 and box.position.z <= own.position.z + 0.01 and box.end.z >= own.end.z - 0.01, "the shadow node of %s covers its line: %s" % [item.name, box])
+			var along := 0 if own.size.x >= own.size.z else 2
+			var center := own.get_center()
+			_expect_true(box.position[along] <= own.position[along] + 0.01 and box.end[along] >= own.end[along] - 0.01, "the shadow node of %s runs along its line: %s" % [item.name, box])
+			_expect_true(box.has_point(Vector3(center.x, 1.0, center.z)), "the shadow node of %s is on its center line: %s" % [item.name, box])
+
+
+## Returns the boxes of every node that casts only a shadow.
+func _shadow_boxes() -> Array:
+	var boxes := []
+	for node: MeshInstance3D in _scene.find_children("*", "MeshInstance3D", true, false):
+		if node.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
+			boxes.append(node.global_transform * node.mesh.get_aabb())
+	return boxes
+
+
+func _test_light_stays_in_its_room() -> void:
+	var boxes := _shadow_boxes()
+	var nook := Room.point(160.0, 105.0, 0.0)
+	_expect_true(nook.distance_to(_scene.get_node("Lights/toilet_light_glow").global_position) < Light.LIGHT_RANGE_CM, "the hall nook is in the range of toilet_light")
+	# Every point on the floor of another room, and 100 cm above it, within
+	# the range of a light, lies behind a node that casts only a shadow.
+	for l in _data.lights:
+		var glow := _scene.get_node_or_null("Lights/%s_glow" % l.name) as OmniLight3D
+		if glow == null:
+			continue
+		var from := glow.global_position
+		var lit := []
+		for r in _data.rooms:
+			if r.name == l.room:
+				continue
+			var polygon := Light._polygon(r.polygon)
+			var bounds := Rect2(polygon[0], Vector2.ZERO)
+			for p in polygon:
+				bounds = bounds.expand(p)
+			for x in range(int(bounds.position.x), int(bounds.end.x) + 1, 5):
+				for y in range(int(bounds.position.y), int(bounds.end.y) + 1, 5):
+					if not Geometry2D.is_point_in_polygon(Vector2(x, y), polygon):
+						continue
+					for z in [Room.ROOM_FLOOR_CM, 100.0]:
+						var to := Room.point(float(x), float(y), z)
+						if to.distance_to(from) >= Light.LIGHT_RANGE_CM:
+							continue
+						var blocked := false
+						for box: AABB in boxes:
+							if box.intersects_segment(from, to):
+								blocked = true
+								break
+						if not blocked:
+							lit.append("%s (%d, %d, %d)" % [r.name, x, y, z])
+		_expect_true(lit.is_empty(), "the light of %s reaches no other room: %d points, first %s" % [l.name, lit.size(), lit.slice(0, 3)])
 
 
 ## Returns the albedo color of each material of the floors, the walls, the

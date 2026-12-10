@@ -37,6 +37,11 @@ const COLORS := {
 ## The shadow bias of the 3D light, in cm. See "Light and shadow" of README.md.
 const SHADOW_BIAS := 0.2
 const SHADOW_NORMAL_BIAS := 1.0
+## The side of the box around a room reaches to the center line of a wall
+## within this distance from the room floor, and to this distance otherwise.
+const SEAL_REACH_CM := 12.0
+## A gap in the walls around a room that is shorter than this, in cm, stays open.
+const SEAL_MIN_CM := 0.5
 
 
 ## Returns the options of the lights from the user arguments, the arguments
@@ -95,13 +100,19 @@ static func light_energy(brightness_of_scene: float, b: float) -> float:
 	return LIGHT_ENERGY * brightness_of_scene * b
 
 
-static func emission_energy(brightness_of_scene: float, b: float) -> float:
-	return EMISSION_ENERGY * brightness_of_scene * b
+## Returns the emission energy of a lamp at the brightness b of its fade. It
+## does not follow the brightness of scene.json, so that every lit lamp stays
+## above the glow threshold of room.gd.
+static func emission_energy(b: float) -> float:
+	return EMISSION_ENERGY * b
 
 
-## Returns the color of the light for a color of scene.json.
+## Returns the color of the light for a color of scene.json. An unknown name
+## logs an error and gives warm_white, so that the other lights still work.
 static func color(name: String) -> Color:
-	return COLORS[name]
+	if not COLORS.has(name):
+		push_error("The light color %s is unknown; warm_white is used." % name)
+	return COLORS.get(name, COLORS.warm_white)
 
 
 ## Returns the index of the light item whose lamp the ray meets, or -1. The
@@ -123,7 +134,8 @@ static func hit(lights: Array, ray_origin: Vector3, ray_normal: Vector3) -> int:
 ## Builds the light items under parent, which holds the scene of room.gd.
 ## For each item: a lamp (a MeshInstance3D named as in scene.json, with an
 ## emissive material) and an OmniLight3D "<name>_glow" with shadows under the
-## node "Lights". Returns one dictionary for each item: the lamp material, the
+## node "Lights". It closes each gap in the walls around the room of an item
+## with a node "<room>_seal_<k>" that casts only a shadow. Returns one dictionary for each item: the lamp material, the
 ## 3D light, and the brightness of scene.json.
 static func build(parent: Node3D, scene: Dictionary, dir: String) -> Array:
 	var Room := preload("res://room.gd")
@@ -162,6 +174,10 @@ static func build(parent: Node3D, scene: Dictionary, dir: String) -> Array:
 		glow.shadow_normal_bias = SHADOW_NORMAL_BIAS
 		group.add_child(glow)
 		items.append({"lamp": material, "light": glow, "brightness": float(l.brightness)})
+		var k := 0
+		for mesh in seal_meshes(scene, String(l.room)):
+			group.add_child(Room._shadow_node(mesh, "%s_seal_%d" % [l.room, k]))
+			k += 1
 	return items
 
 
@@ -192,4 +208,92 @@ static func _lamp_mesh(cx: float, cy: float, r: float, h: float) -> ArrayMesh:
 static func show(item: Dictionary, b: float) -> void:
 	item.light.light_energy = light_energy(item.brightness, b)
 	item.light.visible = b > 0.0
-	item.lamp.emission_energy_multiplier = emission_energy(item.brightness, b)
+	item.lamp.emission_energy_multiplier = emission_energy(b)
+
+
+## Returns the boxes that close the gaps in the walls around the room
+## room_name, from the floor to wall_height. The sides of the box of _wall_box
+## lie on the center lines of the walls around the room. Each part of a side
+## that no wall or door covers gets a box. A gap such as an edge of the room
+## toward another room would otherwise let the light out of the room.
+static func seal_meshes(scene: Dictionary, room_name: String) -> Array:
+	var Room := preload("res://room.gd")
+	var own := PackedVector2Array()
+	for r in scene.rooms:
+		if r.name == room_name:
+			own = _polygon(r.polygon)
+	if own.is_empty():
+		return []
+	var box := _wall_box(scene.walls, own)
+	var lo := box[0]
+	var hi := box[2]
+	var meshes := []
+	# axis 0: a side along y, at a fixed x. axis 1: a side along x.
+	for axis in 2:
+		var across := 1 - axis
+		for line in [lo[axis], hi[axis]]:
+			var gaps := [Vector2(lo[across], hi[across])]
+			for group in ["walls", "doors"]:
+				for w in scene[group]:
+					var a := Vector2(float(w.x1), float(w.y1))
+					var b := Vector2(float(w.x2), float(w.y2))
+					if not (is_equal_approx(a[axis], line) and is_equal_approx(b[axis], line)):
+						continue
+					var extend := Room.WALL_CM / 2.0 if group == "walls" else 0.0
+					gaps = _cut(gaps, minf(a[across], b[across]) - extend, maxf(a[across], b[across]) + extend)
+			for g: Vector2 in gaps:
+				if g.y - g.x < SEAL_MIN_CM:
+					continue
+				var item := {"x1": line, "y1": g.x, "x2": line, "y2": g.y} if axis == 0 else {"x1": g.x, "y1": line, "x2": g.y, "y2": line}
+				meshes.append(Room._line_box(item, Room.SHADOW_CM, 0.0, float(scene.wall_height), Room.UV.SURFACE, 0.0, 0.0))
+	return meshes
+
+
+## Returns the intervals of gaps less the interval from a to b.
+static func _cut(gaps: Array, a: float, b: float) -> Array:
+	var result := []
+	for g: Vector2 in gaps:
+		if b <= g.x or a >= g.y:
+			result.append(g)
+			continue
+		if a > g.x:
+			result.append(Vector2(g.x, a))
+		if b < g.y:
+			result.append(Vector2(b, g.y))
+	return result
+
+
+## Returns the box around the polygon own, grown on each side to the center
+## line of the nearest wall along that side, within SEAL_REACH_CM. A side with
+## no wall within SEAL_REACH_CM grows by SEAL_REACH_CM. Returns the four
+## corners, the lowest first.
+static func _wall_box(walls: Array, own: PackedVector2Array) -> PackedVector2Array:
+	var bounds := Rect2(own[0], Vector2.ZERO)
+	for p in own:
+		bounds = bounds.expand(p)
+	var lo := bounds.position - Vector2(SEAL_REACH_CM, SEAL_REACH_CM)
+	var hi := bounds.end + Vector2(SEAL_REACH_CM, SEAL_REACH_CM)
+	for w in walls:
+		var a := Vector2(float(w.x1), float(w.y1))
+		var b := Vector2(float(w.x2), float(w.y2))
+		# axis 0: a wall along y, at a fixed x. axis 1: a wall along x.
+		for axis in 2:
+			var across := 1 - axis
+			if not is_equal_approx(a[axis], b[axis]):
+				continue
+			var line := a[axis]
+			# The wall must run along the side of the box, not only touch a corner.
+			if minf(a[across], b[across]) >= bounds.end[across] or maxf(a[across], b[across]) <= bounds.position[across]:
+				continue
+			if line <= bounds.position[axis] and line > lo[axis]:
+				lo[axis] = line
+			if line >= bounds.end[axis] and line < hi[axis]:
+				hi[axis] = line
+	return PackedVector2Array([lo, Vector2(hi.x, lo.y), hi, Vector2(lo.x, hi.y)])
+
+
+static func _polygon(points: Array) -> PackedVector2Array:
+	var result := PackedVector2Array()
+	for p in points:
+		result.append(Vector2(float(p[0]), float(p[1])))
+	return result
