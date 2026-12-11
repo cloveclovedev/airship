@@ -16,7 +16,7 @@ node "Home server" {
     [Backend (Go), service backend\ncontainer port 8080\n/livez, /readyz] as backend
   }
   interface "127.0.0.1:${APP_LOOPBACK_PORT}\n(loopback only)" as port
-  [Kiosk\n(screen)] as kiosk
+  [Godot app airship-screen\n(screen)] as screen
 }
 
 node "Other machines\n(tailnet, home LAN)" as others
@@ -30,5 +30,5 @@ artifact --> deploy : fetched
 deploy --> backend : docker load, compose up,\nwait for /readyz
 secret --> backend : /run/secrets/\nhealthchecks_ping_key
 port --> backend : published port
-kiosk --> port : HTTP, WebSocket
+screen --> port : WebSocket /ws
 @enduml

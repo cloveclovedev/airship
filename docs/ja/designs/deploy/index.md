@@ -92,7 +92,7 @@ home-infraの個人プロダクトのデプロイのふつうの形では、コ�
 | Caddy | 通す | 通さない |
 | `edge` | 入る | 入らない |
 
-- 理由: 画面を開くのは、ホームサーバの中のkioskだけである（`AIR-SECURITY-001`）。Caddyと`edge`を通すと、tailnetのほかの機械から画面に届く道ができる。この形は、利用者が[home-infra#254](https://github.com/mkuri/home-infra/issues/254)で決めた
+- 理由: バックエンドにつながるのは、ホームサーバの中のGodotのアプリ`airship-screen`だけである（`AIR-SECURITY-001`）。`airship-screen`は、ループバックのポートの`/ws`にWebSocketでつながる。Caddyと`edge`を通すと、tailnetのほかの機械から画面に届く道ができる。この形は、利用者が[home-infra#254](https://github.com/mkuri/home-infra/issues/254)で決めた
 - ほかの点は、p-switchと同じくhome-infraの個人プロダクトのデプロイに従う
 
 ### ローカルで確かめる

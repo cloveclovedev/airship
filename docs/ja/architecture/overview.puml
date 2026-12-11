@@ -5,8 +5,7 @@ skinparam componentStyle rectangle
 left to right direction
 
 actor "Health check\n(curl, home-infra)" as checker
-actor "Screen\n(kiosk browser or Godot)" as display
-actor "Kiosk browser\n(candidate A)" as browser
+actor "Screen\n(Godot app)" as display
 file "config/airship.toml\n(port, [heartbeat], [healthchecks])" as settings
 cloud "Healthchecks.io\n(fake httptest server in tests)" as hcio
 file "ping key file\n(ping_key_file,\nAIRSHIP_HEALTHCHECKS_PING_KEY_FILE)" as keyfile
@@ -19,19 +18,16 @@ package "internal" {
   [internal/health\n(GET /livez, GET /readyz)] as health
   [internal/screen\n(GET /ws, WebSocket)] as screen
   [internal/heartbeat\n(newest alive report, ping loop)] as heartbeat
-  [internal/kiosk\n(GET /, GET /static/)] as kiosk
   [internal/core/config\n(settings, AIRSHIP_PORT)] as config
   [internal/platform/healthchecks\n(Healthchecks.io client)] as healthchecks
 }
 
 checker --> main : HTTP
 display --> main : WebSocket
-browser --> main : page (GET /)
 main ..> display : hello (alive_interval_ms)
 display ..> main : alive, every alive_interval
 main --> health : registers routes
 main --> screen : registers routes
-main --> kiosk : registers routes
 main --> config : loads at startup
 main --> heartbeat : builds, runs the ping loop\nonly with a client
 screen --> heartbeat : records alive
