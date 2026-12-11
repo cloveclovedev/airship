@@ -1,5 +1,5 @@
 // Package screentrial holds the shared scene of the room trial: the layout
-// of the home that both screen candidates draw, and the projection from the
+// of the home that the Godot scene draws, and the projection from the
 // layout in cm to the pixels of the screen. No screen reads it yet.
 package screentrial
 
