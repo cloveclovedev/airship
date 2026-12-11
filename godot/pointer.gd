@@ -9,7 +9,7 @@ extends RefCounted
 ## no pointing device connected, so the app hides it before any motion.
 
 ## The time in seconds with no mouse motion, from the last mouse motion, at
-## which the app hides the mouse cursor. The kiosk page uses the same time.
+## which the app hides the mouse cursor.
 const IDLE_SECONDS := 3.0
 
 ## The engine tick of the last mouse motion before any mouse motion.
