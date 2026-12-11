@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="400" viewBox="0 0 760 400" font-family="sans-serif" font-size="14">
+  <rect width="760" height="400" fill="#ffffff"/>
+  <text x="185" y="28" text-anchor="middle" font-size="17" font-weight="bold">Before</text>
+  <text x="575" y="28" text-anchor="middle" font-size="17" font-weight="bold">After</text>
+  <line x1="380" y1="15" x2="380" y2="385" stroke="#999999" stroke-dasharray="4 4"/>
+  <defs><marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333333"/></marker></defs>
+  <!-- before -->
+  <rect x="95" y="50" width="180" height="50" rx="4" fill="#f1f1f1" stroke="#333333"/>
+  <text x="185" y="72" text-anchor="middle">screen-trial/art</text>
+  <text x="185" y="90" text-anchor="middle" font-size="12">scene.json, textures</text>
+  <rect x="15" y="160" width="160" height="60" rx="4" fill="#f1f1f1" stroke="#333333"/>
+  <text x="95" y="183" text-anchor="middle">A: browser page</text>
+  <text x="95" y="201" text-anchor="middle" font-size="12">screen-trial/browser</text>
+  <rect x="195" y="160" width="170" height="60" rx="4" fill="#f1f1f1" stroke="#333333"/>
+  <text x="280" y="183" text-anchor="middle">B: Godot scene</text>
+  <text x="280" y="201" text-anchor="middle" font-size="12">screen-trial/godot</text>
+  <rect x="15" y="270" width="160" height="50" rx="4" fill="#f1f1f1" stroke="#333333"/>
+  <text x="95" y="292" text-anchor="middle">cmd/screen-trial</text>
+  <text x="95" y="309" text-anchor="middle" font-size="12">serves page A</text>
+  <rect x="195" y="270" width="170" height="50" rx="4" fill="#f1f1f1" stroke="#333333"/>
+  <text x="280" y="292" text-anchor="middle">scripts/test-kiosk.sh</text>
+  <text x="280" y="309" text-anchor="middle" font-size="12">kiosk + browser tests</text>
+  <line x1="160" y1="100" x2="110" y2="157" stroke="#333333" marker-end="url(#a)"/>
+  <line x1="210" y1="100" x2="260" y2="157" stroke="#333333" marker-end="url(#a)"/>
+  <line x1="95" y1="267" x2="95" y2="223" stroke="#333333" marker-end="url(#a)"/>
+  <line x1="240" y1="267" x2="130" y2="223" stroke="#333333" stroke-dasharray="3 3" marker-end="url(#a)"/>
+  <!-- after -->
+  <rect x="485" y="50" width="180" height="50" rx="4" fill="#f1f1f1" stroke="#333333"/>
+  <text x="575" y="72" text-anchor="middle">screen-trial/art</text>
+  <text x="575" y="90" text-anchor="middle" font-size="12">scene.json, textures</text>
+  <rect x="405" y="160" width="160" height="60" rx="4" fill="#fde2e2" stroke="#d32f2f" stroke-dasharray="6 4"/>
+  <text x="485" y="183" text-anchor="middle" fill="#d32f2f">A: browser page</text>
+  <text x="485" y="201" text-anchor="middle" font-size="12" fill="#d32f2f">removed</text>
+  <rect x="585" y="160" width="170" height="60" rx="4" fill="#f1f1f1" stroke="#333333"/>
+  <text x="670" y="183" text-anchor="middle">Godot scene</text>
+  <text x="670" y="201" text-anchor="middle" font-size="12">screen-trial/godot</text>
+  <rect x="405" y="270" width="160" height="50" rx="4" fill="#fde2e2" stroke="#d32f2f" stroke-dasharray="6 4"/>
+  <text x="485" y="292" text-anchor="middle" fill="#d32f2f">cmd/screen-trial</text>
+  <text x="485" y="309" text-anchor="middle" font-size="12" fill="#d32f2f">removed</text>
+  <rect x="585" y="270" width="170" height="50" rx="4" fill="#fde2e2" stroke="#d32f2f"/>
+  <text x="670" y="292" text-anchor="middle" fill="#d32f2f">scripts/test-kiosk.sh</text>
+  <text x="670" y="309" text-anchor="middle" font-size="12" fill="#d32f2f">kiosk tests only</text>
+  <line x1="600" y1="100" x2="650" y2="157" stroke="#333333" marker-end="url(#a)"/>
+  <text x="380" y="370" text-anchor="middle" font-size="12" fill="#555555">Red: removed parts, and the test script that now runs only internal/kiosk/test.</text>
+</svg>
