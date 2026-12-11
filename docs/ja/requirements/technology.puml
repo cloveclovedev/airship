@@ -8,8 +8,7 @@ actor "User" as user
 
 node "Home server (UM790 Pro)" {
   package "Display-only user" {
-    [Kiosk browser\n(candidate A)] as browser
-    [Godot native app\n(candidate B)] as godot
+    [Godot native app] as godot
   }
   package "airship (Docker Compose)" {
     [Backend (Go)] as backend
@@ -21,11 +20,8 @@ node "Home server (UM790 Pro)" {
 rectangle "Mobile display\n(1600x2560, portrait)" as display
 
 user --> display : looks at
-user --> browser : clicks
 user --> godot : clicks
-browser --> display : HDMI
 godot --> display : HDMI
-browser --> backend : page, WebSocket
 godot --> backend : WebSocket
 backend --> matter : WebSocket over unix socket (v0.2)
 backend ..> products : API (planned)
