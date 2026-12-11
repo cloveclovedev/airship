@@ -13,8 +13,8 @@ and read every document that your task touches before you change code.
 
 - `docs/ja/requirements/overview.md` holds the goal, scope, and phases.
 - `docs/ja/requirements/technology.md` names each technology and why, and
-  holds the rules of the code structure. The screen technology (kiosk
-  browser or native Godot app) is not decided yet.
+  holds the rules of the code structure. The screen is a native Godot
+  app (Godot 4, Forward+).
 - `docs/ja/requirements/backlog.md` lists candidate features that are not in
   the current version. Do not build those things.
 - The Maintainer writes `overview.md`; fill the other pages from it.

@@ -12,7 +12,7 @@ node "Home server" {
   package "airship (Docker Compose)" {
     [Backend (Go)\n/livez, /readyz] as backend
   }
-  [Screen\n(kiosk browser or Godot)] as screen
+  [Screen\n(Godot native app)] as screen
 }
 node "Local machine" {
   [Same backend,\none command] as local

@@ -10,7 +10,7 @@ rectangle "Trackball or mouse" as mouse
 
 package "tailnet" {
   node "Home server (UM790 Pro)" {
-    rectangle "Kiosk browser\n(display-only user)" as kiosk
+    rectangle "Godot native app\n(display-only user)" as screen
     rectangle "airship\n(clock, room view,\nwidgets, notifications)" as airship
     rectangle "Products\n(press-start, p-switch,\nsocial_manager, home-infra, ...)" as products
     rectangle "Matter server" as matter
@@ -21,9 +21,9 @@ rectangle "Lights and sensors\n(Thread)" as lights
 
 user --> display : looks at
 user --> mouse : clicks
-kiosk --> display : HDMI
-mouse --> kiosk : USB
-kiosk --> airship : shows
+screen --> display : HDMI
+mouse --> screen : USB
+screen --> airship : shows
 airship ..> products : API (planned)
 products ..> airship : notifications (planned)
 airship --> matter : commands
