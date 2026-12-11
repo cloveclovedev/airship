@@ -2,7 +2,7 @@
 
 Status: Draft
 
-[表現の試作](https://github.com/cloveclovedev/airship/issues/63)で、2つの画面の候補が描く住まいの間取りと家具を書く。形と大きさは、Maintainerが図面の上に家具を描き込んだ図から書き起こした。描くのに要る形だけを書き、住所や建物など、住まいを特定できることは書かない。
+[表現の試作](https://github.com/cloveclovedev/airship/issues/63)で、Godotの場面が描く住まいの間取りと家具を書く。形と大きさは、Maintainerが図面の上に家具を描き込んだ図から書き起こした。描くのに要る形だけを書き、住所や建物など、住まいを特定できることは書かない。
 
 ## 全体像
 

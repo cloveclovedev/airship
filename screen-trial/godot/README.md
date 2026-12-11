@@ -1,6 +1,6 @@
-# Room scene of candidate B (Godot app)
+# Room scene of the Godot app
 
-This Godot project draws the room scene of the expression trial (issue #63) for screen candidate B, the native Godot app.
+This Godot project draws the room scene of the expression trial (issue #63) for the screen, the native Godot app.
 It reads the shared art of [`../art/`](../art/README.md) at run time: `scene.json` and `textures/`.
 It builds the scene in 3D space and draws it at 1600×2560: the floors, the walls, the doors, the windows, the balcony railing, the furniture, the dog, the two light items, and the other lights of the home (`fixed_lights`).
 The camera blurs what is in front of and behind the two light items with its depth of field.

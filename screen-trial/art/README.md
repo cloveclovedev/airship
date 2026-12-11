@@ -1,13 +1,12 @@
 # Shared art of the room trial
 
-These files hold the scene of the room trial (issue #63): the home that both screen candidates draw.
-Both candidates read the same files, so that the comparison is about rendering, not about art.
-Candidate A reads them in [`../browser/`](../browser/README.md), and candidate B in [`../godot/`](../godot/README.md).
+These files hold the scene of the room trial (issue #63): the home that the Godot scene draws.
+The Godot scene in [`../godot/`](../godot/README.md) reads them.
 
 | File | Content |
 |---|---|
 | `scene.json` | The layout of the home, the camera, the light items, and the fixed lights. |
-| `projection-cases.json` | Points of the scene with their pixels, for the tests of both candidates. |
+| `projection-cases.json` | Points of the scene with their pixels, for the tests of the Godot scene. |
 | `textures/<name>.png` | One placeholder texture for each texture name of `scene.json`. |
 
 The layout follows [`docs/ja/designs/screen-trial/floor-plan.md`](../../docs/ja/designs/screen-trial/floor-plan.md) and its `floor-plan.svg`.
@@ -55,7 +54,7 @@ The fields of a light:
 | `brightness` | Above 0. A ceiling light has 1, and the other kinds are smaller. `go test ./internal/screentrial/` checks this rule, and that each `z` is above 0 and at most `wall_height`. |
 | `on` | Only on a fixed light, and required there: the usual state. Only `washbasin_light` is usually off. |
 
-Both screens read `fixed_lights`, `kind`, and `on`, and `color` and `brightness` of every light, the fixed lights included. Candidate B (Godot app) builds a 3D light for each fixed light, by its kind, in its usual state. It uses `color` and `brightness` for the color and the energy of each light.
+The Godot scene reads `fixed_lights`, `kind`, and `on`, and `color` and `brightness` of every light, the fixed lights included. It builds a 3D light for each fixed light, by its kind, in its usual state. It uses `color` and `brightness` for the color and the energy of each light.
 
 ## What the scene leaves out
 
@@ -86,7 +85,7 @@ pixel y = oy + s v
 - The pixel (0, 0) is the top left corner of the screen. Pixel y grows down.
 - A larger w is nearer to the camera.
 
-`projection-cases.json` lists points with their pixels. A candidate passes a case when both coordinates are within `tolerance_px` of the pixel.
+`projection-cases.json` lists points with their pixels. The Godot scene passes a case when both coordinates are within `tolerance_px` of the pixel.
 
 ## Textures
 
