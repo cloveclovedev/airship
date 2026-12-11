@@ -17,7 +17,7 @@ name: deploy
 # An Actions artifact keeps no file mode, so home-infra sets the execute bit.
 #
 # Unlike most products, airship joins no external network: it publishes its
-# port on the host's loopback only, and the kiosk on the home server opens it
+# port on the host's loopback only, and the screen app on the home server connects to it
 # (https://github.com/mkuri/home-infra/issues/254).
 #
 # Before the upload, the job starts the production Compose file under a UID
