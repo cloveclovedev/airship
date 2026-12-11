@@ -1,5 +1,5 @@
 #!/bin/sh
-# Export screen candidate B (native Godot app) as one Linux x86_64 executable file.
+# Export the screen (native Godot app) as one Linux x86_64 executable file.
 # Usage:
 #   scripts/export-godot.sh <output path>   download Godot 4.7.2 and its export templates, then export godot/ to <output path>
 # The environment variable AIRSHIP_GODOT_DIR names the directory for the downloads,

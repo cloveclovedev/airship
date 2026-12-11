@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run the Godot tests of screen candidate B (native Godot app).
+# Run the Godot tests of the screen (native Godot app).
 # Usage:
 #   scripts/test-godot.sh   for each project, godot/ then screen-trial/godot/, import it, then run res://tests/run_tests.gd, from any directory
 # The environment variable GODOT names the Godot 4.7 binary. The default is godot.
