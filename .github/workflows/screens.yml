@@ -1,17 +1,14 @@
 name: screens
 
-# Runs the tests of the two screen candidates: the JavaScript tests of the
-# kiosk browser page (A) and the Godot tests of the native Godot app (B).
-# Neither check is required, so the workflow runs only when a pull request
-# changes a file that the tests read.
+# Runs the Godot tests of the screen, the native Godot app. The check is not
+# required, so the workflow runs only when a pull request changes a file that
+# the tests read.
 on:
   pull_request:
     paths:
-      - "internal/kiosk/**"
       - "godot/**"
       - "screen-trial/**"
       - "docs/ja/designs/screen-trial/floor-plan.svg"
-      - "scripts/test-kiosk.sh"
       - "scripts/test-godot.sh"
       - "scripts/export-godot.sh"
       - ".github/workflows/screens.yml"
@@ -25,22 +22,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  kiosk:
-    name: kiosk tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      # The steps need no git credentials. Keep the token out of .git/config.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # The version that scripts/test-kiosk.sh was tested with.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 26.14.0
-      - name: Run the kiosk tests
-        run: scripts/test-kiosk.sh
-
   godot:
     name: godot tests
     runs-on: ubuntu-latest
