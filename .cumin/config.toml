@@ -47,13 +47,8 @@ protected_paths = [
 command = ["docker", "info"]
 time_limit = "10s"
 
-# Godot: the native app candidate of the screen. Run it without --headless to
-# render; headless mode disables all rendering.
+# Godot: the screen, a native Godot app. Run it without --headless to render;
+# headless mode disables all rendering.
 [[tool_checks]]
 command = ["godot", "--version"]
 time_limit = "10s"
-
-# Google Chrome: screenshots of the kiosk browser candidate, with --headless.
-[[tool_checks]]
-command = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "--version"]
-time_limit = "20s"
