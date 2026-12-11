@@ -426,17 +426,57 @@ ws.addEventListener("message", (ev) => {
 |---|---|---|---|
 | 配り方 | Aは、バックエンドのイメージに入ったページをkioskで開く。Bは、`scripts/export-godot.sh`が書き出した1つの実行ファイルを入れる。新しい版に入れ替える手順を書く |  |  |
 | 自動起動と再起動 | ホームサーバを再起動し、手で何もせずに画面が出るかを見る。画面のプロセスを止め、起動し直すかを見る |  |  |
-| GPUと画面 | 画面のプロセスがホームサーバのGPUで描くかを確かめる。BはVulkanで動くかも確かめる（描画方式はForward+）。画面がWaylandとXのどちらで動くかを書き、ちらつきや描き残しがないかを見る |  |  |
-| 長く動かしたとき | 何日も動かし続け、メモリ、CPU、GPUの使い方と消費電力を見る。CPUとメモリは`scripts/measure-idle.sh <パターン> 600`で測る。パターンは、Aはkioskのブラウザの`--user-data-dir`のディレクトリ、Bは書き出した実行ファイルのパスである。スクリプトは平均と最大だけを出すので、決まった時刻（起動の直後と、そのあと1日ごと）に測り、平均を比べてメモリが増え続けないかを見る。時計が遅れないかも見る。GPUの使い方と消費電力は、測る道具と一緒に書く |  |  |
+| GPUと画面 | 画面のプロセスがホームサーバのGPUで描くかを確かめる。BはVulkanで動くかも確かめる（描画方式はForward+）。画面がWaylandとXのどちらで動くかを書き、ちらつきや描き残しがないかを見る |  | Vulkan 1.4.335、Forward+で、AMD Radeon 780M（RADV PHOENIX）を使った。llvmpipeやlavapipeには落ちていない。`--display-driver wayland`でWaylandで動き、kioskのセッションにXwaylandはなかった。場面のフェードで、ちらつき、描き残し、カクつきはなかった。起動時に、XDG decoration managerとxdg-toplevel-iconの警告が出たが、表示は変わらなかった |
+| 長く動かしたとき | 何日も動かし続け、メモリ、CPU、GPUの使い方と消費電力を見る。CPUとメモリは`scripts/measure-idle.sh <パターン> 600`で測る。パターンは、Aはkioskのブラウザの`--user-data-dir`のディレクトリ、Bは書き出した実行ファイルのパスである。スクリプトは平均と最大だけを出すので、決まった時刻（起動の直後と、そのあと1日ごと）に測り、平均を比べてメモリが増え続けないかを見る。時計が遅れないかも見る。GPUの使い方と消費電力は、測る道具と一緒に書く |  | 10分だけ測った（何日もは測っていない）。デプロイ済みの時計（`airship-screen`）を起動の30秒後から600秒測り、CPUは平均3.62%（最大4.50%）、メモリは276.5 MiBのまま増えなかった。GPUの使用率は0%、SoCの消費電力（PPT）は平均8.84 W |
 | `AIR-DISPLAY-001`（縦置きの1600×2560）の`demo` | ホームサーバの起動のしかたで、モバイルディスプレイに出す。1600×2560の端が切れず、スクロールバーとウィンドウの枠が出ないかを見る |  |  |
 | `AIR-DISPLAY-002`（時計）の`demo` | モバイルディスプレイに出し、分が変わるのに合わせて表示が変わるかを見る |  |  |
 | `AIR-DISPLAY-003`（止まったと分かる）の`demo` | 2つのやり方で確かめる。1. バックエンドを止めると帯が出て、起動し直すと消えるか。2. `docker pause`でバックエンドを止めると5秒ほどで帯が出て、`docker unpause`で消えるか。Bは、途絶ごとにログが2行かも見る。起動のたびにも2行（`unreachable (closed)`と`reachable`）が出るので、途絶と数えない |  |  |
 | `AIR-DISPLAY-004`（止まったら知らせる）の`demo` | 画面を止め、Discordに知らせが届くかを見る。ping keyは、このページに書かない |  |  |
 | `AIR-DISPLAY-005`（動かしていないポインタを隠す）の`demo` | 2つのやり方で確かめる。1. モバイルディスプレイに出し、数秒でポインタが消えるかを見る。トラックボールかマウスを動かすと、すぐにポインタが出るかを見る。2. トラックボールもマウスもつながっていないまま画面を起動し、ポインタが出ないかを見る |  |  |
-| 場面のCPU、何もしない | 2つの照明の品は消えたままで、ほかの照明は普段の状態のままである。入力はない。2つの候補を同時に、それぞれ1600×2560で動かし、`scripts/measure-idle.sh <パターン> 300`で測る。パターンは、AはChromeの`--user-data-dir`のディレクトリ、Bは`godot --path screen-trial/godot`である。コマンドの全体（Aのサーバ、Bの`--import`を含む）は、[CPUとメモリ](#cpuとメモリ)のコマンドの「何もしない」と同じである。ただし、Aは`--headless=new <URL>`の代わりに`--app=<URL>`でウィンドウを出し、モバイルディスプレイに描く。CPU（%）の平均と最大を書く |  |  |
-| 場面のメモリ、何もしない | 上と同じ実行で、メモリ（MiB）の平均と最大を書く |  |  |
-| 場面のCPU、フェード | Aは`?toggle-every=1000`、Bは`-- --toggle-every=1000`で、2つの照明の品を1000ミリ秒ごとに点けたり消したりする。ほかの照明は普段の状態のままである。Bのアプリは`--`のあとの引数だけを読む。2つの候補を同時に、それぞれ1600×2560で動かし、`scripts/measure-idle.sh <パターン> 300`で測る。コマンドの全体は、[CPUとメモリ](#cpuとメモリ)のコマンドの「フェード」と同じである。ただし、Aは`--headless=new "<URL>"`の代わりに`"--app=<URL>"`でウィンドウを出し、モバイルディスプレイに描く。CPU（%）の平均と最大を書く |  |  |
-| 場面のメモリ、フェード | 上と同じ実行で、メモリ（MiB）の平均と最大を書く |  |  |
+| 場面のCPU、何もしない | 2つの照明の品は消えたままで、ほかの照明は普段の状態のままである。入力はない。2つの候補を同時に、それぞれ1600×2560で動かし、`scripts/measure-idle.sh <パターン> 300`で測る。パターンは、AはChromeの`--user-data-dir`のディレクトリ、Bは`godot --path screen-trial/godot`である。コマンドの全体（Aのサーバ、Bの`--import`を含む）は、[CPUとメモリ](#cpuとメモリ)のコマンドの「何もしない」と同じである。ただし、Aは`--headless=new <URL>`の代わりに`--app=<URL>`でウィンドウを出し、モバイルディスプレイに描く。CPU（%）の平均と最大を書く |  | 平均8.56%、最大9.50%。FPSは平均59.9（56から61）。GPUの使用率は平均69.5% |
+| 場面のメモリ、何もしない | 上と同じ実行で、メモリ（MiB）の平均と最大を書く |  | 平均324.9 MiB、最大324.9 MiB |
+| 場面のCPU、フェード | Aは`?toggle-every=1000`、Bは`-- --toggle-every=1000`で、2つの照明の品を1000ミリ秒ごとに点けたり消したりする。ほかの照明は普段の状態のままである。Bのアプリは`--`のあとの引数だけを読む。2つの候補を同時に、それぞれ1600×2560で動かし、`scripts/measure-idle.sh <パターン> 300`で測る。コマンドの全体は、[CPUとメモリ](#cpuとメモリ)のコマンドの「フェード」と同じである。ただし、Aは`--headless=new "<URL>"`の代わりに`"--app=<URL>"`でウィンドウを出し、モバイルディスプレイに描く。CPU（%）の平均と最大を書く |  | 平均10.77%、最大11.50%。FPSは平均59.8（57から61）。GPUの使用率は平均69.5% |
+| 場面のメモリ、フェード | 上と同じ実行で、メモリ（MiB）の平均と最大を書く |  | 平均326.9 MiB、最大326.9 MiB |
+
+### ホームサーバでの結果
+
+Bだけを、2026-12-11にUM790 Proで測った。実際の画面で2つの候補を見比べたあと、Bが重すぎないかを確かめるためである。Aは測っておらず、上の表のAのセルは空のままである。測ったのはhome-infraの側で、コマンドと値はその報告から写した。
+
+| 項目 | 値 |
+|---|---|
+| コミット | `bb79a99`（時計は、デプロイ済みの`5014fe7`。`godot/`は`bb79a99`と同じ） |
+| OS | Ubuntu 26.04.1 LTS、カーネル7.0.0-38-generic |
+| GPU | AMD Radeon 780M（Phoenix1）、Mesa 26.0.8 |
+| Godot | 4.7.2（`4.7.2.stable.official.ed1daf0bf`）のLinux版のエディタ。`scripts/export-godot.sh`と同じzipを、同じSHA-256で確かめた |
+| 画面 | モバイルディスプレイ（縦置きの1600×2560）。kioskのユーザーのGNOME Kiosk Script Session（Wayland）から起動した |
+
+GPUと消費電力は、amdgpuのドライバのsysfsを1秒ごとに読んだ。消費電力はSoC全体の値で、ホームサーバのほかのサービスの分も含む。そのため、Chromeの時計を出したままの値（60秒）を基準として並べる。
+
+| 値（平均／最大） | 場面、何もしない | 場面、フェード | 時計（`airship-screen`） | 基準: Chromeの時計 |
+|---|---|---|---|---|
+| GPUの使用率（%） | 69.5 / 70 | 69.5 / 70 | 0.0 / 0 | 0.0 / 0 |
+| GPUの温度（℃） | 50.4 / 53.0 | 53.9 / 56.0 | 45.5 / 51.0 | 38.5 / 40.0 |
+| SoCの消費電力（W、PPT） | 18.50 / 50.25 | 19.48 / 52.25 | 8.84 / 47.05 | 9.77 / 41.17 |
+| CPUの温度（℃、Tctl） | 53.5 / 58.2 | 57.3 / 60.4 | 49.6 / 57.2 | 43.2 / 56.8 |
+
+場面は、何も変わらない間も60 FPSで描き続け、GPUの使用率が約70%のままだった。消費電力は、基準より平均で約9 W多い。時計はGPUの使用率が0%で、消費電力も基準と変わらない。時計の`godot/project.godot`は`application/run/low_processor_mode`を`true`にしているが、場面の`screen-trial/godot/project.godot`はこの設定を持たない。この設定は、画面の何かが変わったときだけフレームを描く（[Creating applications、Performance](https://docs.godotengine.org/en/stable/tutorials/ui/creating_applications.html)）。場面でこの設定を試した数字はまだない。
+
+使ったコマンドは次のとおりである。表の「すること」のコマンドと違い、モバイルディスプレイに出すため、kioskのセッションから絶対パスと`--display-driver wayland --fullscreen`を付けて動かした。そのため、`measure-idle.sh`のパターンも絶対パスにした。どの測定も起動の30秒後に始めた。
+
+```sh
+godot --headless --path /opt/airship-trial/src/screen-trial/godot --import
+# 場面、何もしない
+godot --display-driver wayland --fullscreen --resolution 1600x2560 --print-fps --path /opt/airship-trial/src/screen-trial/godot --
+scripts/measure-idle.sh "--path /opt/airship-trial/src/screen-trial/godot" 300
+# 場面、フェード
+godot --display-driver wayland --fullscreen --resolution 1600x2560 --print-fps --path /opt/airship-trial/src/screen-trial/godot -- --toggle-every=1000
+scripts/measure-idle.sh "--path /opt/airship-trial/src/screen-trial/godot" 300
+# 時計
+/opt/airship/airship-screen --display-driver wayland -- --backend=ws://127.0.0.1:<ポート>/ws
+scripts/measure-idle.sh /opt/airship/airship-screen 600
+```
+
+時計は、場面より約9時間あとに測った。基準の値は、場面の直前に測った。
 
 ## 未決事項
 
