@@ -3,24 +3,23 @@
 airship is a dashboard that shows the state of each product of the owner and calls their operations.
 The documents are in Japanese under [`docs/ja/`](docs/ja/index.md).
 
-## Run the tests of the screens
+## Run the tests of the screen
 
-Each screen candidate has one test command.
-Each command takes no argument, needs no secret, and runs from any directory.
+The screen is the native Godot app. It has one test command, `scripts/test-godot.sh`.
+The command takes no argument, needs no secret, and runs from any directory.
 
-| Command | Screen candidate | Needs |
+| Command | What it runs | Needs |
 |---|---|---|
-| `scripts/test-kiosk.sh` | A, the kiosk browser: every `internal/kiosk/test/*.test.mjs` file with `node --test` | Node.js 18.15 or later as the command `node`, tested with 26.14 |
-| `scripts/test-godot.sh` | B, the native Godot app: for `godot/` and then `screen-trial/godot/`, the import, then `res://tests/run_tests.gd` | Godot 4.7.2 as the command that `GODOT` names, `godot` by default |
+| `scripts/test-godot.sh` | For `godot/` and then `screen-trial/godot/`, the import, then `res://tests/run_tests.gd` | Godot 4.7.2 as the command that `GODOT` names, `godot` by default |
 
-Each command ends with status 0 when every test passes.
-It ends with status 1 when a test fails, when a script cannot be loaded, when it finds no test, or when its tool is absent.
+The command ends with status 0 when every test passes.
+It ends with status 1 when a test fails, when a script cannot be loaded, when it finds no test, or when Godot is absent.
 See [`godot/README.md`](godot/README.md) for the Godot project.
-See [`screen-trial/godot/README.md`](screen-trial/godot/README.md) to open the room scene of candidate B.
+See [`screen-trial/godot/README.md`](screen-trial/godot/README.md) to open the room scene of the representation trial.
 
 ## Build the Linux binary of the Godot app
 
-`scripts/export-godot.sh <output path>` writes screen candidate B as one executable file for Linux x86_64.
+`scripts/export-godot.sh <output path>` writes the Godot app as one executable file for Linux x86_64.
 It downloads Godot 4.7.2 and its export templates, checks each file by SHA-256, and exports with the preset of `godot/export_presets.cfg`.
 It runs only on Linux x86_64, with no GPU and no secret.
 The environment variable `AIRSHIP_GODOT_DIR` keeps the downloads for the next run.

@@ -20,7 +20,7 @@ services:
     # Fail when a variable is missing or empty. An empty user makes the backend run as root.
     user: "${APP_UID:?set APP_UID}:${APP_GID:?set APP_GID}"
     ports:
-      # Loopback only: the kiosk on the home server opens the screen.
+      # Loopback only: the Godot app airship-screen on the home server connects to /ws.
       - "127.0.0.1:${APP_LOOPBACK_PORT:?set APP_LOOPBACK_PORT to the host port on 127.0.0.1}:8080"
     environment:
       AIRSHIP_HEALTHCHECKS_PING_KEY_FILE: /run/secrets/healthchecks_ping_key

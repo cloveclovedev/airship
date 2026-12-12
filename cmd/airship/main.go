@@ -18,7 +18,6 @@ import (
 	"github.com/cloveclovedev/airship/internal/core/config"
 	"github.com/cloveclovedev/airship/internal/health"
 	"github.com/cloveclovedev/airship/internal/heartbeat"
-	"github.com/cloveclovedev/airship/internal/kiosk"
 	"github.com/cloveclovedev/airship/internal/platform/healthchecks"
 	"github.com/cloveclovedev/airship/internal/screen"
 )
@@ -188,7 +187,6 @@ func serve(ctx context.Context, ln net.Listener, b backend, stopTimeout time.Dur
 	mux := http.NewServeMux()
 	healthHandler := health.NewHandler()
 	healthHandler.Register(mux)
-	kiosk.NewHandler().Register(mux)
 	screenHandler := screen.NewHandler(time.Now, b.newTicker, b.heartbeat.AliveInterval, b.recorder)
 	screenHandler.Register(mux)
 

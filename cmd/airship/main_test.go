@@ -319,7 +319,7 @@ func TestServeAnswersLivez(t *testing.T) {
 	}
 }
 
-func TestServeAnswersClockPage(t *testing.T) {
+func TestServeAnswersNotFoundForPagePaths(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("listen on a free port: %v", err)
@@ -328,13 +328,15 @@ func TestServeAnswersClockPage(t *testing.T) {
 	go serve(context.Background(), ln, newBackend(defaultHeartbeat, nil), stopTimeout)
 
 	client := &http.Client{Timeout: 5 * time.Second}
-	resp, err := client.Get("http://" + ln.Addr().String() + "/")
-	if err != nil {
-		t.Fatalf("GET /: %v", err)
-	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("GET / status = %d, want %d", resp.StatusCode, http.StatusOK)
+	for _, path := range []string{"/", "/static/clock.js"} {
+		resp, err := client.Get("http://" + ln.Addr().String() + path)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound {
+			t.Errorf("GET %s status = %d, want %d", path, resp.StatusCode, http.StatusNotFound)
+		}
 	}
 }
 
