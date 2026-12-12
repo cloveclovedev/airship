@@ -28,10 +28,6 @@ port="${APP_LOOPBACK_PORT:-18080}"
 uid=54321
 gid=54321
 
-# The temporary directory is under the repository, because some Docker
-# runtimes on macOS share only the home directory, not $TMPDIR.
-tmp="$(mktemp -d "$root/.deploy-check.XXXXXX")"
-
 compose() {
   compose_with "AIRSHIP_IMAGE=$image" "$@"
 }
@@ -41,16 +37,14 @@ compose() {
 compose_with() {
   setting="$1"
   shift
-  AIRSHIP_IMAGE="$image" APP_LOOPBACK_PORT="$port" APP_UID="$uid" APP_GID="$gid" APP_SECRETS_DIR="$tmp" \
+  AIRSHIP_IMAGE="$image" APP_LOOPBACK_PORT="$port" APP_UID="$uid" APP_GID="$gid" \
     env "$setting" docker compose --file "$root/deploy/compose.yaml" --project-name "$project" "$@"
 }
 
-# cleanup removes the Compose project, the image, and the temporary files,
-# whatever the result.
+# cleanup removes the Compose project and the image, whatever the result.
 cleanup() {
   compose down --volumes --remove-orphans >/dev/null 2>&1 || true
   docker image rm --force "$image" >/dev/null 2>&1 || true
-  rm -rf "$tmp"
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
@@ -62,12 +56,6 @@ fail() {
   compose logs --tail 20 backend >&2 || true
   exit 1
 }
-
-# A made-up ping key. The script opens no WebSocket, so no screen reports
-# alive, and the backend sends no ping.
-printf '%s\n' "made-up-ping-key" >"$tmp/healthchecks_ping_key"
-# The backend runs as a UID that does not own the file, so everyone may read it.
-chmod 0644 "$tmp/healthchecks_ping_key"
 
 # Check that the file fails when a required variable is empty, so that no
 # guard of deploy/compose.yaml is lost. An empty APP_UID or APP_GID would make

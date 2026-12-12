@@ -7,7 +7,6 @@
 #   AIRSHIP_IMAGE      the image of the backend, already on the host
 #   APP_LOOPBACK_PORT  the host port on 127.0.0.1
 #   APP_UID, APP_GID   the user and the group that the backend runs as
-#   APP_SECRETS_DIR    the directory of the file healthchecks_ping_key
 #   WEB_CGROUP_PARENT  the cgroup parent, empty by default
 #
 # Keep fixed names out of this file: no top-level name, no network name, no
@@ -22,10 +21,6 @@ services:
     ports:
       # Loopback only: the Godot app airship-screen on the home server connects to /ws.
       - "127.0.0.1:${APP_LOOPBACK_PORT:?set APP_LOOPBACK_PORT to the host port on 127.0.0.1}:8080"
-    environment:
-      AIRSHIP_HEALTHCHECKS_PING_KEY_FILE: /run/secrets/healthchecks_ping_key
-    secrets:
-      - healthchecks_ping_key
     # The backend writes no file, so the root stays read-only with no tmpfs.
     read_only: true
     cap_drop:
@@ -33,7 +28,3 @@ services:
     security_opt:
       - no-new-privileges:true
     restart: unless-stopped
-
-secrets:
-  healthchecks_ping_key:
-    file: ${APP_SECRETS_DIR}/healthchecks_ping_key

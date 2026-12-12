@@ -36,16 +36,14 @@ Status: Draft
 
 ### home-infraのデプロイの手順との取り決め
 
-home-infraのデプロイの手順は、次の変数とファイルの名前で`deploy/compose.yaml`を動かす。名前を変えると次のデプロイが失敗するので、変えるときはMaintainerと決める。
+home-infraのデプロイの手順は、次の変数で`deploy/compose.yaml`を動かす。名前を変えると次のデプロイが失敗するので、変えるときはMaintainerと決める。
 
 | 名前 | 意味 |
 |---|---|
 | `AIRSHIP_IMAGE` | バックエンドのイメージ。ホームサーバに読み込み済みのもの |
 | `APP_LOOPBACK_PORT` | `127.0.0.1`の上のホスト側のポート |
 | `APP_UID`、`APP_GID` | バックエンドを動かすUIDとGID |
-| `APP_SECRETS_DIR` | ファイル`healthchecks_ping_key`を置くディレクトリ |
 | `WEB_CGROUP_PARENT` | cgroupの親。なければ空 |
-| `healthchecks_ping_key` | `APP_SECRETS_DIR`の中の、ping keyのファイルの名前 |
 
 home-infraは、次の3つにも頼っている（[home-infra#263](https://github.com/mkuri/home-infra/issues/263)）。変えると机のディスプレイに画面が出なくなるので、変えるときはMaintainerと決め、home-infraに知らせる。
 
@@ -68,19 +66,11 @@ home-infraは、次の3つにも頼っている（[home-infra#263](https://githu
 | `cgroup_parent: ${WEB_CGROUP_PARENT:-}` | home-infraがcgroupの親を決められるようにする。変数がなければ空で、Dockerの既定のままになる |
 | `user: "${APP_UID:?set APP_UID}:${APP_GID:?set APP_GID}"` | home-infraが決めたUIDとGIDで動く（`AIR-DEPLOY-002`）。空の`user`ではrootで動くので、変数が空かないときは失敗させる |
 | `ports: "127.0.0.1:${APP_LOOPBACK_PORT:?...}:8080"` | ホストのループバックにだけポートを出す（`AIR-SECURITY-001`）。番号はhome-infraが決め、リポジトリは持たない。変数が空かないときは失敗させる |
-| `environment: AIRSHIP_HEALTHCHECKS_PING_KEY_FILE` | 設定の`ping_key_file`を`/run/secrets/healthchecks_ping_key`で上書きし、シークレットを読ませる |
-| `secrets: healthchecks_ping_key`（`file: ${APP_SECRETS_DIR}/healthchecks_ping_key`） | ping keyはイメージにも環境変数にも入れず、home-infraが置くファイルから渡す |
 | `read_only: true`（`tmpfs`なし） | バックエンドはファイルを書かない。そのため、ルートを読み取り専用にし、`tmpfs`も要らない（`AIR-DEPLOY-002`） |
 | `cap_drop: [ALL]`、`security_opt: [no-new-privileges:true]` | バックエンドは特別な権限を使わない。権限を得る道を閉じる |
 | `restart: unless-stopped` | ホームサーバの再起動やプロセスの失敗のあとに、自分で戻る |
 
 外部のネットワークには入らない。Composeのプロジェクトの既定のネットワークだけを使う。
-
-### ping keyのファイルが空なら、pingを送らない
-
-ping keyのファイルが空か、空白だけを持つときは、バックエンドは止まらずに起動し、Healthchecks.ioにpingを送らない。送らないことと、その理由をログに出す。そのため、home-infraはキーができるまで空のファイルを置けばよい。ファイルを置かないと、Composeはシークレットをマウントできず、コンテナを作る前に`docker compose up`が失敗する。バックエンドは動かないので、エラーは`docker compose logs`ではなく`docker compose up`の出力に出る。
-
-バックエンドはファイルの持ち主でないUIDで動くことがある。そのため、ファイルは`APP_UID`と`APP_GID`で読めるようにする。
 
 ### home-infraのふつうの形との違い
 
@@ -97,7 +87,7 @@ home-infraの個人プロダクトのデプロイのふつうの形では、コ�
 
 ### ローカルで確かめる
 
-`scripts/deploy-check.sh`は、`deploy/compose.yaml`を作った値でローカルで動かし、`/readyz`の成功を待つ（`AIR-DEPLOY-002`）。作った値は、イメージにないUIDとGID（`54321`）、ループバックのポート（既定`18080`）、本物でないping keyである。次も確かめる。
+`scripts/deploy-check.sh`は、`deploy/compose.yaml`を作った値でローカルで動かし、`/readyz`の成功を待つ（`AIR-DEPLOY-002`）。作った値は、イメージにないUIDとGID（`54321`）、ループバックのポート（既定`18080`）である。次も確かめる。
 
 - `APP_LOOPBACK_PORT`、`APP_UID`、`APP_GID`のどれかが空なら、`deploy/compose.yaml`が失敗し、その変数を名指しする
 - コンテナが`54321:54321`で動いている
