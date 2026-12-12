@@ -2,9 +2,15 @@
 
 Status: Draft
 
-v0.1の時計を、kioskブラウザ（候補A）とGodotのネイティブアプリ（候補B）の両方で作った。このページは、[技術要素](../../requirements/technology.md)の「比べる観点」のうち開発機で測れるものを、数字と使ったコマンドで並べる。ホームサーバで確かめることは、結果の空いた表で持つ。このページは比べるだけで、選ばない。選ぶのはMaintainerで、結果は[技術要素](../../requirements/technology.md)に書く。
+> 注記: このページは、選んだあとの記録である。
+>
+> 1. Maintainerは、Godotのネイティブアプリ（候補B）を選んだ（[#154](https://github.com/cloveclovedev/airship/issues/154)、[技術要素](../../requirements/technology.md)）。下の比較は、その選択の記録である。
+> 2. [#155](https://github.com/cloveclovedev/airship/issues/155)で、`internal/kiosk`、`screen-trial/browser`、`cmd/screen-trial`、`scripts/test-kiosk.sh`、Godotの時計の候補の名前を消した。
+> 3. 候補Aのコマンドは、Aのコードを持つ最後のコミットでだけ動く。そのコミットは`c000477`で、Aのコードをすべて持つ。時計のコマンド（`internal/kiosk`と`scripts/test-kiosk.sh`）は、`b94c14f`でも動く。
 
-時計のほかに、光とぼかしの表現を比べる試作（[#63](https://github.com/cloveclovedev/airship/issues/63)）も両方で作る。描く間取りは[表現の試作に描く間取り](floor-plan.md)に書く。
+v0.1の時計を、kioskブラウザ（候補A）とGodotのネイティブアプリ（候補B）の両方で作った。このページは、[技術要素](../../requirements/technology.md)の「比べる観点」のうち開発機で測れるものを、数字と使ったコマンドで並べる。ホームサーバで確かめたことは、[ホームサーバで確かめること](#ホームサーバで確かめること)の表にある。このページは比べただけで、選んでいない。選んだのはMaintainerで、結果は[技術要素](../../requirements/technology.md)にある。
+
+時計のほかに、光とぼかしの表現を比べる試作（[#63](https://github.com/cloveclovedev/airship/issues/63)）も両方で作った。描いた間取りは[表現の試作に描く間取り](floor-plan.md)にある。
 
 ## 要件
 
@@ -19,7 +25,7 @@ v0.1の時計を、kioskブラウザ（候補A）とGodotのネイティブア�
 
 ## 全体像
 
-[ソースコード全体構成](../../architecture/overview.md)の`internal/kiosk`（候補A）と`godot/`（候補B）にあたる。どちらの候補も、`internal/screen`の`/ws`にWebSocketでつながる。試験のコマンドは`scripts/test-kiosk.sh`（候補A）と`scripts/test-godot.sh`（候補B）で、Bの書き出しは`scripts/export-godot.sh`である。
+候補Bは、[ソースコード全体構成](../../architecture/overview.md)の`godot/`にあたる。Bは、`internal/screen`の`/ws`にWebSocketでつながる。Bの試験のコマンドは`scripts/test-godot.sh`で、Bの書き出しは`scripts/export-godot.sh`である。候補Aのコードは、上の注記のとおり消した。Aは`internal/kiosk`にあり、同じ`/ws`につながった。Aの試験のコマンドは`scripts/test-kiosk.sh`だった。
 
 ## 測った環境
 
