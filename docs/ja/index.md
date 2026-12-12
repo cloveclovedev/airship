@@ -20,6 +20,9 @@ airshipは各プロダクトの状態を把握、操作するためのダッシ�
 - [デプロイ](requirements/deploy/index.md)
 - [セキュリティ](requirements/security/index.md)
 - [ドキュメントサイト](requirements/docs/index.md)
+- [スマートホーム（共通）](requirements/smarthome/index.md)
+- [スマート照明](requirements/smartlight/index.md)
+- [スマートセンサ](requirements/smartsensor/index.md)
 
 ## 設計
 
