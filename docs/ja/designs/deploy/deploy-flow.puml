@@ -10,8 +10,7 @@ cloud "GitHub Actions" {
 }
 
 node "Home server" {
-  [home-infra deploy steps\n(sets AIRSHIP_IMAGE, APP_LOOPBACK_PORT,\nAPP_UID, APP_GID, APP_SECRETS_DIR)] as deploy
-  file "healthchecks_ping_key\n(may be empty)" as secret
+  [home-infra deploy steps\n(sets AIRSHIP_IMAGE, APP_LOOPBACK_PORT,\nAPP_UID, APP_GID)] as deploy
   package "airship (Docker Compose)" {
     [Backend (Go), service backend\ncontainer port 8080\n/livez, /readyz] as backend
   }
@@ -28,7 +27,6 @@ end note
 ci --> artifact : upload
 artifact --> deploy : fetched
 deploy --> backend : docker load, compose up,\nwait for /readyz
-secret --> backend : /run/secrets/\nhealthchecks_ping_key
 port --> backend : published port
 screen --> port : WebSocket /ws
 @enduml
