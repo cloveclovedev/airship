@@ -127,7 +127,7 @@ scripts/measure-idle.sh "godot --path godot" 600
 | フォントとライセンス | Noto Sans JP Regular（4,533,028バイト）を、SIL Open Font License 1.1の文と一緒に置く。2つのファイルは同じ内容で、リポジトリに2つ入っている（`shasum`で同じ値） | [notofonts/noto-cjk](https://github.com/notofonts/noto-cjk)、[Sans/LICENSE](https://github.com/notofonts/noto-cjk/blob/main/Sans/LICENSE) |
 | 見た目 | 黒の背景に白の文字で、中央にそろえる。時刻は400 px、日付は96 px | `internal/kiosk/static/clock.css`、`godot/main.tscn` |
 | ポインタ | 画面はポインタを隠して始まる。ポインタが動くとすぐに出し、最後に動いてから3秒（定数で、設定ではない）で隠す。Aの規則: テンプレートが`<html>`にクラス`pointer-hidden`を付け、`clock.css`がこのクラスの要素に`cursor: none`を与える。`pointermove`でクラスを外し、最後の`pointermove`から3000ミリ秒でクラスを付け直す。Bの規則: `main.gd`が`_ready`で`Input.mouse_mode`を`MOUSE_MODE_HIDDEN`にする。`_input`で`InputEventMouseMotion`を受けたら`MOUSE_MODE_VISIBLE`にし、最後の動きから3000ミリ秒（`pointer.gd`の`IDLE_SECONDS`）で`MOUSE_MODE_HIDDEN`に戻す。違い: 1. 隠し方は、AはCSSの`cursor: none`で、Bはウィンドウのマウスモードである。2. 動きの印は、Aは`pointermove`で、Bは`InputEventMouseMotion`（マウスかペン）で、相対の動き（`relative`）がゼロのものは数えない。3. 隠す時は、Aは`setTimeout`で決め、Bは毎フレーム`Time.get_ticks_msec()`で測る。そのためBは3000ミリ秒から1フレーム以内に隠す。4. 試験は、Aは偽の`<html>`のクラスを見る。Bのヘッドレスの表示サーバはマウスモードを持たないので、Bの試験はシーンが`Input`に与えたモード`pointer_mode`を見る | `internal/kiosk/static/pointer.js`、`godot/pointer.gd`、`godot/main.gd` |
-| 試験のコマンド | 候補ごとに1つで、引数も秘密の値も要らない。Aは`scripts/test-kiosk.sh`、Bは`scripts/test-godot.sh`である。どちらも、試験の失敗、読み込めないスクリプト、試験が1つもないとき、道具がないときに終了コード1で終わる | `README.md`の「Run the tests of the screens」 |
+| 試験のコマンド | 候補ごとに1つで、引数も秘密の値も要らない。Aは`scripts/test-kiosk.sh`、Bは`scripts/test-godot.sh`である。どちらも、試験の失敗、読み込めないスクリプト、試験が1つもないとき、道具がないときに終了コード1で終わる | `README.md`の「Run the tests of the screen」 |
 
 ## 表現の試作の場面
 
@@ -426,7 +426,7 @@ ws.addEventListener("message", (ev) => {
 
 ## ホームサーバで確かめること
 
-次の観点は、開発機では確かめられない。最初のデプロイ（[#30](https://github.com/cloveclovedev/airship/issues/30)）のあと、Maintainerがホームサーバで確かめ、AとBの結果のセルに書く。結果のセルは、今は空である。最初の4行は[技術要素](../../requirements/technology.md)の「比べる観点」、次の5行は各要件の`demo`の検証である。最後の4行は、表現の試作の場面の[CPUとメモリ](#cpuとメモリ)を、ホームサーバで同じように測る行である。
+次の観点は、開発機では確かめられない。最初のデプロイ（[#30](https://github.com/cloveclovedev/airship/issues/30)）のあと、Maintainerがホームサーバで確かめ、AとBの結果のセルに書く。Bの列は、2026-12-11にホームサーバで確かめた結果を持つ（[ホームサーバでの結果](#ホームサーバでの結果)）。Aの列は空のままである。Aのコードは[#155](https://github.com/cloveclovedev/airship/issues/155)で消した。最初の4行は[技術要素](../../requirements/technology.md)の「比べる観点」、次の5行は各要件の`demo`の検証である。最後の4行は、表現の試作の場面の[CPUとメモリ](#cpuとメモリ)を、ホームサーバで同じように測る行である。
 
 | 確かめること | すること | A: kioskブラウザ | B: Godotのネイティブアプリ |
 |---|---|---|---|
