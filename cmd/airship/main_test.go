@@ -11,14 +11,12 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -26,16 +24,10 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/cloveclovedev/airship/internal/core/config"
-	"github.com/cloveclovedev/airship/internal/heartbeat"
-	"github.com/cloveclovedev/airship/internal/screen"
 )
 
-// defaultHeartbeat holds the default settings of the alive reports.
-var defaultHeartbeat = config.Heartbeat{
-	AliveInterval: config.DefaultAliveInterval,
-	MaxAliveAge:   config.DefaultMaxAliveAge,
-	PingInterval:  config.DefaultPingInterval,
-}
+// defaultHeartbeat holds the default settings of the heartbeat.
+var defaultHeartbeat = config.Heartbeat{AliveInterval: config.DefaultAliveInterval}
 
 // backendEnv names the environment variable that makes the test binary run
 // the backend instead of the tests. Its value is the stop timeout.
@@ -246,6 +238,23 @@ func TestListenUsesPortOfEnvironment(t *testing.T) {
 	}
 }
 
+func TestListenIgnoresOtherEnvironmentVariables(t *testing.T) {
+	// The deploy still sets the variable of the removed ping key file. Each
+	// variable other than the port names a file that does not exist.
+	missing := filepath.Join(t.TempDir(), "missing-file")
+	lookupEnv := func(key string) (string, bool) {
+		if key == config.PortEnv {
+			return "", false
+		}
+		return missing, true
+	}
+
+	_, ln := listenWithSettings(t, func(port int) string {
+		return "port = " + strconv.Itoa(port) + "\n"
+	}, lookupEnv)
+	ln.Close()
+}
+
 func TestListenStopsOnMissingSettingsFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "missing.toml")
 
@@ -296,7 +305,7 @@ func TestServeAnswersLivez(t *testing.T) {
 	t.Cleanup(func() { ln.Close() })
 
 	done := make(chan error, 1)
-	go func() { done <- serve(context.Background(), ln, newBackend(defaultHeartbeat, nil), stopTimeout) }()
+	go func() { done <- serve(context.Background(), ln, newBackend(defaultHeartbeat), stopTimeout) }()
 
 	client := &http.Client{Timeout: 5 * time.Second}
 	resp, err := client.Get("http://" + ln.Addr().String() + "/livez")
@@ -325,7 +334,7 @@ func TestServeAnswersNotFoundForPagePaths(t *testing.T) {
 		t.Fatalf("listen on a free port: %v", err)
 	}
 	t.Cleanup(func() { ln.Close() })
-	go serve(context.Background(), ln, newBackend(defaultHeartbeat, nil), stopTimeout)
+	go serve(context.Background(), ln, newBackend(defaultHeartbeat), stopTimeout)
 
 	client := &http.Client{Timeout: 5 * time.Second}
 	for _, path := range []string{"/", "/static/clock.js"} {
@@ -346,7 +355,7 @@ func TestServeAcceptsScreenConnection(t *testing.T) {
 		t.Fatalf("listen on a free port: %v", err)
 	}
 	t.Cleanup(func() { ln.Close() })
-	go serve(context.Background(), ln, newBackend(defaultHeartbeat, nil), stopTimeout)
+	go serve(context.Background(), ln, newBackend(defaultHeartbeat), stopTimeout)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -370,7 +379,7 @@ func TestServeSendsBackendTimeToScreen(t *testing.T) {
 	}
 	t.Cleanup(func() { ln.Close() })
 	done := make(chan error, 1)
-	go func() { done <- serve(context.Background(), ln, newBackend(defaultHeartbeat, nil), stopTimeout) }()
+	go func() { done <- serve(context.Background(), ln, newBackend(defaultHeartbeat), stopTimeout) }()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -471,7 +480,7 @@ func TestBackendAcceptsScreenConnectionOnceReady(t *testing.T) {
 	}, noEnv)
 	t.Cleanup(func() { ln.Close() })
 	serveDone := make(chan error, 1)
-	go func() { serveDone <- serve(context.Background(), ln, newBackend(defaultHeartbeat, nil), stopTimeout) }()
+	go func() { serveDone <- serve(context.Background(), ln, newBackend(defaultHeartbeat), stopTimeout) }()
 
 	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(listenPort(t, ln)))
 	waitReady(t, addr, serveDone)
@@ -494,7 +503,7 @@ func TestBackendAcceptsScreenConnectionOnceReady(t *testing.T) {
 
 func TestBackendSendsHelloWithAliveIntervalOfSettings(t *testing.T) {
 	b, ln := listenWithSettings(t, func(port int) string {
-		return "port = " + strconv.Itoa(port) + "\n[heartbeat]\nalive_interval = \"7s\"\nmax_alive_age = \"21s\"\n"
+		return "port = " + strconv.Itoa(port) + "\n[heartbeat]\nalive_interval = \"7s\"\n"
 	}, noEnv)
 	t.Cleanup(func() { ln.Close() })
 	serveDone := make(chan error, 1)
@@ -536,8 +545,7 @@ func TestListenStopsOnBadHeartbeatSetting(t *testing.T) {
 		heartbeat string
 		key       string
 	}{
-		"interval":    {`alive_interval = "0s"`, "heartbeat.alive_interval"},
-		"maximum age": {`max_alive_age = "5s"`, "heartbeat.max_alive_age"},
+		"interval": {`alive_interval = "0s"`, "heartbeat.alive_interval"},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -792,641 +800,4 @@ func TestBackendEndsAtOnceOnSecondSignal(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("the backend did not end at once on the second signal")
 	}
-}
-
-// testPingKey is a made-up ping key. No test sends a request to Healthchecks.io.
-const testPingKey = "example-ping-key"
-
-// writePingKey writes content to a ping key file and returns its path.
-func writePingKey(t *testing.T, content string) string {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "healthchecks-key")
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatalf("write ping key file: %v", err)
-	}
-	return path
-}
-
-// logLines returns a log function that keeps each line in lines.
-func logLines(lines *[]string) func(string, ...any) {
-	return func(format string, args ...any) {
-		*lines = append(*lines, fmt.Sprintf(format, args...))
-	}
-}
-
-func TestNewPingerWithNoPingKeyFileBuildsNoClient(t *testing.T) {
-	var lines []string
-	hc := config.Healthchecks{PingURL: config.DefaultPingURL, Slug: config.DefaultSlug}
-
-	client, err := newPinger(hc, logLines(&lines))
-	if err != nil {
-		t.Fatalf("newPinger: %v", err)
-	}
-	if client != nil {
-		t.Fatal("newPinger built a client with no ping key file")
-	}
-	if len(lines) != 1 || !strings.Contains(lines[0], "off") {
-		t.Fatalf("log lines = %q, want one line that says pings are off", lines)
-	}
-}
-
-func TestNewPingerWithEmptyPingKeyFileBuildsNoClient(t *testing.T) {
-	for name, content := range map[string]string{
-		"empty":            "",
-		"only white space": " \n\t\r\n",
-	} {
-		t.Run(name, func(t *testing.T) {
-			var lines []string
-			hc := config.Healthchecks{PingURL: config.DefaultPingURL, Slug: config.DefaultSlug, PingKeyFile: writePingKey(t, content)}
-
-			client, err := newPinger(hc, logLines(&lines))
-			if err != nil {
-				t.Fatalf("newPinger: %v", err)
-			}
-			if client != nil {
-				t.Fatal("newPinger built a client with an empty ping key file")
-			}
-			if len(lines) != 1 || !strings.Contains(lines[0], "off") || !strings.Contains(lines[0], "no key") {
-				t.Fatalf("log lines = %q, want one line that says pings are off because the file holds no key", lines)
-			}
-		})
-	}
-}
-
-func TestNewPingerWithPingKeyFileBuildsClient(t *testing.T) {
-	var paths []string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		paths = append(paths, r.URL.Path)
-	}))
-	defer srv.Close()
-	var lines []string
-	hc := config.Healthchecks{PingURL: srv.URL, Slug: "airship", PingKeyFile: writePingKey(t, testPingKey+"\n")}
-
-	client, err := newPinger(hc, logLines(&lines))
-	if err != nil {
-		t.Fatalf("newPinger: %v", err)
-	}
-	if client == nil {
-		t.Fatal("newPinger built no client")
-	}
-	if len(lines) != 1 || !strings.Contains(lines[0], "on") || !strings.Contains(lines[0], `"airship"`) {
-		t.Fatalf("log lines = %q, want one line that says pings are on for the slug", lines)
-	}
-	for _, secret := range []string{testPingKey, srv.URL, hc.PingKeyFile} {
-		if strings.Contains(lines[0], secret) {
-			t.Fatalf("log line %q holds %q", lines[0], secret)
-		}
-	}
-	if err := client.Ping(context.Background()); err != nil {
-		t.Fatalf("Ping: %v", err)
-	}
-	if want := "/" + testPingKey + "/airship"; len(paths) != 1 || paths[0] != want {
-		t.Fatalf("paths = %q, want [%q]", paths, want)
-	}
-}
-
-func TestListenStopsOnBadPingKeyFile(t *testing.T) {
-	tests := map[string]struct {
-		path func(t *testing.T) string
-		key  string
-	}{
-		"missing": {path: func(t *testing.T) string { return filepath.Join(t.TempDir(), "missing") }},
-		"space inside": {
-			path: func(t *testing.T) string { return writePingKey(t, "made-up-alpha made-up-beta\n") },
-			key:  "made-up-alpha",
-		},
-	}
-	for name, tt := range tests {
-		t.Run(name, func(t *testing.T) {
-			keyPath := tt.path(t)
-			path := writeSettings(t, "port = "+strconv.Itoa(freePort(t))+"\n")
-			lookupEnv := func(key string) (string, bool) {
-				if key == config.PingKeyFileEnv {
-					return keyPath, true
-				}
-				return "", false
-			}
-
-			_, ln, err := listen([]string{"-config", path}, lookupEnv)
-			if err == nil {
-				ln.Close()
-				t.Fatal("listen returned no error")
-			}
-			if !strings.Contains(err.Error(), keyPath) {
-				t.Fatalf("listen error %q does not name the path %s", err, keyPath)
-			}
-			if tt.key != "" && strings.Contains(err.Error(), tt.key) {
-				t.Fatalf("listen error %q holds the key", err)
-			}
-		})
-	}
-}
-
-func TestListenStopsOnBadHealthchecksSetting(t *testing.T) {
-	tests := map[string]struct {
-		table string
-		key   string
-	}{
-		"ping URL":                   {`ping_url = "hc-ping.com"`, "healthchecks.ping_url"},
-		"empty slug with a key file": {"slug = \"\"\nping_key_file = \"/from/file\"", "healthchecks.slug"},
-	}
-	for name, tt := range tests {
-		t.Run(name, func(t *testing.T) {
-			path := writeSettings(t, "port = "+strconv.Itoa(freePort(t))+"\n[healthchecks]\n"+tt.table+"\n")
-
-			_, ln, err := listen([]string{"-config", path}, noEnv)
-			if err == nil {
-				ln.Close()
-				t.Fatal("listen returned no error")
-			}
-			if !strings.Contains(err.Error(), tt.key) {
-				t.Fatalf("listen error %q does not name %s", err, tt.key)
-			}
-		})
-	}
-}
-
-// fakeClock is a clock that moves only when a test advances it.
-type fakeClock struct {
-	mu  sync.Mutex
-	now time.Time
-}
-
-// newFakeClock returns a fakeClock at a fixed time.
-func newFakeClock() *fakeClock {
-	return &fakeClock{now: time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)}
-}
-
-// Now returns the time of the clock.
-func (c *fakeClock) Now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.now
-}
-
-// Advance moves the clock forward by d.
-func (c *fakeClock) Advance(d time.Duration) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.now = c.now.Add(d)
-}
-
-// fakeTicker ticks only when a test sends on c.
-type fakeTicker struct {
-	c chan time.Time
-}
-
-// Chan returns the channel of the ticks.
-func (t fakeTicker) Chan() <-chan time.Time { return t.c }
-
-// Stop does nothing.
-func (t fakeTicker) Stop() {}
-
-// fakeHealthchecks is a fake Healthchecks.io. It sends the path of each
-// request to pings, and answers with status.
-type fakeHealthchecks struct {
-	srv    *httptest.Server
-	pings  chan string
-	status atomic.Int32
-}
-
-// newFakeHealthchecks starts a fakeHealthchecks that answers 200 OK.
-func newFakeHealthchecks(t *testing.T) *fakeHealthchecks {
-	t.Helper()
-	f := &fakeHealthchecks{pings: make(chan string, 100)}
-	f.status.Store(http.StatusOK)
-	f.srv = httptest.NewServer(http.HandlerFunc(f.serveHTTP))
-	t.Cleanup(func() { f.srv.Close() })
-	return f
-}
-
-// serveHTTP records the request and answers with the status of f.
-func (f *fakeHealthchecks) serveHTTP(w http.ResponseWriter, r *http.Request) {
-	f.pings <- r.URL.Path
-	w.WriteHeader(int(f.status.Load()))
-	_, _ = w.Write([]byte("OK"))
-}
-
-// restart starts the closed server of f again, on the same address.
-func (f *fakeHealthchecks) restart(t *testing.T) {
-	t.Helper()
-	ln, err := net.Listen("tcp", f.srv.Listener.Addr().String())
-	if err != nil {
-		t.Fatalf("listen on the address of the fake again: %v", err)
-	}
-	srv := httptest.NewUnstartedServer(http.HandlerFunc(f.serveHTTP))
-	srv.Listener.Close()
-	srv.Listener = ln
-	srv.Start()
-	f.srv = srv
-}
-
-// expectPing fails when the fake receives no ping of the made-up key and
-// the slug "airship" within a timeout.
-func (f *fakeHealthchecks) expectPing(t *testing.T) {
-	t.Helper()
-	select {
-	case path := <-f.pings:
-		if want := "/" + testPingKey + "/airship"; path != want {
-			t.Fatalf("ping path = %q, want %q", path, want)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the fake Healthchecks.io received no ping")
-	}
-}
-
-// expectNoPing fails when the fake has received a request.
-func (f *fakeHealthchecks) expectNoPing(t *testing.T) {
-	t.Helper()
-	select {
-	case path := <-f.pings:
-		t.Fatalf("the fake Healthchecks.io received %q, want no request", path)
-	default:
-	}
-}
-
-// pingBackend is a backend that serve runs in the test, with a fake clock
-// and a fake ticker of the pings.
-type pingBackend struct {
-	addr    string
-	clock   *fakeClock
-	tracker *heartbeat.Tracker
-	// recorded receives a value after the tracker records each alive report.
-	recorded chan struct{}
-	// pingTickers receives the ticker of the pings when serve creates it.
-	pingTickers chan fakeTicker
-	pingTicker  *fakeTicker
-
-	mu    sync.Mutex
-	lines []string
-	// failed receives each log line of the ping loop.
-	failed chan string
-
-	cancel func()
-	done   chan error
-}
-
-// startPingBackend reads settings that point the pings to fake, with a ping
-// key file of the made-up key when withKey is true, and runs serve until the
-// test calls stop.
-func startPingBackend(t *testing.T, fake *fakeHealthchecks, withKey bool) *pingBackend {
-	t.Helper()
-	if !withKey {
-		return startPingBackendWithEnv(t, fake, noEnv)
-	}
-	return startPingBackendWithKeyFile(t, fake, testPingKey+"\n")
-}
-
-// startPingBackendWithKeyFile is startPingBackend with a ping key file that
-// holds content.
-func startPingBackendWithKeyFile(t *testing.T, fake *fakeHealthchecks, content string) *pingBackend {
-	t.Helper()
-	keyPath := writePingKey(t, content)
-	return startPingBackendWithEnv(t, fake, func(key string) (string, bool) {
-		if key == config.PingKeyFileEnv {
-			return keyPath, true
-		}
-		return "", false
-	})
-}
-
-// startPingBackendWithEnv is startPingBackend with the environment that
-// lookupEnv sees.
-func startPingBackendWithEnv(t *testing.T, fake *fakeHealthchecks, lookupEnv func(string) (string, bool)) *pingBackend {
-	t.Helper()
-	b, ln := listenWithSettings(t, func(port int) string {
-		return fmt.Sprintf("port = %d\n[healthchecks]\nping_url = %q\n", port, fake.srv.URL)
-	}, lookupEnv)
-	t.Cleanup(func() { ln.Close() })
-
-	p := &pingBackend{
-		addr:        net.JoinHostPort("127.0.0.1", strconv.Itoa(listenPort(t, ln))),
-		clock:       newFakeClock(),
-		recorded:    make(chan struct{}, 16),
-		pingTickers: make(chan fakeTicker, 1),
-		failed:      make(chan string, 100),
-		done:        make(chan error, 1),
-	}
-	p.tracker = heartbeat.NewTracker(p.clock.Now, b.heartbeat.MaxAliveAge)
-	b.tracker = p.tracker
-	b.recorder = signalingTracker{Tracker: p.tracker, recorded: p.recorded}
-	b.newTicker = func(d time.Duration) screen.Ticker {
-		ft := fakeTicker{c: make(chan time.Time)}
-		if d == b.heartbeat.PingInterval {
-			p.pingTickers <- ft
-		}
-		return ft
-	}
-	b.logf = func(format string, args ...any) {
-		line := fmt.Sprintf(format, args...)
-		p.mu.Lock()
-		p.lines = append(p.lines, line)
-		p.mu.Unlock()
-		p.failed <- line
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	p.cancel = cancel
-	go func() { p.done <- serve(ctx, ln, b, stopTimeout) }()
-	t.Cleanup(cancel)
-	return p
-}
-
-// tick passes one ping interval: the ping loop receives one tick.
-func (p *pingBackend) tick(t *testing.T) {
-	t.Helper()
-	if p.pingTicker == nil {
-		select {
-		case ft := <-p.pingTickers:
-			p.pingTicker = &ft
-		case <-time.After(5 * time.Second):
-			t.Fatal("serve created no ticker of the pings")
-		}
-	}
-	select {
-	case p.pingTicker.c <- p.clock.Now():
-	case <-time.After(5 * time.Second):
-		t.Fatal("the ping loop did not take the tick")
-	}
-}
-
-// stop ends serve as a termination signal does, and waits until it returns
-// nil. Then the ping loop has ended.
-func (p *pingBackend) stop(t *testing.T) {
-	t.Helper()
-	p.cancel()
-	select {
-	case err := <-p.done:
-		if err != nil {
-			t.Fatalf("serve returned %v, want nil", err)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("serve did not return after the context ended")
-	}
-}
-
-// logLinesHold fails when a log line of the ping loop holds a secret.
-func (p *pingBackend) logLinesHold(t *testing.T, secrets ...string) {
-	t.Helper()
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	for _, line := range p.lines {
-		for _, secret := range secrets {
-			if strings.Contains(line, secret) {
-				t.Fatalf("log line %q holds %q", line, secret)
-			}
-		}
-	}
-}
-
-// signalingTracker passes each alive report to a heartbeat.Tracker, then
-// sends a value on recorded.
-type signalingTracker struct {
-	*heartbeat.Tracker
-	recorded chan<- struct{}
-}
-
-// RecordAlive records the report in the Tracker, then sends a value on
-// recorded.
-func (s signalingTracker) RecordAlive() {
-	s.Tracker.RecordAlive()
-	s.recorded <- struct{}{}
-}
-
-// sendAlive sends the alive report on conn, and waits until the tracker has
-// recorded it. The clock stands still, so the tracker answers alive until
-// the test advances the clock.
-func (p *pingBackend) sendAlive(t *testing.T, conn *websocket.Conn) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := conn.Write(ctx, websocket.MessageText, []byte(`{"type":"alive"}`)); err != nil {
-		t.Fatalf("send alive: %v", err)
-	}
-	select {
-	case <-p.recorded:
-		if !p.tracker.Alive() {
-			t.Fatal("the tracker does not answer alive after the alive report")
-		}
-	case <-ctx.Done():
-		t.Fatal("the backend did not record the alive report")
-	}
-}
-
-// expectOpen fails when the reader read has seen the end of its connection.
-func expectOpen(t *testing.T, read <-chan error) {
-	t.Helper()
-	select {
-	case err := <-read:
-		t.Fatalf("the screen connection ended with %v, want it open", err)
-	default:
-	}
-}
-
-func TestBackendPingsEachIntervalWhileScreenReportsAlive(t *testing.T) {
-	fake := newFakeHealthchecks(t)
-	p := startPingBackend(t, fake, true)
-	conn := dialScreen(t, p.addr)
-	read := readScreenClose(conn)
-
-	for range 3 {
-		p.clock.Advance(config.DefaultPingInterval)
-		for range config.DefaultPingInterval / config.DefaultAliveInterval {
-			p.sendAlive(t, conn)
-		}
-		p.tick(t)
-		fake.expectPing(t)
-	}
-
-	expectOpen(t, read)
-	p.stop(t)
-	fake.expectNoPing(t)
-}
-
-func TestBackendStopsPingsWhenReportsStop(t *testing.T) {
-	fake := newFakeHealthchecks(t)
-	p := startPingBackend(t, fake, true)
-	conn := dialScreen(t, p.addr)
-	read := readScreenClose(conn)
-	p.sendAlive(t, conn)
-	p.tick(t)
-	fake.expectPing(t)
-
-	// The reports stop, and the connection stays open.
-	p.clock.Advance(config.DefaultMaxAliveAge + time.Second)
-	for range 3 {
-		p.tick(t)
-	}
-
-	expectOpen(t, read)
-	p.stop(t)
-	fake.expectNoPing(t)
-}
-
-func TestBackendSendsNoPingWithNoPingKeyFile(t *testing.T) {
-	fake := newFakeHealthchecks(t)
-	p := startPingBackend(t, fake, false)
-	conn := dialScreen(t, p.addr)
-	read := readScreenClose(conn)
-
-	for range 3 {
-		p.sendAlive(t, conn)
-	}
-
-	expectOpen(t, read)
-	p.stop(t)
-	select {
-	case <-p.pingTickers:
-		t.Fatal("serve started the ping loop with no ping key file")
-	default:
-	}
-	fake.expectNoPing(t)
-}
-
-func TestBackendSendsNoPingWithEmptyPingKeyFile(t *testing.T) {
-	for name, content := range map[string]string{
-		"empty":            "",
-		"only white space": " \n\t\r\n",
-	} {
-		t.Run(name, func(t *testing.T) {
-			fake := newFakeHealthchecks(t)
-			p := startPingBackendWithKeyFile(t, fake, content)
-			waitReady(t, p.addr, p.done)
-			conn := dialScreen(t, p.addr)
-			read := readScreenClose(conn)
-
-			for range 3 {
-				p.sendAlive(t, conn)
-			}
-
-			expectOpen(t, read)
-			p.stop(t)
-			select {
-			case <-p.pingTickers:
-				t.Fatal("serve started the ping loop with an empty ping key file")
-			default:
-			}
-			fake.expectNoPing(t)
-		})
-	}
-}
-
-func TestBackendSendsNoPingBeforeFirstAliveReport(t *testing.T) {
-	fake := newFakeHealthchecks(t)
-	p := startPingBackend(t, fake, true)
-	read := readScreenClose(dialScreen(t, p.addr))
-
-	for range 3 {
-		p.tick(t)
-	}
-
-	expectOpen(t, read)
-	p.stop(t)
-	fake.expectNoPing(t)
-}
-
-func TestBackendPingsWhileOneOfTwoScreensReports(t *testing.T) {
-	fake := newFakeHealthchecks(t)
-	p := startPingBackend(t, fake, true)
-	first := dialScreen(t, p.addr)
-	second := dialScreen(t, p.addr)
-	readFirst := readScreenClose(first)
-	readSecond := readScreenClose(second)
-
-	// Only the first screen reports.
-	p.sendAlive(t, first)
-	p.tick(t)
-	fake.expectPing(t)
-	// Only the second screen reports.
-	p.clock.Advance(config.DefaultPingInterval)
-	p.sendAlive(t, second)
-	p.tick(t)
-	fake.expectPing(t)
-
-	expectOpen(t, readFirst)
-	expectOpen(t, readSecond)
-	p.stop(t)
-	fake.expectNoPing(t)
-}
-
-func TestBackendContinuesAfterFailedPing(t *testing.T) {
-	tests := map[string]struct {
-		fail    func(t *testing.T, fake *fakeHealthchecks)
-		recover func(t *testing.T, fake *fakeHealthchecks)
-		reached bool
-	}{
-		"status 500": {
-			fail:    func(t *testing.T, fake *fakeHealthchecks) { fake.status.Store(http.StatusInternalServerError) },
-			recover: func(t *testing.T, fake *fakeHealthchecks) { fake.status.Store(http.StatusOK) },
-			reached: true,
-		},
-		"closed": {
-			fail:    func(t *testing.T, fake *fakeHealthchecks) { fake.srv.Close() },
-			recover: func(t *testing.T, fake *fakeHealthchecks) { fake.restart(t) },
-		},
-	}
-	for name, tt := range tests {
-		t.Run(name, func(t *testing.T) {
-			fake := newFakeHealthchecks(t)
-			addr := fake.srv.Listener.Addr().String()
-			url := fake.srv.URL
-			p := startPingBackend(t, fake, true)
-			conn := dialScreen(t, p.addr)
-			read := readScreenClose(conn)
-			p.sendAlive(t, conn)
-
-			tt.fail(t, fake)
-			p.tick(t)
-			if tt.reached {
-				fake.expectPing(t)
-			}
-			select {
-			case <-p.failed:
-			case <-time.After(5 * time.Second):
-				t.Fatal("the backend logged no failed ping")
-			}
-			tt.recover(t, fake)
-			p.tick(t)
-			fake.expectPing(t)
-
-			expectOpen(t, read)
-			p.logLinesHold(t, testPingKey, url, addr)
-			p.stop(t)
-		})
-	}
-}
-
-func TestBackendEndsPingLoopOnSignal(t *testing.T) {
-	started := make(chan struct{}, 10)
-	release := make(chan struct{})
-	// The fake answers no ping, so a ping is in flight at the signal.
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		started <- struct{}{}
-		select {
-		case <-r.Context().Done():
-		case <-release:
-		}
-	}))
-	t.Cleanup(srv.Close)
-	t.Cleanup(func() { close(release) })
-	settings := fmt.Sprintf("[heartbeat]\nping_interval = \"10ms\"\n[healthchecks]\nping_url = %q\nping_key_file = %q\n",
-		srv.URL, writePingKey(t, testPingKey+"\n"))
-	addr, process, exited := startBackendWithSettings(t, stopTimeout, settings)
-	conn := dialScreen(t, addr)
-	read := readScreenClose(conn)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := conn.Write(ctx, websocket.MessageText, []byte(`{"type":"alive"}`)); err != nil {
-		t.Fatalf("send alive: %v", err)
-	}
-	select {
-	case <-started:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the fake Healthchecks.io received no ping")
-	}
-
-	signalBackend(t, process, syscall.SIGTERM)
-
-	expectGoingAway(t, read, 10*time.Second)
-	// A ping loop that did not end would hold the stop until stopTimeout.
-	expectExitZero(t, exited, stopTimeout/2)
 }
