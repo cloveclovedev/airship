@@ -58,14 +58,13 @@ const OUTAGE_TIMEOUT_MS := 15000
 
 
 ## A WebSocket server for one test, inside the test run. It accepts each
-## connection of the app in turn, and records each packet from the app with
-## the engine tick of its arrival.
+## connection of the app in turn, and records each packet from the app.
 class FakeBackend extends RefCounted:
 	var server := TCPServer.new()
 	var peer: WebSocketPeer
 	## The tick of the open of the current connection, or -1.
 	var open_msec := -1
-	## Each packet of the current connection: [text, is_string, tick].
+	## Each packet of the current connection: [text, is_string].
 	var packets: Array = []
 	## The error of the last accept_stream, or OK.
 	var accept_error := OK
@@ -94,7 +93,7 @@ class FakeBackend extends RefCounted:
 			open_msec = now_msec
 		while peer.get_available_packet_count() > 0:
 			var packet := peer.get_packet()
-			packets.append([packet.get_string_from_utf8(), peer.was_string_packet(), now_msec])
+			packets.append([packet.get_string_from_utf8(), peer.was_string_packet()])
 		return state
 
 	## Forgets the current connection, so that the next poll accepts the next
@@ -113,7 +112,8 @@ var _frames := 0
 var _backend_scene: Node
 var _backend: FakeBackend
 var _backend_start_msec := 0
-## The step of the test with the fake backend: "time", "hello", then "done".
+## The step of the test with the fake backend: "time", "hello", "closing",
+## "reopening", then "done".
 var _backend_step := "time"
 var _time_sent := false
 var _hello_msec := -1
@@ -216,7 +216,8 @@ func _process(_delta: float) -> bool:
 ## Moves the test with the fake backend one frame on. On the connection, the
 ## fake backend sends a time message and waits until the scene shows its
 ## line. Then it sends a hello message, waits three intervals of the hello,
-## and checks that no packet came from the app.
+## and checks that no packet came from the app. Then it closes the connection,
+## waits for the notice, and waits for the next connection of the app.
 func _step_fake_backend() -> void:
 	var now := Time.get_ticks_msec()
 	var state := _backend.poll(now)
@@ -224,9 +225,11 @@ func _step_fake_backend() -> void:
 		_expect_true(false, "the fake backend accepts the connection: %s" % error_string(_backend.accept_error))
 		_backend_step = "done"
 		return
-	if state != WebSocketPeer.STATE_OPEN:
-		return
+	var open := state == WebSocketPeer.STATE_OPEN
 	var label := _backend_scene.get_node("%BackendLabel") as Label
+	var notice := _backend_scene.get_node("%Notice") as Control
+	if not open and _backend_step != "closing":
+		return
 	match _backend_step:
 		"time":
 			if not _time_sent:
@@ -239,6 +242,19 @@ func _step_fake_backend() -> void:
 		"hello":
 			if now - _hello_msec >= 3 * HELLO_INTERVAL_MS:
 				_test_main_scene_sends_no_packet()
+				_backend.peer.close()
+				_backend_step = "closing"
+		"closing":
+			# The notice shows only after the app saw the close.
+			if state == WebSocketPeer.STATE_CLOSED and notice.visible:
+				_backend.next_connection()
+				_backend_step = "reopening"
+		"reopening":
+			# The app connects again after its retry interval. The notice
+			# disappears soon after the new connection opens.
+			if now - _backend.open_msec >= HELLO_INTERVAL_MS:
+				_expect_true(not notice.visible, "notice hidden after the app connects again")
+				_expect_equal(label.text, FAKE_BACKEND_LINE, "backend label of the scene after the app connects again")
 				_backend.peer.close()
 				_backend_step = "done"
 
