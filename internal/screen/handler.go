@@ -31,13 +31,6 @@ type Ticker interface {
 	Stop()
 }
 
-// helloMessage is the message that the handler sends when a connection
-// opens.
-type helloMessage struct {
-	Type            string `json:"type"`
-	AliveIntervalMS int64  `json:"alive_interval_ms"`
-}
-
 // Handler serves the WebSocket endpoint of the screen.
 type Handler struct {
 	// now returns the time of the backend.
@@ -46,8 +39,6 @@ type Handler struct {
 	newTicker func(d time.Duration) Ticker
 	// writeTimeout limits each write of a message.
 	writeTimeout time.Duration
-	// hello is the encoded hello message.
-	hello []byte
 
 	mu sync.Mutex
 	// conns holds each open connection, with its hijacked transport.
@@ -62,27 +53,19 @@ type Handler struct {
 }
 
 // NewHandler returns a Handler. now returns the time of the backend, and
-// newTicker returns a Ticker that ticks at each interval d. The Handler
-// tells each screen to report at aliveInterval, a whole number of
-// milliseconds.
-func NewHandler(now func() time.Time, newTicker func(d time.Duration) Ticker, aliveInterval time.Duration) *Handler {
-	return newHandler(now, newTicker, aliveInterval, writeTimeout)
+// newTicker returns a Ticker that ticks at each interval d.
+func NewHandler(now func() time.Time, newTicker func(d time.Duration) Ticker) *Handler {
+	return newHandler(now, newTicker, writeTimeout)
 }
 
 // newHandler is NewHandler with the limit of each write.
-func newHandler(now func() time.Time, newTicker func(d time.Duration) Ticker, aliveInterval time.Duration, writeTimeout time.Duration) *Handler {
-	hello, err := json.Marshal(helloMessage{Type: "hello", AliveIntervalMS: aliveInterval.Milliseconds()})
-	if err != nil {
-		// A struct of a string and an integer always encodes.
-		panic(err)
-	}
+func newHandler(now func() time.Time, newTicker func(d time.Duration) Ticker, writeTimeout time.Duration) *Handler {
 	idle := make(chan struct{})
 	close(idle)
 	return &Handler{
 		now:          now,
 		newTicker:    newTicker,
 		writeTimeout: writeTimeout,
-		hello:        hello,
 		conns:        make(map[*websocket.Conn]net.Conn),
 		idle:         idle,
 	}
@@ -171,9 +154,8 @@ func (h *Handler) remove(conn *websocket.Conn) {
 }
 
 // ws upgrades the request to a WebSocket connection and holds it until the
-// client closes it or Close closes it. It sends the hello message first,
-// then a time message at once and at each tick. It drops every message
-// that the client sends.
+// client closes it or Close closes it. It sends a time message at once and
+// at each tick. It drops every message that the client sends.
 func (h *Handler) ws(w http.ResponseWriter, r *http.Request) {
 	h.start()
 	defer h.finish()
@@ -198,12 +180,6 @@ func (h *Handler) ws(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx, cancel := context.WithCancel(r.Context())
-	// The hello message goes first, before the sender of the time messages
-	// starts.
-	if err := h.write(ctx, conn, h.hello); err != nil {
-		cancel()
-		return
-	}
 	sent := make(chan struct{})
 	go func() {
 		defer close(sent)

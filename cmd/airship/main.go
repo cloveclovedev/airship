@@ -49,17 +49,14 @@ func (t ticker) Stop() {
 
 // backend holds the dependencies of serve.
 type backend struct {
-	// heartbeat holds the settings of the heartbeat of the screen.
-	heartbeat config.Heartbeat
 	// newTicker returns a ticker that ticks at each interval d.
 	newTicker func(d time.Duration) screen.Ticker
 }
 
-// newBackend returns the dependencies of serve for the settings hb, with
-// the tickers of the system.
-func newBackend(hb config.Heartbeat) backend {
+// newBackend returns the dependencies of serve, with the tickers of the
+// system.
+func newBackend() backend {
 	return backend{
-		heartbeat: hb,
 		newTicker: newTicker,
 	}
 }
@@ -120,7 +117,7 @@ func listen(args []string, lookupEnv func(string) (string, bool)) (backend, net.
 	if err != nil {
 		return backend{}, nil, fmt.Errorf("listen on %s: %w", addr, err)
 	}
-	return newBackend(cfg.Heartbeat), ln, nil
+	return newBackend(), ln, nil
 }
 
 // serve wires the handlers and serves HTTP on ln until ctx ends or ln is
@@ -133,7 +130,7 @@ func serve(ctx context.Context, ln net.Listener, b backend, stopTimeout time.Dur
 	mux := http.NewServeMux()
 	healthHandler := health.NewHandler()
 	healthHandler.Register(mux)
-	screenHandler := screen.NewHandler(time.Now, b.newTicker, b.heartbeat.AliveInterval)
+	screenHandler := screen.NewHandler(time.Now, b.newTicker)
 	screenHandler.Register(mux)
 
 	srv := &http.Server{

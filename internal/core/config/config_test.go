@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 // writeFile writes content to a settings file in a temporary directory and returns its path.
@@ -79,86 +78,6 @@ func TestLoadReadsRepositorySettingsFile(t *testing.T) {
 	if cfg.Port != 8080 {
 		t.Fatalf("Port = %d, want 8080", cfg.Port)
 	}
-	want := Heartbeat{AliveInterval: 10 * time.Second}
-	if cfg.Heartbeat != want {
-		t.Fatalf("Heartbeat = %+v, want %+v", cfg.Heartbeat, want)
-	}
-}
-
-func TestLoadReadsHeartbeatFromFile(t *testing.T) {
-	path := writeFile(t, "port = 9000\n[heartbeat]\nalive_interval = \"1500ms\"\n")
-
-	cfg, err := Load(path, env(nil))
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	want := Heartbeat{AliveInterval: 1500 * time.Millisecond}
-	if cfg.Heartbeat != want {
-		t.Fatalf("Heartbeat = %+v, want %+v", cfg.Heartbeat, want)
-	}
-}
-
-func TestLoadUsesHeartbeatDefaults(t *testing.T) {
-	tests := map[string]string{
-		"no table":    "port = 9000\n",
-		"empty table": "port = 9000\n[heartbeat]\n",
-	}
-	for name, content := range tests {
-		t.Run(name, func(t *testing.T) {
-			path := writeFile(t, content)
-
-			cfg, err := Load(path, env(nil))
-			if err != nil {
-				t.Fatalf("Load: %v", err)
-			}
-			want := Heartbeat{AliveInterval: DefaultAliveInterval}
-			if cfg.Heartbeat != want {
-				t.Fatalf("Heartbeat = %+v, want %+v", cfg.Heartbeat, want)
-			}
-		})
-	}
-}
-
-func TestLoadRejectsBadHeartbeat(t *testing.T) {
-	tests := map[string]struct {
-		heartbeat string
-		key       string
-	}{
-		"interval is not a duration": {`alive_interval = "abc"`, "alive_interval"},
-		"interval has no unit":       {`alive_interval = "10"`, "alive_interval"},
-		"interval is an integer":     {`alive_interval = 10000000000`, "alive_interval"},
-		"interval is zero":           {`alive_interval = "0s"`, "alive_interval"},
-		"interval is negative":       {`alive_interval = "-10s"`, "alive_interval"},
-		"interval is not whole ms":   {`alive_interval = "1500us"`, "alive_interval"},
-	}
-	for name, tt := range tests {
-		t.Run(name, func(t *testing.T) {
-			path := writeFile(t, "port = 9000\n[heartbeat]\n"+tt.heartbeat+"\n")
-
-			_, err := Load(path, env(nil))
-			if err == nil {
-				t.Fatal("Load returned no error")
-			}
-			if !strings.Contains(err.Error(), path) {
-				t.Fatalf("error %q does not name the file %s", err, path)
-			}
-			if key := "heartbeat." + tt.key; !strings.Contains(err.Error(), key) {
-				t.Fatalf("error %q does not name the key %s", err, key)
-			}
-		})
-	}
-}
-
-func TestLoadRejectsBadHeartbeatWithEnvironmentPort(t *testing.T) {
-	path := writeFile(t, "[heartbeat]\nalive_interval = \"0s\"\n")
-
-	_, err := Load(path, env(map[string]string{PortEnv: "9100"}))
-	if err == nil {
-		t.Fatal("Load returned no error")
-	}
-	if !strings.Contains(err.Error(), "heartbeat.alive_interval") {
-		t.Fatalf("error %q does not name the key heartbeat.alive_interval", err)
-	}
 }
 
 func TestLoadRejectsBadFile(t *testing.T) {
@@ -170,6 +89,7 @@ func TestLoadRejectsBadFile(t *testing.T) {
 		"port is negative":  "port = -1\n",
 		"no port":           "",
 		"unknown key":       "port = 9000\nprot = 9001\n",
+		"unknown table":     "port = 9000\n[screen]\ninterval = \"10s\"\n",
 	}
 	for name, content := range tests {
 		t.Run(name, func(t *testing.T) {

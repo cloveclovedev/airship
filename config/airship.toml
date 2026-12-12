@@ -3,10 +3,3 @@
 # port is the TCP port that the backend listens on.
 # The environment variable AIRSHIP_PORT overrides it.
 port = 8080
-
-# The heartbeat settings of the screen. Write each duration as a string that
-# Go's time.ParseDuration reads, such as "10s".
-[heartbeat]
-# alive_interval is the interval at which each screen reports that it is
-# alive. The backend tells it to each screen when the connection opens.
-alive_interval = "10s"
