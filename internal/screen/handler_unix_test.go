@@ -56,14 +56,14 @@ func dialSmallBuffer(t *testing.T, url string) *websocket.Conn {
 
 func TestWSClosesConnectionWhoseWriteDoesNotFinish(t *testing.T) {
 	clock := newFakeClock(startTime)
-	h := newHandler(clock.Now, clock.NewTicker, testAliveInterval, 100*time.Millisecond)
+	h := newHandler(clock.Now, clock.NewTicker, 100*time.Millisecond)
 	url, returned := serveHandler(t, h, func(ln net.Listener) net.Listener {
 		return smallBufferListener{ln}
 	})
 	// The stuck client never reads, so its buffers fill.
 	dialSmallBuffer(t, url)
 	stuck := clock.ticker(t)
-	other := dialScreen(t, url)
+	other := dial(t, url)
 	expectTime(t, other, startTime)
 	otherTicker := clock.ticker(t)
 

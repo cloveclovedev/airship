@@ -95,12 +95,6 @@ func (tk *fakeTicker) expectStopped(t *testing.T) {
 	}
 }
 
-// testAliveInterval is the alive interval of the test servers.
-const testAliveInterval = 10 * time.Second
-
-// testHello is the hello message of the test servers.
-const testHello = `{"type":"hello","alive_interval_ms":10000}`
-
 // startTime is the time of the fakeClock of each test server.
 var startTime = time.Date(2026, 12, 7, 0, 0, 0, 123_000_000, time.UTC)
 
@@ -118,7 +112,7 @@ func newServer(t *testing.T) (string, <-chan struct{}) {
 func newServerWithHandler(t *testing.T) (string, <-chan struct{}, *Handler, *fakeClock) {
 	t.Helper()
 	clock := newFakeClock(startTime)
-	h := NewHandler(clock.Now, clock.NewTicker, testAliveInterval)
+	h := NewHandler(clock.Now, clock.NewTicker)
 	url, returned := serveHandler(t, h, nil)
 	return url, returned, h, clock
 }
@@ -180,23 +174,6 @@ func dial(t *testing.T, url string) *websocket.Conn {
 	return conn
 }
 
-// dialScreen opens a WebSocket connection to url, and fails when the first
-// message is not the hello message.
-func dialScreen(t *testing.T, url string) *websocket.Conn {
-	t.Helper()
-	conn := dial(t, url)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	typ, data, err := conn.Read(ctx)
-	if err != nil {
-		t.Fatalf("read the first message: %v", err)
-	}
-	if typ != websocket.MessageText || string(data) != testHello {
-		t.Fatalf("first message = %v %s, want text %s", typ, data, testHello)
-	}
-	return conn
-}
-
 // write sends one message on conn.
 func write(t *testing.T, conn *websocket.Conn, typ websocket.MessageType, data string) {
 	t.Helper()
@@ -208,8 +185,8 @@ func write(t *testing.T, conn *websocket.Conn, typ websocket.MessageType, data s
 }
 
 // expectOpenAndSilent fails when conn receives a message or closes within
-// wait, or when a request handler returns. Read the hello message and
-// the time message of the open first. Afterwards conn can only write.
+// wait, or when a request handler returns. Read the time message of the
+// open first. Afterwards conn can only write.
 func expectOpenAndSilent(t *testing.T, conn *websocket.Conn, returned <-chan struct{}, wait time.Duration) {
 	t.Helper()
 	// CloseRead reads in the background and cancels readCtx when a message
@@ -250,7 +227,7 @@ func expectNoReturn(t *testing.T, returned <-chan struct{}) {
 
 func TestWSHoldsConnectionAndSendsNothingWithoutTick(t *testing.T) {
 	url, returned := newServer(t)
-	conn := dialScreen(t, url)
+	conn := dial(t, url)
 	expectTime(t, conn, startTime)
 
 	expectOpenAndSilent(t, conn, returned, 300*time.Millisecond)
@@ -258,12 +235,12 @@ func TestWSHoldsConnectionAndSendsNothingWithoutTick(t *testing.T) {
 
 func TestWSDropsReceivedMessages(t *testing.T) {
 	url, returned := newServer(t)
-	conn := dialScreen(t, url)
+	conn := dial(t, url)
 	expectTime(t, conn, startTime)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := conn.Write(ctx, websocket.MessageText, []byte("hello")); err != nil {
+	if err := conn.Write(ctx, websocket.MessageText, []byte("message from the screen")); err != nil {
 		t.Fatalf("write: %v", err)
 	}
 	if err := conn.Write(ctx, websocket.MessageBinary, []byte{1, 2, 3}); err != nil {
@@ -279,8 +256,8 @@ func TestWSDropsReceivedMessages(t *testing.T) {
 
 func TestWSHoldsTwoConnectionsAtOnce(t *testing.T) {
 	url, returned := newServer(t)
-	first := dialScreen(t, url)
-	second := dialScreen(t, url)
+	first := dial(t, url)
+	second := dial(t, url)
 	expectTime(t, first, startTime)
 	expectTime(t, second, startTime)
 
@@ -290,7 +267,7 @@ func TestWSHoldsTwoConnectionsAtOnce(t *testing.T) {
 
 func TestWSSendsTimeAtOpenAndAtEachTick(t *testing.T) {
 	url, _, _, clock := newServerWithHandler(t)
-	conn := dialScreen(t, url)
+	conn := dial(t, url)
 
 	expectTime(t, conn, startTime)
 	tk := clock.ticker(t)
@@ -307,12 +284,12 @@ func TestWSSendsTimeAtOpenAndAtEachTick(t *testing.T) {
 
 func TestWSSendsTimeToTwoConnections(t *testing.T) {
 	url, _, _, clock := newServerWithHandler(t)
-	first := dialScreen(t, url)
+	first := dial(t, url)
 	expectTime(t, first, startTime)
 	firstTicker := clock.ticker(t)
 	later := startTime.Add(500 * time.Millisecond)
 	clock.set(later)
-	second := dialScreen(t, url)
+	second := dial(t, url)
 	expectTime(t, second, later)
 	secondTicker := clock.ticker(t)
 
@@ -326,7 +303,7 @@ func TestWSSendsTimeToTwoConnections(t *testing.T) {
 
 func TestWSReturnsAndStopsSenderAfterClientCloses(t *testing.T) {
 	url, returned, _, clock := newServerWithHandler(t)
-	conn := dialScreen(t, url)
+	conn := dial(t, url)
 	expectTime(t, conn, startTime)
 	tk := clock.ticker(t)
 
@@ -336,12 +313,6 @@ func TestWSReturnsAndStopsSenderAfterClientCloses(t *testing.T) {
 	expectReturn(t, returned)
 	// The handler returns only after the sender stops.
 	tk.expectStopped(t)
-}
-
-func TestWSSendsHelloFirst(t *testing.T) {
-	url, _ := newServer(t)
-
-	dialScreen(t, url)
 }
 
 func TestWSRejectsCrossOrigin(t *testing.T) {
@@ -364,7 +335,7 @@ func TestWSRejectsCrossOrigin(t *testing.T) {
 func TestWSRejectsPlainRequest(t *testing.T) {
 	clock := newFakeClock(startTime)
 	mux := http.NewServeMux()
-	NewHandler(clock.Now, clock.NewTicker, testAliveInterval).Register(mux)
+	NewHandler(clock.Now, clock.NewTicker).Register(mux)
 
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/ws", nil))
@@ -428,7 +399,7 @@ func TestCloseReturnsWithNoConnection(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	clock := newFakeClock(startTime)
-	if err := NewHandler(clock.Now, clock.NewTicker, testAliveInterval).Close(ctx); err != nil {
+	if err := NewHandler(clock.Now, clock.NewTicker).Close(ctx); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
 }

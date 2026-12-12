@@ -26,9 +26,6 @@ import (
 	"github.com/cloveclovedev/airship/internal/core/config"
 )
 
-// defaultHeartbeat holds the default settings of the heartbeat.
-var defaultHeartbeat = config.Heartbeat{AliveInterval: config.DefaultAliveInterval}
-
 // backendEnv names the environment variable that makes the test binary run
 // the backend instead of the tests. Its value is the stop timeout.
 const backendEnv = "AIRSHIP_TEST_RUN_BACKEND"
@@ -305,7 +302,7 @@ func TestServeAnswersLivez(t *testing.T) {
 	t.Cleanup(func() { ln.Close() })
 
 	done := make(chan error, 1)
-	go func() { done <- serve(context.Background(), ln, newBackend(defaultHeartbeat), stopTimeout) }()
+	go func() { done <- serve(context.Background(), ln, newBackend(), stopTimeout) }()
 
 	client := &http.Client{Timeout: 5 * time.Second}
 	resp, err := client.Get("http://" + ln.Addr().String() + "/livez")
@@ -334,7 +331,7 @@ func TestServeAnswersNotFoundForPagePaths(t *testing.T) {
 		t.Fatalf("listen on a free port: %v", err)
 	}
 	t.Cleanup(func() { ln.Close() })
-	go serve(context.Background(), ln, newBackend(defaultHeartbeat), stopTimeout)
+	go serve(context.Background(), ln, newBackend(), stopTimeout)
 
 	client := &http.Client{Timeout: 5 * time.Second}
 	for _, path := range []string{"/", "/static/clock.js"} {
@@ -355,7 +352,7 @@ func TestServeAcceptsScreenConnection(t *testing.T) {
 		t.Fatalf("listen on a free port: %v", err)
 	}
 	t.Cleanup(func() { ln.Close() })
-	go serve(context.Background(), ln, newBackend(defaultHeartbeat), stopTimeout)
+	go serve(context.Background(), ln, newBackend(), stopTimeout)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -379,7 +376,7 @@ func TestServeSendsBackendTimeToScreen(t *testing.T) {
 	}
 	t.Cleanup(func() { ln.Close() })
 	done := make(chan error, 1)
-	go func() { done <- serve(context.Background(), ln, newBackend(defaultHeartbeat), stopTimeout) }()
+	go func() { done <- serve(context.Background(), ln, newBackend(), stopTimeout) }()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -389,10 +386,7 @@ func TestServeSendsBackendTimeToScreen(t *testing.T) {
 		t.Fatalf("dial /ws: %v", err)
 	}
 	defer conn.CloseNow()
-	// The hello message comes first.
-	if _, _, err := conn.Read(ctx); err != nil {
-		t.Fatalf("read the hello message: %v", err)
-	}
+	// The time message is the first message of the connection.
 	typ, data, err := conn.Read(ctx)
 	if err != nil {
 		t.Fatalf("read: %v", err)
@@ -480,7 +474,7 @@ func TestBackendAcceptsScreenConnectionOnceReady(t *testing.T) {
 	}, noEnv)
 	t.Cleanup(func() { ln.Close() })
 	serveDone := make(chan error, 1)
-	go func() { serveDone <- serve(context.Background(), ln, newBackend(defaultHeartbeat), stopTimeout) }()
+	go func() { serveDone <- serve(context.Background(), ln, newBackend(), stopTimeout) }()
 
 	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(listenPort(t, ln)))
 	waitReady(t, addr, serveDone)
@@ -498,70 +492,6 @@ func TestBackendAcceptsScreenConnectionOnceReady(t *testing.T) {
 	}
 	if err := conn.Close(websocket.StatusNormalClosure, ""); err != nil {
 		t.Fatalf("close: %v", err)
-	}
-}
-
-func TestBackendSendsHelloWithAliveIntervalOfSettings(t *testing.T) {
-	b, ln := listenWithSettings(t, func(port int) string {
-		return "port = " + strconv.Itoa(port) + "\n[heartbeat]\nalive_interval = \"7s\"\n"
-	}, noEnv)
-	t.Cleanup(func() { ln.Close() })
-	serveDone := make(chan error, 1)
-	go func() { serveDone <- serve(context.Background(), ln, b, stopTimeout) }()
-
-	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(listenPort(t, ln)))
-	waitReady(t, addr, serveDone)
-	conn := dialScreen(t, addr)
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	typ, data, err := conn.Read(ctx)
-	if err != nil {
-		t.Fatalf("read the first message: %v", err)
-	}
-	const want = `{"type":"hello","alive_interval_ms":7000}`
-	if typ != websocket.MessageText || string(data) != want {
-		t.Fatalf("first message = %v %s, want text %s", typ, data, want)
-	}
-
-	// Close the connection first, so that its handler and its ticker stop
-	// before the test ends.
-	if err := conn.Close(websocket.StatusNormalClosure, ""); err != nil {
-		t.Fatalf("close: %v", err)
-	}
-	ln.Close()
-	select {
-	case err := <-serveDone:
-		if err != nil && !errors.Is(err, net.ErrClosed) {
-			t.Fatalf("serve returned %v, want a closed listener error", err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("serve did not return after the listener was closed")
-	}
-}
-
-func TestListenStopsOnBadHeartbeatSetting(t *testing.T) {
-	tests := map[string]struct {
-		heartbeat string
-		key       string
-	}{
-		"interval": {`alive_interval = "0s"`, "heartbeat.alive_interval"},
-	}
-	for name, tt := range tests {
-		t.Run(name, func(t *testing.T) {
-			path := writeSettings(t, "port = "+strconv.Itoa(freePort(t))+"\n[heartbeat]\n"+tt.heartbeat+"\n")
-
-			_, ln, err := listen([]string{"-config", path}, noEnv)
-			if err == nil {
-				ln.Close()
-				t.Fatal("listen returned no error")
-			}
-			for _, name := range []string{path, tt.key} {
-				if !strings.Contains(err.Error(), name) {
-					t.Fatalf("listen error %q does not name %s", err, name)
-				}
-			}
-		})
 	}
 }
 

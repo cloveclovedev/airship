@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/BurntSushi/toml"
 )
@@ -13,32 +12,17 @@ import (
 // PortEnv is the environment variable that overrides the port of the settings file.
 const PortEnv = "AIRSHIP_PORT"
 
-// DefaultAliveInterval is the default value of heartbeat.alive_interval.
-const DefaultAliveInterval = 10 * time.Second
-
 // Config holds the settings of the backend.
 type Config struct {
 	// Port is the TCP port that the backend listens on.
 	Port int `toml:"port"`
-	// Heartbeat holds the settings of the alive reports of the screen.
-	Heartbeat Heartbeat `toml:"heartbeat"`
-}
-
-// Heartbeat holds the settings of the table [heartbeat]. The file writes
-// each value as a string that time.ParseDuration reads, such as "10s".
-type Heartbeat struct {
-	// AliveInterval is the interval at which a screen reports that it is
-	// alive. The backend tells it to each screen in milliseconds.
-	AliveInterval time.Duration `toml:"alive_interval"`
 }
 
 // Load reads the settings file at path. A non-empty PortEnv, as lookupEnv
 // returns it, overrides the value of the file.
 // The error names the file or the variable that holds the wrong value.
 func Load(path string, lookupEnv func(string) (string, bool)) (Config, error) {
-	cfg := Config{
-		Heartbeat: Heartbeat{AliveInterval: DefaultAliveInterval},
-	}
+	var cfg Config
 	md, err := toml.DecodeFile(path, &cfg)
 	if err != nil {
 		return Config{}, fmt.Errorf("read settings file %s: %w", path, err)
@@ -49,9 +33,6 @@ func Load(path string, lookupEnv func(string) (string, bool)) (Config, error) {
 			keys[i] = k.String()
 		}
 		return Config{}, fmt.Errorf("settings file %s: unknown keys: %s", path, strings.Join(keys, ", "))
-	}
-	if err := checkHeartbeat(md, cfg.Heartbeat); err != nil {
-		return Config{}, fmt.Errorf("settings file %s: %w", path, err)
 	}
 
 	if value, ok := lookupEnv(PortEnv); ok && value != "" {
@@ -72,22 +53,4 @@ func Load(path string, lookupEnv func(string) (string, bool)) (Config, error) {
 // validPort reports whether port is a TCP port that a listener can name.
 func validPort(port int) bool {
 	return port >= 1 && port <= 65535
-}
-
-// checkHeartbeat returns an error that names the key of the table
-// [heartbeat] that holds a wrong value.
-func checkHeartbeat(md toml.MetaData, hb Heartbeat) error {
-	// A TOML integer decodes to a time.Duration in nanoseconds. Only a
-	// string says its unit, so the file must use one.
-	if md.IsDefined("heartbeat", "alive_interval") && md.Type("heartbeat", "alive_interval") != "String" {
-		return fmt.Errorf("heartbeat.alive_interval: want a string such as \"10s\"")
-	}
-	if hb.AliveInterval <= 0 {
-		return fmt.Errorf("heartbeat.alive_interval = %q: want a duration above zero", hb.AliveInterval)
-	}
-	// The hello message tells the interval in whole milliseconds.
-	if hb.AliveInterval%time.Millisecond != 0 {
-		return fmt.Errorf("heartbeat.alive_interval = %q: want whole milliseconds", hb.AliveInterval)
-	}
-	return nil
 }
