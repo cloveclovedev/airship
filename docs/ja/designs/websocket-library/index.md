@@ -19,7 +19,7 @@ Status: Draft
 |---|---|---|
 | 1 | `Origin`を確かめて接続を受ける。ほかのオリジンからの接続は断る | [ソースコード全体構成](../../architecture/overview.md)の表、`internal/screen`の行 |
 | 2 | 終了シグナルを受けたら、クローズコードを付けたクローズで接続を閉じる | [デプロイ](../../requirements/deploy/index.md)の`AIR-DEPLOY-003`。[ソースコード全体構成](../../architecture/overview.md)の表、`internal/screen`の行（クローズコード1001、going away） |
-| 3 | 画面からの、生きていることの知らせが途絶えたことに気づく。知らせは画面が一定の間隔でバックエンドに送る | [技術要素](../../requirements/technology.md)の「使う技術」、「監視と通知」の行 |
+| 3 | 画面からの、生きていることの知らせが途絶えたことに気づく。知らせは画面が一定の間隔でバックエンドに送る。この要ることは、もう当てはまらない。[#167](https://github.com/cloveclovedev/airship/pull/167)が`AIR-DISPLAY-004`（止まったら知らせる）を廃止した | [技術要素](../../requirements/technology.md)の「使う技術」、「監視と通知」の行 |
 | 4 | どの大きさのメッセージも、メモリに溜めずに捨てる | [ソースコード全体構成](../../architecture/overview.md)の表、`internal/screen`の行（受けたメッセージは捨てる） |
 | 5 | 画面の2つの候補（kioskブラウザ、Godotの`WebSocketPeer`）の両方とつながる | [技術要素](../../requirements/technology.md)の「構成」と「画面の技術の選び方」の「候補」 |
 

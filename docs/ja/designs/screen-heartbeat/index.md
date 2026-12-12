@@ -1,6 +1,8 @@
 # 画面の生存確認の設計
 
-Status: Draft
+Status: Superseded
+
+この設計は、もう使わない。Maintainerは`AIR-DISPLAY-004`（画面が止まったら利用者に知らせる）を廃止した（[#167](https://github.com/cloveclovedev/airship/pull/167)）。止まっていれば画面を見て分かり、再起動すれば済む。airshipは裏で何も実施しないので、見ていない間に止まっていても困らない。[#168](https://github.com/cloveclovedev/airship/issues/168)が、このページのコードと設定を消した。このページは記録として残す。
 
 画面がバックエンドに生きていることを伝えるメッセージの形、その設定と既定値、バックエンドがHealthchecks.ioに知らせる規則を決める。画面が止まってから利用者に知らせが届くまでの最長の時間も、式で示す。画面（Godotのネイティブアプリ）とバックエンドは、このページのメッセージの形に従う。
 
