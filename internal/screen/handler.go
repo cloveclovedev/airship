@@ -155,8 +155,7 @@ func (h *Handler) remove(conn *websocket.Conn) {
 
 // ws upgrades the request to a WebSocket connection and holds it until the
 // client closes it or Close closes it. It sends a time message at once and
-// at each tick. It drops every message
-// that the client sends.
+// at each tick. It drops every message that the client sends.
 func (h *Handler) ws(w http.ResponseWriter, r *http.Request) {
 	h.start()
 	defer h.finish()
