@@ -6,7 +6,7 @@ left to right direction
 
 actor "Health check\n(curl, home-infra)" as checker
 actor "Screen\n(Godot app)" as display
-file "config/airship.toml\n(port, [heartbeat])" as settings
+file "config/airship.toml\n(port)" as settings
 
 package "cmd" {
   [cmd/airship\n(wiring, HTTP server)] as main
@@ -20,8 +20,6 @@ package "internal" {
 
 checker --> main : HTTP
 display --> main : WebSocket
-main ..> display : hello (alive_interval_ms)
-display ..> main : alive, every alive_interval\n(dropped)
 main --> health : registers routes
 main --> screen : registers routes
 main --> config : loads at startup
