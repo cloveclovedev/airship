@@ -38,25 +38,14 @@ class LineCounter extends Logger:
 		messages.append(message)
 
 
-## The interval that the fake backend names in its hello message. It is short,
-## so that the test ends soon.
-const ALIVE_INTERVAL_MS := 300
-## The interval of the second hello on the same connection, which replaces
-## ALIVE_INTERVAL_MS.
-const SECOND_ALIVE_INTERVAL_MS := 700
-## The time from the open to a hello with an invalid interval. It starts
-## nothing.
-const INVALID_HELLO_DELAY_MS := 100
-## The time from the open to the first valid hello of the fake backend. The
-## app must send nothing in this time, also after the invalid hello.
-const HELLO_DELAY_MS := 500
-## The number of alive messages that the fake backend waits for after each
-## valid hello.
-const ALIVE_COUNT := 3
-## The greatest distance in milliseconds between the gap of two alive
-## messages and their interval. The app and the fake backend each work
-## once in a frame, so a gap moves by up to a few frames.
-const ALIVE_GAP_TOLERANCE_MS := 150
+## The interval that the fake backend names in its hello message. The app
+## sends nothing at this interval, so the fake backend waits three intervals
+## and expects no packet.
+const HELLO_INTERVAL_MS := 300
+## The time message of the fake backend. 1796635215000 is
+## 2026-12-07T09:20:15Z, 18:20:15 in Asia/Tokyo.
+const FAKE_TIME_MESSAGE := '{"type":"time","unix_ms":1796635215000}'
+const FAKE_BACKEND_LINE := "backend 18:20:15"
 ## The time limit of the test with the fake backend.
 const FAKE_BACKEND_TIMEOUT_MS := 15000
 ## The retry interval of the scene in the test of the outage. It is short, so
@@ -121,16 +110,13 @@ var _checks := 0
 var _scene: Node
 var _invalid_scene: Node
 var _frames := 0
-var _alive_scene: Node
+var _backend_scene: Node
 var _backend: FakeBackend
 var _backend_start_msec := 0
-## The step of the test with the fake backend: "first", "closing", "second",
-## then "done".
-var _backend_step := "first"
-var _invalid_hello_msec := -1
+## The step of the test with the fake backend: "time", "hello", then "done".
+var _backend_step := "time"
+var _time_sent := false
 var _hello_msec := -1
-var _second_hello_msec := -1
-var _first_packets: Array = []
 var _outage_scene: Node
 var _outage_backend: FakeBackend
 var _outage_port := 0
@@ -155,8 +141,6 @@ func _initialize() -> void:
 	_test_notice_visible_unless_open()
 	_test_notice_visible_when_open_and_silent()
 	_test_notice_follows_packets_over_time()
-	_test_alive_interval_from_hello()
-	_test_alive_interval_ignores_other_messages()
 	_test_outage_line()
 	_test_pointer_visible_over_time()
 	# The scene gets _ready only after the tree starts, so the main scene is
@@ -176,9 +160,9 @@ func _initialize() -> void:
 	var port := _backend.listen()
 	_expect_true(port > 0, "the fake backend listens")
 	if port > 0:
-		_alive_scene = packed.instantiate()
-		_alive_scene.backend_url = "ws://127.0.0.1:%d/ws" % port
-		root.add_child(_alive_scene)
+		_backend_scene = packed.instantiate()
+		_backend_scene.backend_url = "ws://127.0.0.1:%d/ws" % port
+		root.add_child(_backend_scene)
 		_backend_start_msec = Time.get_ticks_msec()
 
 
@@ -202,18 +186,18 @@ func _process(_delta: float) -> bool:
 	if _scene != null and _frames == 3:
 		_test_main_scene_hides_pointer_after_idle()
 		_scene.queue_free()
-	if _alive_scene != null and _backend_step != "done":
+	if _backend_scene != null and _backend_step != "done":
 		if Time.get_ticks_msec() - _backend_start_msec < FAKE_BACKEND_TIMEOUT_MS:
 			_step_fake_backend()
 			return false
 		_expect_true(false, "the test with the fake backend ends within %d ms, at step %s" % [FAKE_BACKEND_TIMEOUT_MS, _backend_step])
-	if _alive_scene != null and not _alive_scene.is_queued_for_deletion():
-		_alive_scene.queue_free()
+	if _backend_scene != null and not _backend_scene.is_queued_for_deletion():
+		_backend_scene.queue_free()
 	# The test of the outage counts every line of the run, so it starts only
 	# after the other scenes are gone. A queued scene runs until the end of
 	# its frame.
 	if _outage_step != "done":
-		if is_instance_valid(_alive_scene):
+		if is_instance_valid(_backend_scene):
 			return false
 		if _outage_scene == null:
 			_start_outage()
@@ -229,12 +213,10 @@ func _process(_delta: float) -> bool:
 	return true
 
 
-## Moves the test with the fake backend one frame on. On the first
-## connection, the fake backend sends a hello with an invalid interval, then a
-## valid hello late, and waits for ALIVE_COUNT alive messages. Then it sends a
-## second hello with another interval, waits for ALIVE_COUNT more, and closes
-## the connection. On the second connection, it sends no hello and waits for
-## three intervals.
+## Moves the test with the fake backend one frame on. On the connection, the
+## fake backend sends a time message and waits until the scene shows its
+## line. Then it sends a hello message, waits three intervals of the hello,
+## and checks that no packet came from the app.
 func _step_fake_backend() -> void:
 	var now := Time.get_ticks_msec()
 	var state := _backend.poll(now)
@@ -242,35 +224,21 @@ func _step_fake_backend() -> void:
 		_expect_true(false, "the fake backend accepts the connection: %s" % error_string(_backend.accept_error))
 		_backend_step = "done"
 		return
-	var open := state == WebSocketPeer.STATE_OPEN
+	if state != WebSocketPeer.STATE_OPEN:
+		return
+	var label := _backend_scene.get_node("%BackendLabel") as Label
 	match _backend_step:
-		"first":
-			if not open:
-				return
-			var since_open := now - _backend.open_msec
-			if _invalid_hello_msec < 0 and since_open >= INVALID_HELLO_DELAY_MS:
-				_backend.peer.send_text('{"type":"hello","alive_interval_ms":0}')
-				_invalid_hello_msec = now
-			if _hello_msec < 0 and since_open >= HELLO_DELAY_MS:
-				_backend.peer.send_text('{"type":"hello","alive_interval_ms":%d}' % ALIVE_INTERVAL_MS)
+		"time":
+			if not _time_sent:
+				_backend.peer.send_text(FAKE_TIME_MESSAGE)
+				_time_sent = true
+			if label.text == FAKE_BACKEND_LINE:
+				_backend.peer.send_text('{"type":"hello","alive_interval_ms":%d}' % HELLO_INTERVAL_MS)
 				_hello_msec = now
-			if _second_hello_msec < 0 and _backend.packets.size() >= ALIVE_COUNT:
-				_backend.peer.send_text('{"type":"hello","alive_interval_ms":%d}' % SECOND_ALIVE_INTERVAL_MS)
-				_second_hello_msec = now
-			if _backend.packets.size() >= 2 * ALIVE_COUNT:
-				_first_packets = _backend.packets
-				_backend.peer.close()
-				_backend_step = "closing"
-		"closing":
-			# The notice shows only after the app saw the close.
-			var notice := _alive_scene.get_node("%Notice") as Control
-			if state == WebSocketPeer.STATE_CLOSED and notice.visible:
-				_test_main_scene_sends_alive_at_interval()
-				_backend.next_connection()
-				_backend_step = "second"
-		"second":
-			if open and now - _backend.open_msec >= 3 * ALIVE_INTERVAL_MS:
-				_expect_equal(_backend.packets.size(), 0, "packets on a new connection with no hello")
+				_backend_step = "hello"
+		"hello":
+			if now - _hello_msec >= 3 * HELLO_INTERVAL_MS:
+				_test_main_scene_sends_no_packet()
 				_backend.peer.close()
 				_backend_step = "done"
 
@@ -499,6 +467,7 @@ func _test_other_messages_keep_backend_line() -> void:
 	var time := '{"type":"time","unix_ms":1796635215000}'.to_utf8_buffer()
 	var texts := [
 		'{"type":"hello","screen":"godot"}',
+		'{"type":"hello","alive_interval_ms":300}',
 		'{"type":"alive"}',
 		'{"type":7,"unix_ms":1796635215000}',
 		'{"unix_ms":1796635215000}',
@@ -646,80 +615,10 @@ func _test_main_scene_hides_pointer_after_idle() -> void:
 	_expect_equal(_scene.pointer_mode, Input.MOUSE_MODE_HIDDEN, "pointer hidden %s seconds after a motion" % Pointer.IDLE_SECONDS)
 
 
-func _test_alive_interval_from_hello() -> void:
-	var cases := [
-		['{"type":"hello","alive_interval_ms":10000}', 10000],
-		['{"alive_interval_ms":1,"type":"hello","extra":true}', 1],
-		['{"type":"hello","alive_interval_ms":250.0}', 250],
-		['{"type":"hello","alive_interval_ms":9007199254740992}', 9007199254740992],
-	]
-	for c in cases:
-		var interval: int = _with_error_count(func() -> int:
-			return Connection.alive_interval_ms(c[0].to_utf8_buffer(), true))
-		_expect_equal(interval, c[1], "alive interval of %s" % c[0])
-
-
-func _test_alive_interval_ignores_other_messages() -> void:
-	var hello := '{"type":"hello","alive_interval_ms":10000}'.to_utf8_buffer()
-	var texts := [
-		'{"type":"hello"}',
-		'{"type":"hello","alive_interval_ms":0}',
-		'{"type":"hello","alive_interval_ms":-10000}',
-		'{"type":"hello","alive_interval_ms":0.5}',
-		'{"type":"hello","alive_interval_ms":10000.5}',
-		'{"type":"hello","alive_interval_ms":"10000"}',
-		'{"type":"hello","alive_interval_ms":true}',
-		'{"type":"hello","alive_interval_ms":null}',
-		'{"type":"hello","alive_interval_ms":1e300}',
-		'{"type":"time","alive_interval_ms":10000}',
-		'{"type":"alive"}',
-		'{"alive_interval_ms":10000}',
-		'["hello"]',
-		'{"type":"hello",',
-		'not json',
-		'',
-	]
-	for text in texts:
-		var interval: int = _with_error_count(func() -> int:
-			return Connection.alive_interval_ms(text.to_utf8_buffer(), true))
-		_expect_equal(interval, 0, "alive interval of %s" % text)
-	# A binary message gives none, even when its bytes are a hello message.
-	var binary: int = _with_error_count(func() -> int:
-		return Connection.alive_interval_ms(hello, false))
-	_expect_equal(binary, 0, "alive interval of a binary message")
-
-
-func _test_main_scene_sends_alive_at_interval() -> void:
-	_expect_true(_invalid_hello_msec >= 0, "the fake backend sent a hello with an invalid interval")
-	_expect_true(_hello_msec >= 0, "the fake backend sent hello")
-	_expect_true(_second_hello_msec >= 0, "the fake backend sent a second hello")
-	if _first_packets.size() < 2 * ALIVE_COUNT:
-		return
-	# No alive may arrive before one interval after the valid hello, so the
-	# hello with an invalid interval started nothing.
-	_expect_alive_gaps(_first_packets.slice(0, ALIVE_COUNT), _hello_msec, ALIVE_INTERVAL_MS, "after hello")
-	# The second hello replaces the interval.
-	_expect_alive_gaps(_first_packets.slice(ALIVE_COUNT), _second_hello_msec, SECOND_ALIVE_INTERVAL_MS, "after the second hello")
-
-
-## Checks that each packet is the alive message as text, that the first one
-## arrives from one interval after hello_msec, and that the gaps are near
-## interval_ms.
-func _expect_alive_gaps(packets: Array, hello_msec: int, interval_ms: int, when: String) -> void:
-	var last_msec := hello_msec
-	for i in packets.size():
-		var packet: Array = packets[i]
-		_expect_equal(packet[0], '{"type":"alive"}', "text of packet %d %s" % [i, when])
-		_expect_equal(packet[1], true, "packet %d %s is a text message" % [i, when])
-		var gap: int = packet[2] - last_msec
-		if i == 0:
-			# The app gets hello after the fake backend sent it, so no alive
-			# may arrive before one interval from the send.
-			_expect_true(gap >= interval_ms, "first alive %s %d ms after the send, at least %d ms" % [when, gap, interval_ms])
-			_expect_true(gap <= interval_ms + ALIVE_GAP_TOLERANCE_MS, "first alive %s %d ms after the send, at most %d ms" % [when, gap, interval_ms + ALIVE_GAP_TOLERANCE_MS])
-		else:
-			_expect_true(absi(gap - interval_ms) <= ALIVE_GAP_TOLERANCE_MS, "gap %d ms before alive %d %s, within %d ms of %d ms" % [gap, i, when, ALIVE_GAP_TOLERANCE_MS, interval_ms])
-		last_msec = packet[2]
+func _test_main_scene_sends_no_packet() -> void:
+	_expect_equal(_backend.packets, [], "packets of the app on the connection, also after a hello")
+	var label := _backend_scene.get_node("%BackendLabel") as Label
+	_expect_equal(label.text, FAKE_BACKEND_LINE, "backend label of the scene after a hello")
 
 
 ## Calls f, checks that it logs no error or warning, and returns its result.
