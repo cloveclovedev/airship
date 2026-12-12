@@ -3,7 +3,7 @@
 This Godot project is the screen of airship, a native Godot app.
 It shows the date and the time in `Asia/Tokyo` on a portrait screen of 1600×2560.
 It connects to the backend with a WebSocket and shows a notice while the connection is not open or the backend is silent.
-It sends `alive` to the backend at the interval that the backend names in `hello`.
+It sends no message to the backend, and ignores every message other than `time`.
 It hides the mouse cursor while the mouse does not move.
 It needs Godot 4.7.2 as the command `godot`. It uses no add-on.
 
@@ -82,12 +82,8 @@ A small line at the bottom shows the backend time of the last `time` message, fo
 The line stays empty until the first `time` message.
 The clock counts with the clock of the system in every state.
 
-The backend sends `{"type":"hello","alive_interval_ms":<n>}` first on each connection.
-The app then sends `{"type":"alive"}` as a text message every `n` milliseconds on that connection.
-The first `alive` goes one interval after `hello`, and a second `hello` replaces the interval.
-A `hello` whose `alive_interval_ms` is not a positive whole number starts nothing.
-The app stops sending when the connection closes, and a new connection waits for its own `hello`.
-The backend pings Healthchecks.io only while a screen sends `alive`; see `docs/ja/designs/screen-heartbeat/index.md`.
+The app ignores every message other than `time`: another `type`, a text that is not JSON, and a binary message.
+The app sends no message to the backend.
 
 The app starts with the mouse cursor hidden, because the home server draws the pointer also with no pointing device connected.
 A mouse motion (`InputEventMouseMotion` in `_input`) shows the mouse cursor at once.
@@ -177,10 +173,10 @@ Start the binary as the app, for example in headless mode for 10 frames:
 |---|---|
 | `project.godot` | Godot 4.7.2, the Forward+ renderer, a viewport of 1600×2560, the full screen window mode |
 | `export_presets.cfg` | The export preset `Linux`: Linux x86_64, with the `.pck` file embedded in the binary |
-| `main.tscn`, `main.gd` | The main scene. It renders the clock again just after each second starts, keeps the connection to the backend, sends `alive`, and hides the idle mouse cursor |
+| `main.tscn`, `main.gd` | The main scene. It renders the clock again just after each second starts, keeps the connection to the backend, and hides the idle mouse cursor |
 | `clock.gd` | Functions that format Unix seconds as the date and the time in `Asia/Tokyo` |
-| `connection.gd` | Functions with no node: the address from `--backend`, the rule of the notice with the tick of the last packet, the line of an outage, the handling of a message, and the interval of `alive` from `hello` |
+| `connection.gd` | Functions with no node: the address from `--backend`, the rule of the notice with the tick of the last packet, the line of an outage, and the handling of a message |
 | `pointer.gd` | A function with no node: the rule that shows or hides the mouse cursor, from the tick of the last mouse motion |
-| `tests/run_tests.gd` | The tests, a `SceneTree` script. A fake backend inside the test run checks the `alive` messages and the lines of an outage |
+| `tests/run_tests.gd` | The tests, a `SceneTree` script. A fake backend inside the test run checks that the app sends no message, and checks the lines of an outage |
 | `.gitignore` | Git ignores the cache `.godot/` and the local file `override.cfg` |
 | `fonts/NotoSansJP-Regular.otf` | Noto Sans JP Regular, under the SIL Open Font License 1.1 (`fonts/OFL.txt`) |

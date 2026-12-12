@@ -7,9 +7,8 @@ extends RefCounted
 ## 2 seconds while the WebSocket is closed. While the WebSocket is not open,
 ## the app shows a notice. The app also shows the notice while the open
 ## WebSocket brings no packet for STALE_SECONDS. The app shows the backend time of each "time"
-## message in Asia/Tokyo. After a "hello" message, the app sends an "alive"
-## message at the interval that the "hello" names. The app ignores every
-## other message.
+## message in Asia/Tokyo. The app sends no message, and ignores every
+## message other than "time".
 ##
 ## The app writes one line when the notice appears, also at the start, and
 ## one line when the notice disappears. A retry between them writes nothing.
@@ -31,14 +30,6 @@ const STALE_SECONDS := 5.0
 ## The largest distance in milliseconds from the Unix epoch that a time
 ## message may carry: 100,000,000 days, the range of a JavaScript Date.
 const MAX_UNIX_MS := 8640000000000000
-
-## The largest interval in milliseconds that a hello message may name. JSON
-## gives every number as a float, and a float holds each whole number up to
-## 2^53 exactly.
-const MAX_ALIVE_INTERVAL_MS := 9007199254740992
-
-## The message that the app sends at the interval of the hello message.
-const ALIVE_MESSAGE := '{"type":"alive"}'
 
 ## Returns the address of the backend from the user arguments, the arguments
 ## after "--". "--backend=<url>" names the address. The last one wins. An
@@ -113,21 +104,6 @@ static func next_backend_line(line: String, packet: PackedByteArray, is_string: 
 	if not _is_whole_number(unix_ms) or absf(unix_ms) > MAX_UNIX_MS:
 		return line
 	return format_backend_time(int(unix_ms))
-
-
-## Returns the interval in milliseconds of alive messages that the packet
-## names. is_string tells whether the packet came as a text message. A
-## "hello" message with a positive whole number in alive_interval_ms gives
-## that number. Any other message, a malformed message, or a binary message
-## gives 0, which starts nothing.
-static func alive_interval_ms(packet: PackedByteArray, is_string: bool) -> int:
-	var message := _message(packet, is_string, "hello")
-	if message.is_empty():
-		return 0
-	var interval: Variant = message.get("alive_interval_ms")
-	if not _is_whole_number(interval) or interval <= 0 or interval > MAX_ALIVE_INTERVAL_MS:
-		return 0
-	return int(interval)
 
 
 ## Returns the JSON object of the packet when it is a text message whose
