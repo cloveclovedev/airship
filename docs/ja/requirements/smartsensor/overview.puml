@@ -1,0 +1,17 @@
+@startuml overview
+title SMARTSENSOR: what the screen shows of a sensor
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+rectangle "Door sensor" as door
+rectangle "Motion sensor" as motion
+rectangle "Backend (Go)" as backend
+rectangle "Screen" as screen
+rectangle "Trial script\n(home-infra)" as script
+
+door ..> backend : open / closed
+motion ..> backend : someone / no one
+backend ..> screen : current state only
+script ..> door : links and rules:\nnot shown in v0.2
+@enduml

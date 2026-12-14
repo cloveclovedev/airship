@@ -1,0 +1,20 @@
+@startuml overview
+title SMARTHOME: what every smart home device shares
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+
+rectangle "Devices\n(lights, sensors)" as devices
+rectangle "Matter server\n(home-infra)" as matter
+rectangle "Backend (Go)\ndevice list and state" as backend
+rectangle "Screen" as screen
+actor "User" as user
+
+matter --> devices : Matter over Thread
+backend --> matter : WebSocket on a unix socket\n(read commands, light commands only)
+matter ..> backend : state changes,\nunreachable devices
+backend ..> screen : state within 2 s,\nall state on connect
+user --> screen : operation
+screen --> backend : operation
+backend ..> screen : in progress, done,\nor failed (10 s)
+@enduml
